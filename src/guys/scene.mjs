@@ -93,7 +93,7 @@ export async function meet(scene, dimensions, queue) {
   }
   function layout() {
     dims = dimensions()
-    const { tall, width, height, w, h, scale, sky } = dims
+    const { tall, width, height, w, h, scale } = dims
     for (const a of people.values()) {
       const { name, base, body, model, spot } = a
       let [u, d, size, turn] = (tall ? portrait : desktop)[a.guest ? 'Guest' : name]
@@ -113,9 +113,7 @@ export async function meet(scene, dimensions, queue) {
         }
         if (name === 'Fashion') d = 0.15
       }
-      if (tall && height < 645 && name === 'Yuzu') d = 0.287
-      if (tall && name === 'Runner') u = 0.665
-      if (name === 'Runner' && a.u !== undefined) u = a.u
+      if (name === 'Runner' && travelled) u = a.u
       const fit = tall ? Math.min(width / 390, height / 810) : Math.min(width / 1440, height / 900)
       const unit = (size / scale) * clamp(fit, tall ? 0.76 : 0.418, tall ? 1.55 : 1.48)
       a.size = unit
@@ -124,7 +122,8 @@ export async function meet(scene, dimensions, queue) {
       a.seedU = u
       base.scale.set(unit, unit, unit * 0.26)
       body.rotation.set(0.099, turn, 0, 'YXZ')
-      seat(a, u, d)
+      if (name === 'Runner' && travelled) placeRunner(a)
+      else seat(a, u, d)
       base.updateMatrixWorld()
       const b = new T.Box3().setFromObject(model)
       const y = (h - b.max.y) * scale
@@ -171,24 +170,39 @@ export async function meet(scene, dimensions, queue) {
     a.box.y = a.y + dy
     a.button.style.transform = 'translate3d(' + dx.toFixed(2) + 'px,' + dy.toFixed(2) + 'px,0)'
   }
+  function trail(u) {
+    const { tall, farCrest } = dims
+    const descent = tall ? 0.46 * smooth((0.63 - u) / 0.21) : 0.7 * smooth((0.61 - u) / 0.13)
+    return farCrest(u) * (0.982 - 0.008 * sin(u * 8) - descent)
+  }
+  function placeRunner(a) {
+    const { w, h, nearCrest, farCrest } = dims
+    const u = a.u
+    const crest = farCrest(u)
+    const y = T.MathUtils.lerp(crest * (1 - a.d), trail(u), smooth(travelled / 1.62))
+    const passInFrontOfPoppies = 0.95 * smooth((u - 0.64) / 0.11)
+    a.base.position.set((u - 0.5) * w, h * y - 0.011, -3.91 + (1 - y / crest) * 1.18 + passInFrontOfPoppies)
+    const obscured = (nearCrest(u) - y) * h > a.size * 0.2
+    if (a.obscured !== obscured) {
+      a.obscured = obscured
+      a.button.style.pointerEvents = obscured ? 'none' : ''
+    }
+  }
   function runner(a, dt) {
     if (talk.holds(a) || clock < 1.95) return
-    const { w, h, sky } = dims
+    const { w, h, tall } = dims
     const outside = 0.103
     if (away > 0) {
       away -= dt
       if (away <= 0) direction *= -1
       return
     }
-    const slope = ((sky(a.u + 0.01) - sky(a.u - 0.01)) * h) / (0.02 * w)
+    const slope = ((trail(a.u + 0.01) - trail(a.u - 0.01)) * h) / (0.02 * w)
     const dist = (dt * a.size * 2.34) / (1 + 0.23 * direction * clamp(slope, -1, 1))
     travelled += dist / a.size
     a.u += (dist * direction) / w / Math.hypot(1, slope)
-    if (a.u > 1 + outside || a.u < -outside) away = 1.9
-    const u = a.u
-    const routeDepth = 0.034 + 0.029 * (1 + sin(u * 8))
-    const d = T.MathUtils.lerp(a.d, routeDepth, smooth(travelled / 1.62))
-    seat(a, u, d)
+    if (direction > 0 ? a.u > 1 + outside : a.u < (tall ? 0.4 : 0.464)) away = 1.9
+    placeRunner(a)
     a.body.rotation.y = 0
     const yaw = direction * 1.22
     a.model.rotation.y = T.MathUtils.damp(a.model.rotation.y, yaw, 12, dt)
@@ -201,11 +215,11 @@ export async function meet(scene, dimensions, queue) {
   }
   function returnRunner() {
     const a = people.get('Runner')
-    if (a.box.x < a.box.width * 0.5 || a.box.x > dims.width - a.box.width * 0.5) {
-      a.u = a.u < 0.5 ? 0.09 : 0.76
+    if (a.obscured || a.box.x < a.box.width * 0.5 || a.box.x > dims.width - a.box.width * 0.5) {
+      a.u = (dims.tall ? portrait : desktop).Runner[0]
       away = 0
-      direction = a.u < 0.5 ? 1 : -1
-      seat(a, a.u, a.d)
+      direction = 1
+      placeRunner(a)
       follow(a)
       queue()
     }

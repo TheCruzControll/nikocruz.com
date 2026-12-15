@@ -261,7 +261,9 @@ export function hills(scene: T.Scene, weather: Weather) {
     tall = false,
     sequence = 0,
     limit = 1
-  const sky = (u: number) => max(crest(u, 'near', tall), crest(u, 'far', tall))
+  const farCrest = (u: number) => crest(u, 'far', tall)
+  const nearCrest = (u: number) => crest(u, 'near', tall)
+  const sky = (u: number) => max(nearCrest(u), farCrest(u))
   const at = (p: T.Vector2) => p.y / h <= sky(p.x / w + 0.5) + 0.026
   function visitor(index: number, u: number, v: number, seed: number) {
     const rand = generator(30889 + seed)
@@ -438,5 +440,5 @@ export function hills(scene: T.Scene, weather: Weather) {
     }
     flowers.finish()
   }
-  return { sky, at, resize, sow, step, thinBlades, roots }
+  return { sky, nearCrest, farCrest, at, resize, sow, step, thinBlades, roots }
 }

@@ -212,11 +212,6 @@ export function dialogue(people, dimensions) {
   function next(e) {
     clearTimeout(timer)
     pinned = showing
-    const pending = line.getAnimations({ subtree: true })
-    if (pending.length && !paused && !action.classList.contains('open-maker')) {
-      pending.forEach((anim) => anim.finish())
-      return
-    }
     if (action.classList.contains('open-maker')) {
       seen()
       openStudio(action)
@@ -225,6 +220,14 @@ export function dialogue(people, dimensions) {
       show(showing, true)
     } else dismiss(!e.detail)
   }
+  function finishLine() {
+    for (const anim of line.getAnimations({ subtree: true })) anim.finish()
+  }
+  action.addEventListener('pointerdown', finishLine)
+  action.addEventListener('focus', finishLine)
+  action.addEventListener('keydown', (e) => {
+    if (e.key === ' ') finishLine()
+  })
   action.onclick = next
   speech.addEventListener('pointerenter', () => clearTimeout(timer))
   speech.addEventListener('pointerleave', (e) => {

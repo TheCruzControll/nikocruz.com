@@ -75,6 +75,13 @@ try {
     )
     await p.goto('/')
     await p.waitForSelector('[data-guy=Tech]')
+    const greeting = p.locator('.speak')
+    for (const page of ['1', '2']) {
+      if (mobile) await greeting.tap()
+      else await greeting.click()
+      assert.equal(await p.locator('#greeting').getAttribute('data-page'), page)
+    }
+    await p.click('.dismiss')
     await p.click('#wind')
     await p.waitForSelector('#wind[aria-pressed=true]')
     await p.waitForTimeout(480)
@@ -120,6 +127,15 @@ try {
       quality: 94,
     })
     assert.ok(hit, 'Boh Boh is reachable with the visitor bubble open at ' + width)
+    const pointsAtGuest = await p.evaluate(() => {
+      const tail = document.querySelector('#greeting .tail')
+      const guest = document.querySelector('[data-guy=Guest][aria-expanded=true]')
+      if (getComputedStyle(tail).display === 'none') return getComputedStyle(guest).outlineStyle !== 'none'
+      const a = guest.getBoundingClientRect(),
+        b = tail.getBoundingClientRect()
+      return Math.max(b.top - a.bottom, a.top - b.bottom, b.left - a.right, a.left - b.right) < 15
+    })
+    assert.ok(pointsAtGuest, 'Guest has a nearby pointer or a visible outline at ' + width)
     await p.click('.open-maker')
     await p.waitForSelector('[data-finish=clay][aria-pressed=true]')
     assert.equal(await p.inputValue('[name=name]'), 'Nori')

@@ -392,7 +392,20 @@ export function mount(host: HTMLElement) {
   resize()
   void meet(
     scene,
-    () => ({ tall, width, height, w, h, scale, sky: field.sky, roots: field.roots, birds, visitors }),
+    () => ({
+      tall,
+      width,
+      height,
+      w,
+      h,
+      scale,
+      sky: field.sky,
+      nearCrest: field.nearCrest,
+      farCrest: field.farCrest,
+      roots: field.roots,
+      birds,
+      visitors,
+    }),
     queue,
   )
     .then((group) => {
