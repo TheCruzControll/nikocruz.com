@@ -2,6 +2,10 @@
 
 [nikocruz.com](https://nikocruz.com) is my portfolio and a tiny shared hillside. Meet the seven residents, scatter seeds from **Software engineer** or build a visitor in [Little Guy Studio](https://nikocruz.com/playground/little-guy-studio). [Grass Letters](https://nikocruz.com/playground/grass-letters) keeps an early version of my homepage playable.
 
+## Editing and visitor chat
+
+[Owner Mode](operations/OWNER.md) supports private drafts, passkeys, cast and animation editing, publishing and rollback. [Ask about Niko](operations/visitor-chat.md) answers portfolio questions and lets a visitor change the current page until reload.
+
 ## Run locally
 
 I used Node 26, npm and Chrome. The site and Worker have separate lockfiles. Start in the repository root.
@@ -70,7 +74,7 @@ Run `npm run pace -- --load` for the long stationary-pointer sample, frame trace
 
 A private tryout lives in the tab. A draft stays in browser storage when available. Turn on Persist and choose Save to share. Turning it off keeps edits private and leaves an existing public guest unchanged. Three guests can stay for 24 hours each, one per first-party browser identity. Editing keeps the original expiry. Clearing site data removes the browser’s ability to edit its guest. Public characters contain only catalog choices and bounded numbers.
 
-The optional prompt tool sends a short description to GPT-6 Luna or Claude Haiku 5.5 at low, medium or high effort. The server checks the returned choices against the same catalog. It cannot release a character. The service stores no prompts. All six settings share 100 one-cent reservations in a rolling 30 days. Recheck the request and output limits in `server/generate.mjs` whenever provider pricing changes. Keep their API keys and the operator credential in Worker secrets on the private service. Staging and local development work without keys.
+The optional prompt tool sends a short description to GPT-6 Luna or Claude Haiku 5.5 at low, medium or high effort. The server checks the returned choices against the same catalog. It cannot release a character. The service stores no prompts. These settings and optional hosted chat share up to 100 one-cent reservations in a rolling 30 days. Recheck the request and output limits in `server/generate.mjs` whenever provider pricing changes. Keep their API keys and the operator credential in Worker secrets on the private service. Staging and local development work without keys.
 
 ## Releases
 

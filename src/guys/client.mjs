@@ -27,6 +27,9 @@ const INVALID_LOOK =
   'This little guy has a part the studio does not support. Pick another part; your draft is saved.'
 const CANCELLED = 'Cancelled. Your draft is unchanged.'
 
+// The editor canvas shares an origin with the public site. Keep Studio trials
+// in its own memory, even when the owner already has a public guest.
+const preview = globalThis.window?.frameElement?.id === 'artboard'
 const memory = new Map()
 let seq = 0
 let applied = 0
@@ -38,6 +41,7 @@ let running = null
 // ---- storage: browser storage when available, page memory otherwise ----
 
 function store(name) {
+  if (preview) return null
   try {
     const s = globalThis[name]
     return s && typeof s.getItem === 'function' ? s : null
@@ -146,14 +150,14 @@ function readView(data) {
 }
 
 function apply(view) {
-  hill.guests = view.guests
+  hill.guests = preview ? view.guests.map((g) => ({ ...g, mine: false })) : view.guests
   hill.cap = view.cap
   hill.ttl = view.ttl
-  hill.paused = view.paused
+  hill.paused = preview || view.paused
   hill.next = view.next
   hill.now = view.now
   hill.online = true
-  if (view.providers) hill.providers = view.providers
+  if (view.providers && !preview) hill.providers = view.providers
   skew = view.now - Date.now()
 }
 
@@ -190,7 +194,13 @@ export function owner() {
   return mine ? copy(mine) : null
 }
 
-const privateGuest = (recipe) => ({ id: 'private', mine: true, private: true, recipe, expires: null })
+const privateGuest = (recipe) => ({
+  id: 'private',
+  mine: true,
+  private: true,
+  recipe,
+  expires: null,
+})
 
 export function guestList() {
   const tryout = readTryout()
@@ -247,10 +257,14 @@ export function tryPrivate(recipe) {
 // ---- requests ----
 
 async function call(method, path, body, signal) {
+  if (preview && method !== 'GET') return { status: 503, data: { error: 'paused' } }
   const request = new AbortController()
   const cancel = () => request.abort()
   signal?.addEventListener('abort', cancel, { once: true })
-  const timeout = setTimeout(cancel, path === '/api/describe' ? 20000 : method === 'GET' ? 5000 : 10000)
+  const timeout = setTimeout(
+    cancel,
+    path === '/api/describe' ? 20000 : method === 'GET' ? 5000 : 10000,
+  )
   const init = {
     method,
     cache: 'no-store',
@@ -334,7 +348,10 @@ function writeError(reply) {
       'denied',
       'This visit could not be confirmed. Reload the page and try again. Your draft is saved.',
     )
-  return fail('unavailable', 'Sharing is unavailable right now. Your draft is saved, so try again soon.')
+  return fail(
+    'unavailable',
+    'Sharing is unavailable right now. Your draft is saved, so try again soon.',
+  )
 }
 
 // One nonce per recipe, kept until the server answers. A retry after a lost response reuses it.
@@ -451,7 +468,12 @@ export async function describe({ model, effort, prompt }, signal) {
     throw fail('busy', 'Already describing a little guy. Wait for it to finish or cancel it first.')
   describing = true
   try {
-    const reply = await call('POST', '/api/describe', { model, effort, prompt: prompt.trim() }, signal)
+    const reply = await call(
+      'POST',
+      '/api/describe',
+      { model, effort, prompt: prompt.trim() },
+      signal,
+    )
     if (reply.aborted) throw fail('cancelled', CANCELLED)
     if (isTransport(reply))
       throw fail('offline', 'The connection timed out or went offline. Your draft is safe.')

@@ -1,0 +1,167 @@
+#visitor-chat {
+  position: fixed;
+  inset: auto max(20px, var(--pad)) auto auto;
+  top: calc(var(--bar) + 8px);
+  width: min(380px, 100vw - 24px);
+  background: #fcfcf7;
+  color: #20221b;
+  border-radius: 22px;
+  box-shadow:
+    0 10px 55px #0c251521,
+    0 1px 6px #18382110;
+  border: 1px solid #1a29182e;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  z-index: 20;
+  max-height: min(565px, 100dvh - var(--bar) - 32px);
+  font:
+    480 15px/1.43 Body,
+    sans-serif;
+}
+#visitor-chat [hidden],
+#visitor-chat[hidden] {
+  display: none;
+}
+#visitor-chat p {
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+#visitor-chat button {
+  font:
+    550 14px Body,
+    sans-serif;
+  color: #1e3323;
+  padding: 9px 13px;
+  background: transparent;
+  border: 1px solid #cbd0c5;
+  border-radius: 40px;
+  cursor: pointer;
+}
+#visitor-chat .ask-head,
+#visitor-chat form,
+#visitor-chat .online {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#visitor-chat .ask-head {
+  font-size: 17px;
+  letter-spacing: -0.025em;
+}
+#visitor-chat .ask-close {
+  margin-left: auto;
+  font-size: 23px;
+  line-height: 1;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  padding: 0;
+}
+#visitor-chat .ask-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1px 4px 3px;
+  scrollbar-width: thin;
+}
+#visitor-chat .conversation p {
+  margin-top: 14px;
+}
+#visitor-chat .question {
+  margin-left: auto;
+  padding: 10px 15px;
+  background: #e8eddf;
+  max-width: 88%;
+  width: fit-content;
+  border-radius: 15px 15px 4px;
+}
+#visitor-chat a {
+  display: block;
+  width: fit-content;
+  color: #345c36;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  margin-top: 6px;
+}
+#visitor-chat .ideas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 16px;
+}
+#visitor-chat button:hover {
+  background: #e6eddf;
+}
+#visitor-chat form {
+  padding: 5px 5px 5px 14px;
+  border: 1px solid #b5bdb2;
+  border-radius: 26px;
+  background: white;
+}
+#visitor-chat form:focus-within {
+  outline: 2px solid #436c48;
+  outline-offset: 2px;
+}
+#visitor-chat form input {
+  background: none;
+  color: inherit;
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  outline: none;
+  font:
+    450 16px Body,
+    sans-serif;
+}
+#visitor-chat form button {
+  background: #203626;
+  border: 0;
+  color: white;
+  min-width: 38px;
+  min-height: 38px;
+  line-height: 1;
+  font-size: 18px;
+}
+#visitor-chat .visit-actions button {
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 4px 8px;
+}
+#visitor-chat .online,
+#visitor-chat small {
+  color: #5f645b;
+  font-size: 12px;
+  cursor: pointer;
+}
+#visitor-chat .online input {
+  margin: 0;
+  accent-color: #2d5534;
+  width: 16px;
+  height: 16px;
+}
+@media (max-width: 760px) {
+  #visitor-chat {
+    left: 12px;
+    right: 12px;
+    top: auto;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    width: auto;
+    max-height: min(66dvh, 540px);
+    font-size: 14px;
+  }
+}
+@media (max-height: 500px) {
+  #visitor-chat {
+    max-height: calc(100dvh - 16px);
+    top: 8px;
+    bottom: auto;
+    gap: 6px;
+    padding: 10px;
+  }
+}

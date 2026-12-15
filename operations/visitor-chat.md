@@ -1,0 +1,45 @@
+# Ask Niko
+
+## The idea
+
+A visitor can ask “Why is there a runner?” and get a short answer with a link to the story. They can follow up with “Put him in red and give the hill a sunset.” The same hillside changes under the conversation. Someone else opening the site sees Niko’s published version.
+
+Three related features have different scopes.
+
+- A portfolio assistant helps people learn about Niko. You can recognize it by the links to supporting work.
+- A conversational interface lets someone change what they see by asking for it.
+- A shared editor would let people change what everyone sees. Only Niko has that capability.
+
+Combine the first two. Keep a visible Undo action near the conversation.
+
+## Design vocabulary, in order of importance
+
+| Term | Meaning and what to ask for |
+| --- | --- |
+| [Grounding](https://cloud.google.com/vertex-ai/generative-ai/docs/grounding/overview) | Base personal answers on a small set of approved public facts and case studies. Ask the assistant to acknowledge gaps. |
+| [Allowlist](https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html) | Only explicitly supported changes are possible. Name which style and scene properties a visitor may control. |
+| [In-memory state](https://react.dev/learn/state-a-components-memory) | A page can remember an edit while it remains open. Keep the visitor’s version in that document alone. [Session storage survives reloads](https://developer.mozilla.org/en-US/docs/Web/API/Window/sessionStorage), which would violate this brief. |
+| [Structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs/) | Model responses can follow a fixed schema. Ask for known commands and verify their values before applying them. |
+| [Citations](https://platform.claude.com/docs/en/build-with-claude/citations) | Connect a factual answer to its evidence. Put the relevant project or bio link directly below it. |
+| [Retrieval](https://developers.openai.com/api/docs/guides/retrieval/) | Find the relevant material before answering. Limit the search to published biography, work and project information. |
+| [Undo](https://docs.godotengine.org/en/stable/classes/class_undoredo.html) | Reverse one request as a single action, even when it changed several properties. |
+| [Rate limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) | Bound how frequently someone can use hosted inference. Keep a separate hard ceiling on overall spend. |
+| [Progressive enhancement](https://developer.mozilla.org/en-US/docs/Glossary/Progressive_Enhancement) | Preserve core functionality when something fails. Keep the site navigable and support common questions and commands locally. |
+
+## What to borrow
+
+**Museum audio guides** pair interpretation with the object in front of you. Borrow their short answers and object labels as citations. Visitors here can also change the exhibit.
+
+**Game editors** let you test a scene in [Play mode](https://docs.unity3d.com/6000.0/Documentation/Manual/GameView.html) and leave it unchanged. Borrow temporary state and reset. Visitors get a deliberately limited set of actions.
+
+## Implementation brief
+
+Add a free, optional chat to the public portfolio. Give it two jobs. Help visitors learn about Niko from his published work, and let them art-direct a temporary version of the page. Keep the hillside visible. Start with a few specific prompts that demonstrate both possibilities.
+
+Answer questions about Niko’s work history, interests, process and individual projects with concise, verifiable answers and links. Be candid about missing or private information. Never impersonate Niko or make commitments on his behalf.
+
+Turn creative requests into bounded changes to the actual page. Show each complete change, support Undo, Reset and cancellation, and leave the last valid state intact if a request fails. Restore the published page on reload. Never persist the transcript, edit Niko’s draft, publish a guest, change identity or contact information, or execute generated code.
+
+Visitors need no account, API key or payment. Give hosted use a hard budget and local fallback. Keep controls usable by keyboard and touch. Preserve the normal About, Contact and project navigation.
+
+Acceptance checks include an answer with evidence, an unsupported question, a combined visual request, an attempted permanent edit, a second independent browser, reload, undo, a failed provider request and an exhausted allowance.

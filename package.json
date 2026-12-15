@@ -9,13 +9,15 @@
     "preview": "cd server && node_modules/.bin/wrangler dev --local --ip 127.0.0.1",
     "pages": "node tests/pages.mjs",
     "pace": "node tests/pace.mjs",
-    "gallery": "vite --host 127.0.0.1 --port 5192 --strictPort --open /operations/gallery/"
+    "gallery": "vite --host 127.0.0.1 --port 5192 --strictPort --open /operations/gallery/",
+    "owner": "cd server && node_modules/.bin/wrangler dev --local --ip 127.0.0.1 --port 8790 --persist-to .wrangler/owner-preview --var LOCAL_OWNER:true"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "5.3.1",
     "@fontsource-variable/manrope": "5.3.2",
     "@fontsource-variable/newsreader": "5.3.1",
     "@fontsource/instrument-serif": "5.3.1",
+    "@simplewebauthn/browser": "14.2.0",
     "three": "0.187.0"
   },
   "devDependencies": {

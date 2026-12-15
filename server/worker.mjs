@@ -1,7 +1,10 @@
+import { Editions } from './editions.mjs'
+import { cookieName } from './passkeys.mjs'
+import { page } from './pages.mjs'
 import { DurableObject } from 'cloudflare:workers'
 import { networkKey } from './identity.mjs'
-import { valid, modelFor } from '../src/guys/kit.mjs'
-import { generate, available } from './generate.mjs'
+import { valid, modelFor, models } from '../src/guys/kit.mjs'
+import { generate, available, guideVisitor } from './generate.mjs'
 const day = 86400000,
   minute = 60000
 const uuid = (x) =>
@@ -25,6 +28,65 @@ export class Hillside extends DurableObject {
     this.salt = this.sql.exec("SELECT value FROM config WHERE key='salt'").one().value
     this.cap = Math.min(3, Math.max(1, Math.floor(Number(env.CAP) || 3)))
     this.ttl = Math.min(day * 3, Math.max(60_000, (Number(env.TTL_SECONDS) || 86400) * 1000))
+  }
+  get book() {
+    return (this._book ??= new Editions(this.ctx, this.env))
+  }
+  async edit(...args) {
+    return this.book.edit(...args)
+  }
+  async authorized(origin, token) {
+    return this.book.authorize(origin, token)
+  }
+  async published() {
+    return this.book.published()
+  }
+  get rules() {
+    const row = this.sql.exec("SELECT value FROM config WHERE key='operations'").toArray()[0]
+    return row
+      ? JSON.parse(row.value)
+      : { revision: 0, cap: this.cap, ttl: this.ttl / 1000, paused: false, ai: true, budget: 100 }
+  }
+  async operations(action, data) {
+    return this.ctx.storage.transactionSync(() => {
+      const now = Date.now(),
+        settings = this.rules
+      if (action === 'remove') {
+        if (!uuid(data.id)) return fail('invalid')
+        this.sql.exec('DELETE FROM guests WHERE id=?', data.id)
+      } else if (action === 'settings') {
+        if (data.revision !== settings.revision) return fail('conflict', 409)
+        const { cap, ttl, paused, ai, budget } = data
+        if (
+          !Number.isInteger(cap) ||
+          cap < 1 ||
+          cap > 3 ||
+          !Number.isInteger(ttl) ||
+          ttl < 60 ||
+          ttl > 259200 ||
+          typeof paused !== 'boolean' ||
+          typeof ai !== 'boolean' ||
+          !Number.isInteger(budget) ||
+          budget < 0 ||
+          budget > 100
+        )
+          return fail('invalid')
+        this.sql.exec(
+          "INSERT OR REPLACE INTO config VALUES('operations',?)",
+          JSON.stringify({ revision: settings.revision + 1, cap, ttl, paused, ai, budget }),
+        )
+      }
+      const used = this.sql
+        .exec("SELECT count(*) n FROM attempts WHERE kind='ai' AND at>?", now - day * 30)
+        .one().n
+      return ok({
+        settings: this.rules,
+        guests: this.view('', now).guests,
+        used,
+        providers: available(this.env, this.env.ORIGIN),
+        locked: this.env.WRITES_PAUSED === 'true',
+      })
+    })
   }
   clean(now) {
     this.sql.exec('DELETE FROM guests WHERE expires<=?', now)
@@ -59,13 +121,15 @@ export class Hillside extends DurableObject {
         recipe: JSON.parse(design),
         expires,
       }))
+    const rules = this.rules
     return {
       guests,
-      cap: this.cap,
-      ttl: this.ttl,
+      cap: rules.cap,
+      ttl: rules.ttl * 1000,
       now,
-      paused: this.env.WRITES_PAUSED === 'true',
-      next: guests.length >= this.cap ? Math.min(...guests.map((g) => g.expires)) : null,
+      paused: rules.paused || this.env.WRITES_PAUSED === 'true',
+      ai: rules.ai && !rules.paused && rules.budget > 0,
+      next: guests.length >= rules.cap ? Math.min(...guests.map((g) => g.expires)) : null,
     }
   }
   throttle(kind, who, net, now, limits) {
@@ -99,7 +163,8 @@ export class Hillside extends DurableObject {
         this.sql.exec('DELETE FROM guests WHERE id=?', data.id)
         return ok({ removed: true })
       }
-      if (this.env.WRITES_PAUSED === 'true') return fail('paused', 503)
+      const rules = this.rules
+      if (rules.paused || this.env.WRITES_PAUSED === 'true') return fail('paused', 503)
       const limited = this.throttle('write', who, net, now, [
         ['person', who, minute, 12],
         ['network', net, minute, 32],
@@ -110,7 +175,8 @@ export class Hillside extends DurableObject {
       const view = this.view(who, now)
       const own = view.guests.find((g) => g.mine)
       if (action === 'ai') {
-        if (view.next && !own) return full(view)
+        if (!rules.ai || !rules.budget) return fail('unavailable', 503)
+        if (view.next && !own && !data?.chat) return full(view)
         // Each attempt, including timeouts, reserves a full cent from a rolling $1 allowance.
         return (
           this.throttle('ai', who, net, now, [
@@ -119,7 +185,7 @@ export class Hillside extends DurableObject {
             ['network', net, day, 3],
             ['', null, minute, 4],
             ['', null, day, 15],
-            ['', null, 30 * day, 100],
+            ['', null, 30 * day, rules.budget],
           ]) || ok({})
         )
       }
@@ -146,10 +212,16 @@ export class Hillside extends DurableObject {
           id,
           who,
           JSON.stringify(data.recipe),
-          now + this.ttl,
+          now + rules.ttl * 1000,
           now,
         )
-        this.sql.exec('INSERT INTO receipts VALUES(?,?,?,?)', data.nonce, who, id, now + this.ttl + day)
+        this.sql.exec(
+          'INSERT INTO receipts VALUES(?,?,?,?)',
+          data.nonce,
+          who,
+          id,
+          now + rules.ttl * 1000 + day,
+        )
       } else {
         if (!uuid(data.id) || data.id !== own?.id) return fail('not_found', 404)
         if (action === 'PATCH' && valid(data.recipe) && Object.keys(data).length === 2)
@@ -170,26 +242,27 @@ export class Hillside extends DurableObject {
   }
 }
 
-async function read(request) {
+async function read(request, limit = maxBytes, binary = false) {
   if (
     !request.body ||
-    !/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type') || '') ||
-    Number(request.headers.get('Content-Length')) > maxBytes
+    (!binary && !/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type') || '')) ||
+    Number(request.headers.get('Content-Length')) > limit
   )
     return
   const reader = request.body.getReader()
-  const bytes = new Uint8Array(maxBytes)
+  const bytes = new Uint8Array(limit)
   let offset = 0
   while (true) {
     const { value, done } = await reader.read()
     if (done) break
-    if (value.length + offset > maxBytes) {
+    if (value.length + offset > limit) {
       await reader.cancel()
       return
     }
     bytes.set(value, offset)
     offset += value.length
   }
+  if (binary) return bytes.slice(0, offset)
   try {
     return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, offset)))
   } catch {
@@ -212,10 +285,16 @@ export async function handle(request, env, send = fetch) {
   const url = new URL(request.url)
   const path = url.pathname,
     method = request.method
-  if (!path.startsWith('/api/')) return env.ASSETS.fetch(request)
+  const book = () => env.HILL.getByName('portfolio-owner-v1')
+  if (!path.startsWith('/api/')) return page(request, env, () => book().published())
+  const ownerPath = path.startsWith('/api/owner/')
+  const picture = path.startsWith('/api/pictures/')
+  const published = path === '/api/edition'
   const admin = path === '/api/moderate'
-  const ai = path === '/api/describe'
-  if (!admin && !ai && path !== '/api/hill') return answer(fail('missing', 404))
+  const chat = path === '/api/ask'
+  const ai = chat || path === '/api/describe'
+  if (!ownerPath && !published && !picture && !admin && !ai && path !== '/api/hill')
+    return answer(fail('missing', 404))
   if (ai || admin ? method !== 'POST' : !['GET', 'POST', 'PATCH', 'DELETE'].includes(method))
     return answer(fail('method', 405))
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
@@ -230,6 +309,54 @@ export async function handle(request, env, send = fetch) {
       ? request.headers.get('X-Hill-Network')
       : request.headers.get('CF-Connecting-IP') || (local ? '127.0.0.1' : null)
   if (!addr) return answer(fail('unavailable', 503))
+  if (published)
+    return method === 'GET' ? answer(ok(await book().published())) : answer(fail('method', 405))
+  if (ownerPath || picture) {
+    if (!local && url.origin !== (env.OWNER_ORIGIN || env.ORIGIN))
+      return answer(fail('denied', 403))
+    const action = picture ? 'image' : path.slice('/api/owner/'.length)
+    const readOnly = ['state', 'image', 'operations'].includes(action)
+    if (method !== (readOnly ? 'GET' : 'POST')) return answer(fail('method', 405))
+    const site = request.headers.get('sec-fetch-site')
+    if (
+      (site && site !== 'same-origin' && site !== 'none') ||
+      (!readOnly && request.headers.get('origin') !== url.origin)
+    )
+      return answer(fail('denied', 403))
+    const token =
+      request.headers
+        .get('cookie')
+        ?.split(/; */)
+        .find((p) => p.startsWith(cookieName(url.origin) + '='))
+        ?.split('=')[1] || ''
+    const data = picture
+      ? { id: path.slice('/api/pictures/'.length) }
+      : readOnly
+        ? {}
+        : action === 'upload'
+          ? await read(request, 600000, true)
+          : await read(request, action === 'save' ? 150000 : 20000)
+    if (!data || typeof data !== 'object') return answer(fail('invalid'))
+    const desk = book()
+    if (['operations', 'settings', 'remove'].includes(action)) {
+      if (!(await desk.authorized(url.origin, token))) return answer(fail('denied', 403))
+      return answer(await env.HILL.getByName('the-hill-v1').operations(action, data))
+    }
+    const result = await desk.edit(action, data, url.origin, token, addr)
+    if (result.image)
+      return new Response(result.image, {
+        headers: {
+          'Content-Type': 'image/webp',
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'private, no-store',
+          'Cross-Origin-Resource-Policy': 'same-origin',
+          'Content-Security-Policy': "default-src 'none'; sandbox",
+        },
+      })
+    const reply = answer(result)
+    if (result.cookie) reply.headers.set('Set-Cookie', result.cookie)
+    return reply
+  }
   const cookie = request.headers.get('Cookie')?.match(/(?:^|; *)__Host-niko=([^;]+)/)?.[1]
   const fresh = !uuid(cookie)
   const identity = fresh ? crypto.randomUUID() : cookie
@@ -237,11 +364,15 @@ export async function handle(request, env, send = fetch) {
   const visit = (action, data) => room.visit(identity, addr, action, data)
   if (method === 'GET') {
     const reply = await visit('GET')
-    reply.data.providers = available(env, url.origin)
+    reply.data.providers = reply.data.ai ? available(env, url.origin) : []
+    delete reply.data.ai
     return answer(reply, fresh ? identity : null)
   }
   if (admin) {
-    if (!env.MODERATION_KEY || request.headers.get('Authorization') !== 'Bearer ' + env.MODERATION_KEY)
+    if (
+      !env.MODERATION_KEY ||
+      request.headers.get('Authorization') !== 'Bearer ' + env.MODERATION_KEY
+    )
       return answer(fail('denied', 403))
     return answer(await visit('moderate', await read(request)))
   }
@@ -252,6 +383,22 @@ export async function handle(request, env, send = fetch) {
   )
     return answer(fail('denied', 403))
   const data = await read(request)
+  if (chat) {
+    if (
+      typeof data?.prompt !== 'string' ||
+      Object.keys(data).length !== 1 ||
+      !data.prompt.trim() ||
+      data.prompt.length > 260
+    )
+      return answer(await visit('bad'))
+    const enabled = available(env, url.origin)
+    const model = models.find((m) => enabled.includes(m.provider))
+    if (!model) return answer(fail('unavailable', 503))
+    const reservation = await visit('ai', { chat: true })
+    if (reservation.status !== 200) return answer(reservation)
+    const result = await guideVisitor(env, model, data.prompt, send)
+    return answer(result ? ok(result) : fail('unavailable', 503))
+  }
   if (ai) {
     const model = modelFor(data?.model, data?.effort)
     if (
@@ -262,7 +409,8 @@ export async function handle(request, env, send = fetch) {
       data.prompt.length > 220
     )
       return answer(await visit('bad'))
-    if (!available(env, url.origin).includes(model.provider)) return answer(fail('unavailable', 503))
+    if (!available(env, url.origin).includes(model.provider))
+      return answer(fail('unavailable', 503))
     const reservation = await visit('ai')
     if (reservation.status !== 200) return answer(reservation)
     const result = await generate(env, model, data.effort, data.prompt.trim(), send)

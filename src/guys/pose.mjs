@@ -3,27 +3,7 @@ import * as T from 'three'
 import { names } from './kit.mjs'
 export { names }
 const { clamp } = T.MathUtils
-export const desktop = {
-  Fashion: [0.125, 0.113, 63, 0],
-  'Boh Boh': [0.295, 0.382, 50, -0.075],
-  Yuzu: [0.929, 0.24, 45, -0.215],
-  'Muay Thai': [0.825, 0.392, 52, -0.18],
-  Runner: [0.583, 0.074, 49, 0.18],
-  DJ: [0.444, 0.162, 46, 0.026],
-  Tech: [0.718, 0.478, 65, -0.052],
-  Guest: [0.539, 0.54, 61, 0.063],
-}
-export const portrait = {
-  Fashion: [0.211, 0.026, 37, 0],
-  'Boh Boh': [0.399, 0.263, 31, -0.036],
-  Yuzu: [0.91, 0.335, 31, -0.22],
-  'Muay Thai': [0.127, 0.439, 31, 0.109],
-  Runner: [0.665, 0.136, 27, 0.154],
-  DJ: [0.77, 0.548, 31, 0.076],
-  Tech: [0.57, 0.598, 37, -0.034],
-  Guest: [0.281, 0.747, 34, 0.048],
-}
-
+export { desktop, portrait } from './positions.mjs'
 import url from './cast.bin?url'
 import atlas from './parts.json'
 import { defaults, colors, hairPalette, skinTones } from './kit.mjs'
@@ -75,6 +55,7 @@ export function light(scene) {
   const rim = new T.DirectionalLight(0xffffee, 1.89)
   rim.position.set(4.1, 4, -5)
   scene.add(sun, rim, new T.HemisphereLight(0xfff7f3, 0xc5b8a7, 1.7))
+  return sun
 }
 const matte = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.76 })
 const outdoor = matte.clone()
@@ -144,13 +125,17 @@ const gold = new T.MeshStandardMaterial({ color: 0xff7a27 })
 const neutral = new T.MeshStandardMaterial({ color: 0xfff5df })
 const shades = new T.PlaneGeometry(1.95, 0.53)
 const shadeInk = new T.ShaderMaterial({
+  uniforms: { strength: { value: 1 } },
   transparent: true,
   depthWrite: false,
   vertexShader:
     'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader:
-    'varying vec2 v;void main(){vec2 p=2.*v-1.;gl_FragColor=vec4(.044,.109,.01,.59*max(0.,exp(-dot(p,p)*4.)-.019));}',
+    'uniform float strength;varying vec2 v;void main(){vec2 p=2.*v-1.;gl_FragColor=vec4(.044,.109,.01,.59*strength*max(0.,exp(-dot(p,p)*4.)-.019));}',
 })
+export function setShadow(value) {
+  shadeInk.uniforms.strength.value = value
+}
 export function shadow() {
   const s = new T.Mesh(shades, shadeInk)
   s.position.set(0.094, 0.042, 0.19)
@@ -230,9 +215,9 @@ export function doll(source, input, indoors = false, mono = false) {
     add(layer, from, key, tint)
     return joint
   }
-  const [width, height] = { Tiny: [0.93, 0.8], Chunky: [1.18, 0.915], Tall: [0.938, 1.17] }[r.body] || [
-    1, 1,
-  ]
+  const [width, height] = { Tiny: [0.93, 0.8], Chunky: [1.18, 0.915], Tall: [0.938, 1.17] }[
+    r.body
+  ] || [1, 1]
   const stature = (height * r.stature) / 100
   rig.height = stature
   body.scale.set(width, stature, width)

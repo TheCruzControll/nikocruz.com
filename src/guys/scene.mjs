@@ -1,10 +1,14 @@
+import { roster } from './roster.mjs'
+import { view } from '../edition.mjs'
+import { performSequence } from './performance.mjs'
+import { setShadow } from './pose.mjs'
 import { blend, transition } from './motion.mjs'
 import * as T from 'three'
 import { doll, light, loadFigures, shadow, desktop, portrait, names } from './pose.mjs'
 import { runningPose } from './stride.mjs'
 import { pickups, restPose } from './pickup.mjs'
 import { playCatch } from './catch.mjs'
-import { decide, idle, perform, hold, smooth } from './behavior.mjs'
+import { decide, perform, hold, smooth } from './behavior.mjs'
 import { starter } from './kit.mjs'
 import { events, guestList, start } from './client.mjs'
 import { dialogue } from './dialogue.mjs'
@@ -27,7 +31,8 @@ const { sin, cos, PI } = Math
 export async function meet(scene, dimensions, queue) {
   const people = new Map()
   const figures = await loadFigures()
-  light(scene)
+  const sun = light(scene)
+  const spec = (name) => view.doc.residents?.[name] || {}
   const talk = dialogue(people, dimensions, queue)
   let dims,
     clock = 0,
@@ -55,8 +60,9 @@ export async function meet(scene, dimensions, queue) {
       }
     },
   )
-  function add(name, guest = null, spot = -1) {
-    const model = doll(figures, guest?.recipe || { head: name, outfit: name })
+  function add(name, guest = null, spot = -1, role = name) {
+    const config = spec(name)
+    const model = doll(figures, guest?.recipe || config.look || { head: role, outfit: role })
     const base = new T.Group(),
       body = new T.Group(),
       dark = shadow()
@@ -65,8 +71,10 @@ export async function meet(scene, dimensions, queue) {
     scene.add(base)
     const actor = {
       name,
+      role,
       index: people.size,
-      traits: guest?.recipe || starter(names.indexOf(name)),
+      directionSettings: config,
+      traits: guest?.recipe || config.look || starter(names.indexOf(role)),
       spot,
       model,
       base,
@@ -88,7 +96,7 @@ export async function meet(scene, dimensions, queue) {
     talk.attach(actor)
     hands.attach(actor)
   }
-  for (const name of names) add(name)
+  for (const { id, role } of roster(view.doc)) add(id, null, -1, role)
   function sync() {
     const guests = guestList()
     let changed = false
@@ -97,7 +105,9 @@ export async function meet(scene, dimensions, queue) {
         a.guest &&
         !guests.some(
           (g, i) =>
-            g.id === name && a.spot === i && JSON.stringify(a.guest.recipe) === JSON.stringify(g.recipe),
+            g.id === name &&
+            a.spot === i &&
+            JSON.stringify(a.guest.recipe) === JSON.stringify(g.recipe),
         )
       ) {
         hands.detach(a)
@@ -131,7 +141,7 @@ export async function meet(scene, dimensions, queue) {
     const { tall, width, height, w, h, scale } = dims
     for (const a of people.values()) {
       const { name, base, body, model, spot } = a
-      let [u, d, size, turn] = (tall ? portrait : desktop)[a.guest ? 'Guest' : name]
+      let [u, d, size, turn] = (tall ? portrait : desktop)[a.guest ? 'Guest' : a.role]
       if (a.guest) {
         ;[u, d] = (tall ? small : spots)[spot]
         size = tall ? 26 : 48
@@ -147,6 +157,14 @@ export async function meet(scene, dimensions, queue) {
           d = 0.45
         }
         if (name === 'Fashion') d = 0.15
+      }
+      const offset = a.directionSettings[tall ? 'phone' : 'desktop']
+      a.placed = offset?.x != null || offset?.depth != null
+      if (offset) {
+        u = (offset.x ?? u * 100) / 100
+        d = (offset.depth ?? d * 100) / 100
+        size *= (offset.size ?? 100) / 100
+        if (offset.turn != null) turn = (offset.turn * PI) / 180
       }
       if ((name === 'Runner' && travelled) || a.moved) u = a.u
       if (a.moved) d = a.d
@@ -191,11 +209,11 @@ export async function meet(scene, dimensions, queue) {
       u > 0.49 &&
       !a.guest &&
       !(tall && a.name === 'Tech') &&
-      (!a.moved || sky(u) * (1 - d) > dims.nearCrest(u))
+      (!(a.moved || a.placed) || sky(u) * (1 - d) > dims.nearCrest(u))
     const angle = Math.atan2((sky(u + 0.014) - sky(u - 0.014)) * h * (1 - d), 0.028 * w)
     a.base.rotation.z = a.name === 'Fashion' ? 0 : clamp(angle * 0.26, -0.115, 0.115)
     const lift =
-      a.guest || (a.name === 'Tech' && tall)
+      a.guest || a.placed || (a.name === 'Tech' && tall)
         ? 0.39
         : far
           ? 0.036
@@ -244,7 +262,7 @@ export async function meet(scene, dimensions, queue) {
     }
   }
   function runner(a, dt) {
-    if (talk.holds(a) || clock < 1.95) return
+    if (talk.holds(a) || clock < 1.95 + (a.directionSettings.pause || 0)) return
     const { w, h, tall } = dims
     const outside = 0.103
     if (away > 0) {
@@ -270,7 +288,7 @@ export async function meet(scene, dimensions, queue) {
     const departure = clock - (a.departure ?? 1.95)
     const cruise = (0.66 + 0.34 * smooth(departure / 0.72)) * (0.66 + 0.34 * smooth(edge / 0.087))
     const speed = (cruise * 2.34) / (1 + 0.28 * direction * clamp(slope, -1, 1))
-    const dist = dt * a.size * speed
+    const dist = (dt * a.size * speed * (a.directionSettings.speed ?? 100)) / 100
     travelled += dist / a.size
     a.u += (dist * direction) / w / Math.hypot(1, slope)
     if (direction > 0 ? a.u > 1 + outside : a.u < threshold) away = 1.9
@@ -288,6 +306,7 @@ export async function meet(scene, dimensions, queue) {
   }
   function returnRunner() {
     const a = people.get('Runner')
+    if (!a) return
     if (a.obscured || a.box.x < a.box.width * 0.5 || a.box.x > dims.width - a.box.width * 0.5) {
       a.u = (dims.tall ? portrait : desktop).Runner[0]
       away = 0
@@ -318,7 +337,10 @@ export async function meet(scene, dimensions, queue) {
           b.rig.crouchedAt > (a.copiedAt ?? 0),
       )
       const wing = visitors.find(
-        (b) => !(clock < b.busyUntil) && Math.abs(b.body.position.x / w + 0.5 - a.u) < 0.23,
+        (b) =>
+          b.body.visible &&
+          !(clock < b.busyUntil) &&
+          Math.abs(b.body.position.x / w + 0.5 - a.u) < 0.23,
       )
       const signal = close
         ? 'flower'
@@ -374,7 +396,12 @@ export async function meet(scene, dimensions, queue) {
     const yaw = a.model.rotation.y
     a.neutral()
     a.model.rotation.y = yaw
-    const jumping = perform(a.rig, a.current, step, a.current === 'follow' ? step * PI * 3 : a.age * 9.4)
+    const jumping = perform(
+      a.rig,
+      a.current,
+      step,
+      a.current === 'follow' ? step * PI * 3 : a.age * 9.4,
+    )
     if ((a.current === 'jump' && t < 0.23) || (a.current === 'duck' && t < 0.46))
       a.rig.crouchedAt = clock
     if (rest && t > 0.48) {
@@ -422,12 +449,24 @@ export async function meet(scene, dimensions, queue) {
     const order = ['Fashion', 'Boh Boh', 'DJ', 'Tech']
     for (let i = 0; i < order.length; i++) {
       const a = people.get(order[(turn + i) % order.length])
-      if (a.play || a.catching || talk.holds(a) || a.response || clock < a.quietUntil) continue
+      if (
+        !a ||
+        a.directionSettings.react === false ||
+        a.play ||
+        a.catching ||
+        talk.holds(a) ||
+        a.response ||
+        clock < a.quietUntil
+      )
+        continue
       const flower = roots.findLast(
         (f) => f.age > 0.3 && f.seed > a.lastSeed && Math.abs(a.u - f.u) * w < a.size * 1.8,
       )
       const wing = visitors.find(
-        (b) => !(clock < b.busyUntil) && Math.abs(b.body.position.x - a.base.position.x) < a.size * 1.44,
+        (b) =>
+          b.body.visible &&
+          !(clock < b.busyUntil) &&
+          Math.abs(b.body.position.x - a.base.position.x) < a.size * 1.44,
       )
       const bird = birds.find(
         (b) => b.body.visible && Math.abs(b.body.position.x - a.base.position.x) < a.size * 1.75,
@@ -473,9 +512,13 @@ export async function meet(scene, dimensions, queue) {
   }
   nearby = new T.Vector3()
   function step(dt) {
-    if (!dt || paused) return
+    if (!dt || paused) {
+      const subject = people.get(view.audition?.name)
+      if (view.editing && subject) performSequence(subject, 0, view.audition)
+      return
+    }
     clock += dt
-    notice()
+    if (!view.editing) notice()
     for (const a of people.values()) {
       if (hands.step(a, dt)) {
         if (a.name === 'Muay Thai') a.restartAt = clock
@@ -484,11 +527,15 @@ export async function meet(scene, dimensions, queue) {
       }
       if (a.catching) continue
       if (a.guest) live(a, dt)
-      else if (a.name === 'Runner') runner(a, dt)
+      else if (
+        a.name === 'Runner' &&
+        !view.editing &&
+        (!a.directionSettings.sequence || a.directionSettings.sequence.join() === 'original')
+      )
+        runner(a, dt)
       else if (a.response) respond(a, dt)
       else {
-        a.neutral()
-        idle(a.rig, clock - (a.restartAt || 0), a.name, a.index)
+        performSequence(a, clock - (a.restartAt || 0), view.audition)
       }
       blend(a, dt)
       if (a.notice) {
@@ -499,8 +546,54 @@ export async function meet(scene, dimensions, queue) {
         if (glance.age > 1.1) a.notice = null
       }
     }
-    game.step(dt)
+    if (!view.editing) game.step(dt)
   }
+  function retune() {
+    sun.intensity = (2.49 * (view.doc.landscape?.sun ?? 100)) / 100
+    setShadow((view.doc.landscape?.shade ?? 100) / 100)
+  }
+  function refresh() {
+    retune()
+    if (!view.editing && !view.visiting) return
+    let reposition = false
+    for (const a of people.values()) {
+      if (a.guest) continue
+      const next = spec(a.name),
+        previous = a.directionSettings
+      if (JSON.stringify(next) === JSON.stringify(previous)) continue
+      a.directionSettings = structuredClone(next)
+      a.traits = next.look || starter(names.indexOf(a.role))
+      const changed = (key) => JSON.stringify(next[key]) !== JSON.stringify(previous[key])
+      if (changed('look')) {
+        a.neutral?.()
+        a.body.remove(a.model)
+        a.model.userData.dispose()
+        a.model = doll(figures, next.look || { head: a.role, outfit: a.role })
+        a.rig = a.model.userData.rig
+        a.body.add(a.model)
+        a.neutral = null
+        a.fade = null
+        reposition = true
+      }
+      if (changed('sequence') || changed('look') || changed('motions')) {
+        a.restartAt = clock
+        a.take = null
+        if (a.name === 'Runner' && changed('sequence')) {
+          travelled = 0
+          away = 0
+          direction = 1
+          a.obscured = false
+          a.moved = false
+          a.button.style.pointerEvents = ''
+          a.cycle = null
+          reposition = true
+        }
+      }
+      if (changed('desktop') || changed('phone')) reposition = true
+    }
+    if (reposition) layout()
+  }
+  retune()
   layout()
   talk.ready(returnRunner)
   events.addEventListener('change', sync)
@@ -509,8 +602,10 @@ export async function meet(scene, dimensions, queue) {
   const runnerBody = people.get('Runner')
   return {
     layout,
+    refresh,
     step,
     passingCue(u) {
+      if (!runnerBody) return false
       const gap = runnerBody.u - u
       return clock > 1.69 && gap > -(dims.tall ? 0.305 : 0.12) && gap < (dims.tall ? 0.085 : 0.074)
     },

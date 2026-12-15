@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>Owner mode · Niko Cruz</title>
+    <link rel="icon" href="/bloom.svg" />
+    <link rel="stylesheet" href="/src/owner/editor.css" />
+  </head>
+  <body>
+    <main id="entry">
+      <a class="back" href="/">← Back to the hill</a>
+      <section>
+        <img src="/bloom.svg" width="46" height="46" alt="" />
+        <h1>Owner mode</h1>
+        <p id="hint" role="status">Checking your session…</p>
+        <button class="primary" id="passkey" type="button" hidden>Sign in with a passkey</button>
+      </section>
+    </main>
+    <main id="desk" hidden>
+      <header>
+        <div class="cluster">
+          <a class="brand" href="/" aria-label="Close editor"
+            ><img src="/bloom.svg" width="34" height="34" alt=""
+          /></a>
+          <select id="route" aria-label="Page">
+            <option value="/">Hillside</option>
+            <option value="/about">About</option>
+            <option value="/contact">Contact</option>
+            <option value="/projects">Projects</option>
+            <option value="/playground">Playground</option>
+            <option value="/projects/little-guy-studio">Studio story</option>
+            <option value="/projects/nikocruz">Site story</option>
+          </select>
+          <i></i>
+          <button id="undo" data-icon="undo" aria-label="Undo" disabled></button>
+          <button id="redo" data-icon="redo" aria-label="Redo" disabled></button>
+        </div>
+        <div class="cluster modes">
+          <div class="segments">
+            <button
+              id="desktop"
+              data-icon="desktop"
+              aria-label="Desktop"
+              aria-pressed="true"
+            ></button>
+            <button id="phone" data-icon="phone" aria-label="Phone" aria-pressed="false"></button>
+          </div>
+          <div class="segments">
+            <button id="edit" aria-pressed="true">Edit</button>
+            <button id="preview" aria-pressed="false">Preview</button>
+          </div>
+        </div>
+        <div class="cluster release">
+          <span id="saved" role="status"></span>
+          <button class="primary" id="publish">Publish <span aria-hidden="true">↗</span></button>
+        </div>
+      </header>
+      <section id="canvas" aria-label="Site preview">
+        <iframe title="Portfolio" id="artboard"></iframe>
+        <div id="caption">
+          <span id="size"></span><span id="tip">Drag a resident to place them on the hill</span>
+        </div>
+      </section>
+      <aside>
+        <nav aria-label="Tools"></nav>
+        <div id="panel"></div>
+      </aside>
+    </main>
+    <div id="notice" role="status" hidden></div>
+    <dialog>
+      <form method="dialog">
+        <h2></h2>
+        <p></p>
+        <label hidden>Title<input name="label" maxlength="72" /></label>
+        <footer>
+          <button value="cancel" formnovalidate>Cancel</button
+          ><button value="yes" class="primary"></button>
+        </footer>
+      </form>
+    </dialog>
+    <script type="module" src="/src/owner/editor.mjs"></script>
+  </body>
+</html>

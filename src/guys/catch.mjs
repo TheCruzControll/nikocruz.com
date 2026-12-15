@@ -40,7 +40,7 @@ export function playCatch(scene, people, dimensions, talk) {
     stage = value
     host.dataset.ball = value
   }
-  const free = (a) => !!a && !a.play && people.has(a.name)
+  const free = (a) => !!a && a.directionSettings?.react !== false && !a.play && people.has(a.name)
   const wants = (a) =>
     !a.guest || decide(a.guest.recipe, 'catch', { tired: a.fatigue, avoid: a.avoid }) === 'catch'
   function reset(wait = 13) {
@@ -61,9 +61,18 @@ export function playCatch(scene, people, dimensions, talk) {
   function start() {
     const niko = people.get('Fashion'),
       dj = people.get('DJ')
+    if (!niko || !dj) {
+      reset(5)
+      return
+    }
     const guest = [...people.values()].find(
       (a) =>
-        a.guest && free(a) && !a.rig.sitting && wants(a) && !talk.holds(a) && abs(a.u - niko.u) > 0.12,
+        a.guest &&
+        free(a) &&
+        !a.rig.sitting &&
+        wants(a) &&
+        !talk.holds(a) &&
+        abs(a.u - niko.u) > 0.12,
     )
     from = round % 2 ? dj : niko
     to = round % 2 ? guest || niko : dj
@@ -168,7 +177,11 @@ export function playCatch(scene, people, dimensions, talk) {
         const aim = reach(to, from, 0.64 + 0.36 * smooth(t / 0.71))
         to.rig.hinge.rotation.x -= 0.15 * sin(Math.PI * t)
         if (t >= 1) {
-          if (abs(pos.x - aim.x) < radius * 2.1 && abs(pos.y - aim.y) < radius * 2.1 && from.catching) {
+          if (
+            abs(pos.x - aim.x) < radius * 2.1 &&
+            abs(pos.y - aim.y) < radius * 2.1 &&
+            from.catching
+          ) {
             ;[from, to] = [to, from]
             setStage('wind')
             age = 0.35

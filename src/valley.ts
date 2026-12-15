@@ -1,3 +1,4 @@
+import { view } from './edition.mjs'
 import * as T from 'three'
 import { hills } from './ridge'
 import type { Weather } from './field'
@@ -73,7 +74,9 @@ export function mount(host: HTMLElement) {
   function buffer() {
     const d = budget.ratio(width, height, tall ? 1250000 : 3000000)
     renderer.setSize(width * d, height * d, false)
-    field.thinBlades(budget.blades)
+    field.thinBlades((total) =>
+      Math.floor((budget.blades(total) * (view.doc.landscape?.density ?? 100)) / 100),
+    )
   }
   function resize() {
     width = host.clientWidth
@@ -104,7 +107,11 @@ export function mount(host: HTMLElement) {
     host.dataset.flowers = String(seeds.filter((seed) => seed.source === 'name').length)
     const what = count === 1 ? 'one ' + hues[index] + ' flower' : count + ' wildflowers'
     status.textContent =
-      'Planted ' + what + ' on the hills and in the meadow at Contact. ' + id + ' planted this visit.'
+      'Planted ' +
+      what +
+      ' on the hills and in the meadow at Contact. ' +
+      id +
+      ' planted this visit.'
   }
   function scatter(origin: T.Vector2, count: number) {
     hint.classList.add('spent')
@@ -173,11 +180,14 @@ export function mount(host: HTMLElement) {
   function fly() {
     for (let i = 0; i < visitors.length; i++) {
       const visitor = visitors[i]
+      visitor.body.visible = i < (view.doc.landscape?.butterflies ?? 3)
+      if (!visitor.body.visible) continue
       const phase = 0.66 * t + i * 4.2
       const u =
         [0.406, 0.91, 0.35][i] + (i === 1 ? 0.047 : 0.103) * cos(phase) + 0.018 * cos(phase * 5.3)
       const x = w * (u - 0.5)
-      const y = field.sky(u) * h + 0.36 + 0.13 * sin(t * 2 + i * 4) + 0.116 * cos(t * 3.41 + i * 1.57)
+      const y =
+        field.sky(u) * h + 0.36 + 0.13 * sin(t * 2 + i * 4) + 0.116 * cos(t * 3.41 + i * 1.57)
       const visit =
         i === 0 ? smoothstep(t - landing, 0, 1.17) * (1 - smoothstep(t - landing, 2.56, 4.13)) : 0
       visitor.body.position.set(
@@ -193,7 +203,7 @@ export function mount(host: HTMLElement) {
       const clock = t + 9.28
       const d = Math.floor(clock / 17) % 2 ? -1 : 1
       const s = ((clock % 17) - i * 0.56) / 13
-      bird.body.visible = s >= 0 && s <= 1
+      bird.body.visible = i < (view.doc.landscape?.birds ?? 3) && s >= 0 && s <= 1
       if (!bird.body.visible) continue
       const p = bird.startle(t)
       const lift = 5 * p * Math.exp(-3.9 * p)
@@ -207,7 +217,8 @@ export function mount(host: HTMLElement) {
     }
   }
   function queue() {
-    if (alive && !frame && !lost && !covered && !document.hidden) frame = requestAnimationFrame(draw)
+    if (alive && !frame && !lost && !covered && !document.hidden)
+      frame = requestAnimationFrame(draw)
   }
   function draw(now: number) {
     frame = 0
@@ -217,7 +228,7 @@ export function mount(host: HTMLElement) {
     if (budget.sample(interval, !paused)) buffer()
     const dt = paused ? 0 : min(0.05, interval / 1000)
     t += dt
-    weather.time.value = t
+    weather.time.value = t * ((view.doc.landscape?.wind ?? 100) / 100)
     hand.z = paused ? 0 : damp(hand.z, inside ? 1 : 0, inside ? 29 : 7.2, dt)
     hand.w = damp(hand.w, bend, 19, dt)
     bend *= Math.exp(-8 * dt)
@@ -391,6 +402,25 @@ export function mount(host: HTMLElement) {
     resize()
   })
   resize()
+  view.point = (x: number, y: number) => {
+    const rect = canvas.getBoundingClientRect()
+    const u = Math.max(0.03, Math.min(0.97, (x - rect.left) / width))
+    return {
+      x: u,
+      depth: Math.max(0, Math.min(0.9, 1 - (1 - (y - rect.top) / height) / field.sky(u))),
+    }
+  }
+  view.refresh = (previous: any) => {
+    if (
+      JSON.stringify(previous.landscape) !== JSON.stringify(view.doc.landscape) ||
+      JSON.stringify(previous.flowers) !== JSON.stringify(view.doc.flowers)
+    ) {
+      field.tune()
+      if (previous.landscape?.density !== view.doc.landscape?.density) buffer()
+    }
+    cast?.refresh()
+    queue()
+  }
   void meet(
     scene,
     () => ({
@@ -416,6 +446,7 @@ export function mount(host: HTMLElement) {
   )
     .then((group) => {
       cast = group
+      host.dispatchEvent(new Event('castready'))
       queue()
     })
     .catch(() => host.classList.add('no-cast'))

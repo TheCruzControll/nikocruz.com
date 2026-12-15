@@ -1,3 +1,4 @@
+import { projects } from '../src/owner/cards.mjs'
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { files } from './routes.mjs'
@@ -51,30 +52,6 @@ const pages = {
   ],
 }
 const index = ['projects', 'playground', 'about', 'contact']
-const projects = {
-  studio: {
-    name: 'Little Guy Studio',
-    hint: 'Mix a face, an outfit and a personality. Meet your creation on the hill.',
-    image: 'studio',
-    alt: 'A rotatable figure in a denim jacket with four haircuts to try',
-    case: 'little-guy-studio',
-    link: 'little-guy-studio',
-  },
-  letters: {
-    name: 'Grass Letters',
-    hint: 'Brush the grass, pull the poppy or grow a flower in my name.',
-    image: 'letters',
-    alt: 'My name in grass with a poppy over the i',
-    link: 'grass-letters',
-  },
-  home: {
-    name: 'Making nikocruz.com',
-    hint: 'From a name made of grass to a hillside full of familiar faces.',
-    image: 'home',
-    alt: 'The finished homepage with two crossing hills and seven characters',
-    case: 'nikocruz',
-  },
-}
 const expand = `<span class="expand"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6m0 6 7-7"/></svg></span>`
 function still(key, alt) {
   const url = `/work/${key}.webp`
@@ -121,7 +98,7 @@ function story(key, route) {
   const pic = projects[key]
   return `<article class="case"><div class="finished">${pic.link ? play(key) : shot(pic.image, pic.alt)}
  <div class="under">${key === 'studio' ? studioLink : '<a class="text-link" href="/">Visit the homepage →</a>'}</div></div>
- ${(stories[key] || []).map(([title, body, figures, mode]) => `<section class="chapter grid"><div class="note"><h2>${title}</h2><p>${body}</p></div><div class="plates ${mode || ''}">${figures.map(([file, alt, caption]) => `<figure>${shot(file, alt)}<figcaption>${caption}</figcaption></figure>`).join('')}</div></section>`).join('')}
+ ${(stories[key] || []).map(([title, body, figures, mode], i) => `<section class="chapter grid" id="chapter-${i + 1}"><div class="note"><h2>${title}</h2><p>${body}</p></div><div class="plates ${mode || ''}">${figures.map(([file, alt, caption]) => `<figure>${shot(file, alt)}<figcaption>${caption}</figcaption></figure>`).join('')}</div></section>`).join('')}
  <div class="outro">${key === 'studio' ? studioLink : '<a class="text-link" href="/playground/grass-letters" data-experiment="letters">Play with Grass Letters ↗</a>'}<a class="text-link" href="/projects">All projects →</a></div></article>`
 }
 function main(path) {
@@ -178,3 +155,5 @@ ${frame ? '' : (section === 'index' ? '<a href="#introduction" class="skip">Skip
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, content)
 }
+
+writeFileSync('edit.html', fragment('edit'))

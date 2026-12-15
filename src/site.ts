@@ -1,10 +1,14 @@
+import { startEdition } from './edition.mjs'
+
 import './showcase.css'
 import { setup } from './showcase.mjs'
 import { kineticType } from './kinetic'
 import { changes, meadowAccess, plantBorder, seeds } from './garden'
+startEdition()
 const select = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!
 
-const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
+const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
+  ?.saveData
 const live = !saveData && 'WebGL2RenderingContext' in window
 function contactPage(clearing: HTMLElement) {
   changes.addEventListener('plant', () => {

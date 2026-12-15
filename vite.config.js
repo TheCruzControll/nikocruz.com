@@ -17,5 +17,5 @@ export default defineConfig({
       ],
     },
   },
-  build: { assetsInlineLimit: 0, rolldownOptions: { input: files } },
+  build: { assetsInlineLimit: 0, rolldownOptions: { input: [...files, 'edit.html'] } },
 })

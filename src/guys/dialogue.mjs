@@ -1,4 +1,6 @@
-import { lines, speak } from './talk.mjs'
+import { roster } from './roster.mjs'
+import { view } from '../edition.mjs'
+import { lines as defaults, speak } from './talk.mjs'
 import { paused, covered } from '../motion'
 import { openStudio } from '../showcase.mjs'
 import { remaining } from './client.mjs'
@@ -14,6 +16,14 @@ const labels = {
 }
 const clamp = (n, min, max) => Math.max(min, Math.min(n, max))
 export function dialogue(people, dimensions) {
+  const lines = { ...defaults }
+  const titles = new Map()
+  for (const { id, role, name } of roster(view.doc)) {
+    lines[id] = defaults[role]
+    titles.set(id, view.doc.cast ? name : labels[id])
+  }
+  for (const [id, item] of Object.entries(view.doc.residents || {}))
+    if (item.dialogue) lines[id] = item.dialogue.map((s) => [s])
   const home = document.querySelector('#top')
   const layer = document.createElement('div')
   layer.className = 'neighbors'
@@ -116,7 +126,8 @@ export function dialogue(people, dimensions) {
         if (!choice) {
           const left = clamp(x - w * 0.45, edge, width - w - edge)
           const nearby = actors.filter(
-            (a) => a.name !== 'Runner' && Math.abs(a.box.x - left - w / 2) < (w + a.box.width) / 2 + 7,
+            (a) =>
+              a.name !== 'Runner' && Math.abs(a.box.x - left - w / 2) < (w + a.box.width) / 2 + 7,
           )
           const clear = Math.min(y, ...nearby.map((a) => a.box.y)) - h - 20
           choice = [left, Math.max(left < speechEdge ? floor : safe, clear), 'below']
@@ -166,7 +177,8 @@ export function dialogue(people, dimensions) {
     showing = name
     home.classList.toggle('chatting', !!name)
     home.classList.remove('distant-speaker')
-    for (const actor of people.values()) actor.button.setAttribute('aria-expanded', String(actor === a))
+    for (const actor of people.values())
+      actor.button.setAttribute('aria-expanded', String(actor === a))
     speech.hidden = !a
     if (!a) return
     if (previous !== name) a.button.after(speech)
@@ -177,7 +189,12 @@ export function dialogue(people, dimensions) {
     if (a.guest) {
       const { recipe, expires } = a.guest
       words = ['I’m ' + recipe.name + '!', quirks[recipe.quirk], remaining(expires) + '.']
-    } else if (name === 'Fashion' && part(name) === 1 && mobile.matches) {
+    } else if (
+      !view.doc.residents?.Fashion?.dialogue &&
+      name === 'Fashion' &&
+      part(name) === 1 &&
+      mobile.matches
+    ) {
       words = ['Tap a character', 'to learn more about me.']
     } else words = lines[name][part(name)]
     speak(line, words, !paused)
@@ -189,7 +206,7 @@ export function dialogue(people, dimensions) {
     }
   }
   function preview(name) {
-    if (covered || people.get(name)?.play) return
+    if (view.editing || covered || people.get(name)?.play) return
     clearTimeout(timer)
     if (name === 'Runner') recall?.()
     show(name)
@@ -254,7 +271,7 @@ export function dialogue(people, dimensions) {
     const el = (a.button = document.createElement('button'))
     el.type = 'button'
     el.dataset.guy = guest ? 'Guest' : name
-    el.setAttribute('aria-label', 'Meet ' + (guest ? guest.recipe.name : labels[name]))
+    el.setAttribute('aria-label', 'Meet ' + (guest ? guest.recipe.name : titles.get(name)))
     el.setAttribute('aria-controls', 'greeting')
     el.setAttribute('aria-expanded', 'false')
     el.addEventListener('pointermove', (e) => {
@@ -316,7 +333,8 @@ export function dialogue(people, dimensions) {
     holds: (a) => a.name === showing || a.name === pinned,
     ready(fn) {
       recall = fn
-      if (!visited() && !requested) show((pinned = 'Fashion'))
+      if (people.has('Fashion') && !view.editing && !visited() && !requested)
+        show((pinned = 'Fashion'))
     },
   }
 }

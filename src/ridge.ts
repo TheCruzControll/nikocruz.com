@@ -1,3 +1,4 @@
+import { view } from './edition.mjs'
 import * as T from 'three'
 import { generator } from './layout'
 import { wind, weatherUniforms, type Weather } from './field'
@@ -20,7 +21,8 @@ function crest(u: number, bank: Bank, tall: boolean) {
         rough -
         (tall ? 0.038 : 0),
     )
-  if (tall) return 0.18 + 0.315 * smoothstep(u, 0.234, 1.12) + 0.011 * sin(u * 16 + 1.2) - rough * 0.62
+  if (tall)
+    return 0.18 + 0.315 * smoothstep(u, 0.234, 1.12) + 0.011 * sin(u * 16 + 1.2) - rough * 0.62
   return (
     0.182 +
     0.493 * smoothstep(u, 0.277, 1.074) +
@@ -33,6 +35,7 @@ function crest(u: number, bank: Bank, tall: boolean) {
 const bladeVertex =
   wind +
   `
+uniform float bladeHeight;
 attribute vec4 foot,bend;
 attribute vec3 paint;
 varying vec3 tone;
@@ -45,7 +48,7 @@ void main(){
  float a=bend.y + t*(bend.z+.6*wave + press.x*1.12);
  vec2 tangent=vec2(sin(a),cos(a));
  vec2 normal=vec2(tangent.y,-tangent.x);
- p.xy += tangent*t*foot.w * (1.-.4*press.z*t);
+ p.xy += tangent*t*foot.w*bladeHeight * (1.-.4*press.z*t);
  p.xy += normal*position.x*bend.x*(1.-t*t);
  p.z += .027*t;
  float glint=sin(bend.w+t*1.7);
@@ -55,10 +58,11 @@ void main(){
  gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
 }`
 const pigment = `
+uniform vec3 tint;
 varying vec3 tone;
 void main(){
  float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))))-.5;
- gl_FragColor=vec4(tone+grain*.039,1.);
+ gl_FragColor=vec4(tone*tint+grain*.039,1.);
 }`
 
 function hue(u: number, d: number, near: boolean) {
@@ -108,6 +112,7 @@ function hillside(layout: Layout, bank: Bank, weather: Weather) {
     ground,
     new T.ShaderMaterial({
       side: T.DoubleSide,
+      uniforms: { tint: { value: new T.Vector3(1, 1, 1) } },
       vertexShader:
         'attribute vec3 paint; varying vec3 tone; void main(){tone=paint;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
       fragmentShader: pigment,
@@ -129,8 +134,11 @@ function hillside(layout: Layout, bank: Bank, weather: Weather) {
     const rootX = (u - 0.5) * w
     const tone = hue(u, d, near)
     const clump =
-      0.82 + 0.13 * sin(15 * rootX + 9 * d) * cos(10 * rootX - 26 * d) + 0.08 * sin(5 * rootX - 14 * d)
-    const tilt = 0.125 * sin(4.1 * rootX + d * 5) + 0.13 * sin(9.2 * rootX - 11.9 * d) + rand() * 0.23
+      0.82 +
+      0.13 * sin(15 * rootX + 9 * d) * cos(10 * rootX - 26 * d) +
+      0.08 * sin(5 * rootX - 14 * d)
+    const tilt =
+      0.125 * sin(4.1 * rootX + d * 5) + 0.13 * sin(9.2 * rootX - 11.9 * d) + rand() * 0.23
     const size = h * (near ? 0.023 + 0.091 * d ** 1.46 : 0.007 + 0.048 * d ** 1.88) * clump
     const length = size * (0.78 + random() * 0.76)
     const weight = clump * (0.84 + 0.39 * random())
@@ -145,7 +153,8 @@ function hillside(layout: Layout, bank: Bank, weather: Weather) {
       feet[a + 2] = (near ? -2.19 : -3.98) + d * 1.18 + random() * 0.06
       feet[a + 3] = length * (0.61 + random() * 0.63)
       bends[a] =
-        (0.47 + random() * 0.81) * max(0.48 * px, (near ? 0.00125 : 0.00102) * h * (1.03 + d * 0.51))
+        (0.47 + random() * 0.81) *
+        max(0.48 * px, (near ? 0.00125 : 0.00102) * h * (1.03 + d * 0.51))
       bends[a + 1] = tilt + fan * 0.52
       bends[a + 2] = fan * 0.75 + 0.54 * rand()
       bends[a + 3] = random() * 6.28
@@ -169,7 +178,11 @@ function hillside(layout: Layout, bank: Bank, weather: Weather) {
     g,
     new T.ShaderMaterial({
       side: T.DoubleSide,
-      uniforms: weatherUniforms(weather),
+      uniforms: {
+        ...weatherUniforms(weather),
+        tint: { value: new T.Vector3(1, 1, 1) },
+        bladeHeight: { value: 1 },
+      },
       vertexShader: bladeVertex,
       fragmentShader: pigment,
     }),
@@ -194,14 +207,20 @@ function drift(layout: Layout, bank: Bank) {
     const center = rise * (1 - rand() ** 1.34 * (near ? 0.89 : 0.71))
     const orange = rand() < 0.54
     const p = rand()
-    const tint = orange ? [1, 0.29 + rand() * 0.21, 0.027] : p < 0.64 ? [1, 0.98, 0.84] : [1, 0.79, 0.12]
+    const tint = orange
+      ? [1, 0.29 + rand() * 0.21, 0.027]
+      : p < 0.64
+        ? [1, 0.98, 0.84]
+        : [1, 0.79, 0.12]
     const extent = (0.009 + rand() * 0.045) * (stacked ? 1.5 : 1)
     const heads = 2 + rand() ** 2 * 30
     for (let q = 0; q < heads; q++) {
       const u = at + extent * (rand() + rand() + rand() - 1.5) * 2
       const r = crest(u, bank, stacked)
       const y =
-        center + (r - rise) * 0.82 + (0.006 + 0.065 * (rise - center)) * (rand() + rand() + rand() - 1.5)
+        center +
+        (r - rise) * 0.82 +
+        (0.006 + 0.065 * (rise - center)) * (rand() + rand() + rand() - 1.5)
       if (y <= 0 || y > r + 0.005 || (!near && y < crest(u, 'near', stacked))) continue
       const d = 1 - y / r
       const z = (near ? -2.01 : -3.69) + 1.19 * d
@@ -276,6 +295,28 @@ export function hills(scene: T.Scene, weather: Weather) {
     if (f.head) f.head.rotation.x = -0.12 - rand() * 0.46
     return f
   }
+  let fixed: Stalk[] = []
+  let amount = 1
+  function tune() {
+    const s = view.doc.landscape || {}
+    amount = (s.flowers ?? 100) / 100
+    for (const obj of surfaces) {
+      const uniforms = (obj.material as T.ShaderMaterial).uniforms
+      const ink = uniforms.tint?.value
+      if (ink) {
+        if (s.grass) {
+          const c = new T.Color(s.grass).convertLinearToSRGB()
+          ink.set(0.25 + c.r * 1.6, 0.25 + c.g * 1.26, 0.25 + c.b * 2.7)
+        } else ink.set(1, 1, 1)
+      }
+      if (uniforms.bladeHeight) uniforms.bladeHeight.value = (s.height ?? 100) / 100
+    }
+    fixed = (view.doc.flowers || []).map((f: any, i: number) => {
+      const stalk = visitor(f.kind, f.x, sky(f.x) * (1 - f.depth), i + 300)
+      stalk.radius *= f.size
+      return stalk
+    })
+  }
   function resize(layout: Layout) {
     const { width, height, scale, stacked } = layout
     w = width / scale
@@ -306,7 +347,16 @@ export function hills(scene: T.Scene, weather: Weather) {
         const type = oat ? -1 : rand() < 0.4 ? 0 : 1
         const length = (near ? 0.42 : 0.19) + rand() * 0.3 + d * 0.53
         plants.push(
-          sprig(type, (u - 0.5) * w, offset * h, z, length, radius, rand() * 0.64 - 0.32, rand() * 6.28),
+          sprig(
+            type,
+            (u - 0.5) * w,
+            offset * h,
+            z,
+            length,
+            radius,
+            rand() * 0.64 - 0.32,
+            rand() * 6.28,
+          ),
         )
       }
     }
@@ -325,7 +375,16 @@ export function hills(scene: T.Scene, weather: Weather) {
       const y = crest(u, 'near', tall) * h + up * h
       if (y < 0.12 || (tall && (i === 1 || i === 3 || i === 8))) continue
       plants.push(
-        sprig(i % 3 === 1 ? 1 : 0, (u - 0.5) * w, y, -1.75, 0.9 + rand() * 0.39, r * limit, a, i * 1.39),
+        sprig(
+          i % 3 === 1 ? 1 : 0,
+          (u - 0.5) * w,
+          y,
+          -1.75,
+          0.9 + rand() * 0.39,
+          r * limit,
+          a,
+          i * 1.39,
+        ),
       )
     }
     const ridgeFlowers = [
@@ -347,7 +406,8 @@ export function hills(scene: T.Scene, weather: Weather) {
       r.flower = visitor(r.index, r.u, r.v, r.seed)
     }
     scene.add(...surfaces)
-    flowers.prepare(plants.length + limits.name)
+    flowers.prepare(plants.length + limits.name + 32)
+    tune()
   }
   function thinBlades(adjust: (total: number) => number) {
     for (const { geometry } of surfaces) {
@@ -365,7 +425,10 @@ export function hills(scene: T.Scene, weather: Weather) {
       const angle = i * 2.4 + sequence
       const nextX = clamp(u + (radius * cos(angle)) / w, 0.035, 0.965)
       const nextY = clamp(v + (radius * sin(angle)) / h, 0.055, sky(nextX) - 0.022)
-      const dist = roots.reduce((d, r) => min(d, Math.hypot((nextX - r.u) * w, (nextY - r.v) * h)), 1)
+      const dist = roots.reduce(
+        (d, r) => min(d, Math.hypot((nextX - r.u) * w, (nextY - r.v) * h)),
+        1,
+      )
       if (dist > best) {
         best = dist
         x = nextX
@@ -401,7 +464,9 @@ export function hills(scene: T.Scene, weather: Weather) {
       }
       flowers.submit(f)
     }
-    for (const f of plants) place(f, 1)
+    for (let i = 0; i < plants.length; i++)
+      if ((i * 0.61803398875) % 1 < amount) place(plants[i], 1)
+    for (const f of fixed) place(f, 1)
     for (const f of roots) {
       f.age = still ? 1 : min(1, f.age + dt * 2.6)
       if (f.age > 0) place(f.flower, 1 - (1 - f.age) ** 3 + 0.16 * sin(Math.PI * f.age))
@@ -419,5 +484,5 @@ export function hills(scene: T.Scene, weather: Weather) {
         f.angle = clamp(f.angle + Math.sign(dx || 1) * strength * 0.47 * falloff, -0.76, 0.76)
     }
   }
-  return { sky, nearCrest, farCrest, at, resize, sow, step, thinBlades, roots, impact }
+  return { tune, sky, nearCrest, farCrest, at, resize, sow, step, thinBlades, roots, impact }
 }
