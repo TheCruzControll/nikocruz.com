@@ -1,5 +1,6 @@
 export const files = [
   'index',
+  '404',
   'playground',
   'projects',
   'about',

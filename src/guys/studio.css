@@ -491,8 +491,8 @@
   .surface > * {
     pointer-events: auto;
   }
-  .surface .segments {
-    display: grid;
+  .studio .surface .segments button {
+    padding-inline: 0.65em;
   }
   .studio .surface button {
     min-height: 34px;

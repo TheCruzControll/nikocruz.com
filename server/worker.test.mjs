@@ -17,7 +17,9 @@ function setup() {
     ANTHROPIC_API_KEY: 'test',
     MODERATION_KEY: 'test-only',
   }
-  const send = vi.fn(async (url) => {
+  const send = vi.fn(async (url, init) => {
+    const request = new Request(url, init)
+    if (request.redirect !== 'manual') throw Error('Provider requests cannot follow redirects')
     const text = JSON.stringify(patch)
     return Response.json(
       url.includes('openai')
@@ -194,7 +196,14 @@ test('an operator pause preserves reads and disables both providers before spend
   expect((await ai()).status).toBe(503)
   expect(send).not.toHaveBeenCalled()
   await runInDurableObject(room, (instance) => {
-    instance.env.WRITES_PAUSED = 'true'
+    instance.env = { ...instance.env, WRITES_PAUSED: 'true' }
   })
   expect((await run(id(), 'POST', save())).status).toBe(503)
+})
+test('redirect responses fail closed without sending the credential to another endpoint', async () => {
+  const { ai, send } = setup()
+  send.mockResolvedValueOnce(Response.redirect('https://example.invalid/', 307))
+  expect((await ai()).status).toBe(503)
+  expect(send).toHaveBeenCalledOnce()
+  expect(send.mock.calls[0][1].redirect).toBe('manual')
 })

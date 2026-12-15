@@ -186,7 +186,8 @@ export async function meet(scene, dimensions, queue) {
     a.u += (dist * direction) / w / Math.hypot(1, slope)
     if (a.u > 1 + outside || a.u < -outside) away = 1.9
     const u = a.u
-    const d = 0.034 + 0.029 * (1 + sin(u * 8))
+    const routeDepth = 0.034 + 0.029 * (1 + sin(u * 8))
+    const d = T.MathUtils.lerp(a.d, routeDepth, smooth(travelled / 1.62))
     seat(a, u, d)
     a.body.rotation.y = 0
     const yaw = direction * 1.22
@@ -323,5 +324,13 @@ export async function meet(scene, dimensions, queue) {
   events.addEventListener('change', sync)
   start()
   queue()
-  return { layout, step }
+  const runnerBody = people.get('Runner')
+  return {
+    layout,
+    step,
+    passingCue(u) {
+      const gap = runnerBody.u - u
+      return clock > 1.69 && gap > -(dims.tall ? 0.305 : 0.12) && gap < (dims.tall ? 0.085 : 0.074)
+    },
+  }
 }

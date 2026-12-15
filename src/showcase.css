@@ -153,8 +153,8 @@
 
 .showcase-lightbox__img {
   display: block;
-  width: 100%;
-  max-width: 1100px;
+  width: auto;
+  max-width: min(100%, 1200px);
   height: auto;
   max-height: calc(100dvh - 140px);
   object-fit: contain;
@@ -206,6 +206,9 @@
 :where([data-zoom]):focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 3px;
+}
+.showcase__close:focus-visible {
+  outline-offset: -3px;
 }
 
 /* Lock scroll behind an open showcase; setup() keeps the gutter as padding. */

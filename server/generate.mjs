@@ -41,7 +41,7 @@ export async function generate(env, provider, prompt, send) {
         method: 'POST',
         headers: { ...headers, 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
-        redirect: 'error',
+        redirect: 'manual',
         signal: AbortSignal.timeout(15000),
       },
     )

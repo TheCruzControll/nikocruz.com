@@ -1,10 +1,11 @@
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { files } from './routes.mjs'
 import { stories } from './stories.mjs'
 
 const fragment = (key) => readFileSync('site/' + key + '.html', 'utf8')
 const names = {
+  404: 'Page not found',
   index: 'Software engineer',
   projects: 'Projects',
   playground: 'Playground',
@@ -20,6 +21,10 @@ const description =
   'I’m Niko Cruz, a software engineer at Postman, previously at Meta and Blend. I build interfaces and interactive 3D scenes for the web.'
 const bio = `${description} Outside work, I run, DJ and train Muay Thai.`
 const pages = {
+  404: [
+    'Page not found.',
+    'I couldn’t find that page. You can head back to the hill or visit the Playground.',
+  ],
   playground: [
     'My experimental canvas.',
     'I use code to play with light, color and movement. Some days I’m chasing the afternoon light on the East Bay hills. Other days I’m trying to make a little guy look shy.',
@@ -71,12 +76,26 @@ const projects = {
   },
 }
 const expand = `<span class="expand"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6m0 6 7-7"/></svg></span>`
+function still(key, alt) {
+  const url = `/work/${key}.webp`
+  const image = readFileSync('public' + url)
+  // These stills are simple lossy WebP. The VP8 key frame stores its 14-bit dimensions after the sync code.
+  if (image.toString('ascii', 12, 16) !== 'VP8 ' || image.readUIntBE(23, 3) !== 0x9d012a)
+    throw Error(`Export ${key} as a non-animated, opaque WebP`)
+  const width = image.readUInt16LE(26) & 0x3fff
+  const height = image.readUInt16LE(28) & 0x3fff
+  const thumb = `/work/small/${key}.webp`
+  const sources = existsSync('public' + thumb)
+    ? `srcset="${thumb} 688w, ${url} ${width}w" sizes="auto, (max-width: 760px) 92vw, 62vw"`
+    : ''
+  return `<img width="${width}" height="${height}" style="--image-ratio:${width}/${height}" src="${url}" alt="${alt}" loading="lazy" ${sources}>`
+}
 function shot(key, alt, extra = '') {
-  return `<button data-window data-zoom ${extra} aria-label="Enlarge image of ${alt}"><img src="/work/${key}.webp" alt="${alt}" loading="lazy">${expand}</button>`
+  return `<button data-window data-zoom ${extra} aria-label="Enlarge image of ${alt}">${still(key, alt)}${expand}</button>`
 }
 function play(key) {
   const p = projects[key]
-  return `<a data-window aria-label="Open ${p.name} full screen" data-experiment="${key}" href="/playground/${p.link}"><img loading="lazy" src="/work/${p.image}.webp" alt="${p.alt}">${expand}</a>`
+  return `<a data-window aria-label="Open ${p.name} full screen" data-experiment="${key}" href="/playground/${p.link}">${still(p.image, p.alt)}${expand}</a>`
 }
 const studioLink = `<a class="text-link" href="/playground/little-guy-studio" data-experiment="studio">Try it <span aria-hidden="true">↗</span></a>`
 function card(key, lab = false) {
@@ -94,8 +113,9 @@ function selection(lab) {
 }
 function intro(route) {
   const [title, sub] = pages[route]
-  return `<div class="opening grid"><div class="lead"><span class="eyebrow">${names[route.split('/')[0]]}</span><h1>${title}</h1><p>${sub}</p>
- ${route === 'about' ? `<p>Those are my cats Boh Boh and Yuzu in the grass. The little guy in denim is me.</p><a class="text-link" href="/contact">Say hello →</a>` : ''}</div><div aria-hidden="true" class="crop"></div></div>`
+  return `<div class="opening grid"><div class="lead"><span class="eyebrow">${route === '404' ? '404' : names[route.split('/')[0]]}</span><h1>${title}</h1><p>${sub}</p>
+ ${route === 'about' ? `<p>On the <a class="hill-link" href="/">homepage</a>, I’m the one in denim. The two cats in the grass are mine, Boh Boh and Yuzu.</p><a class="text-link" href="/contact">Say hello →</a>` : ''}
+ ${route === '404' ? '<a class="text-link" href="/">Back to the hill →</a>' : ''}</div><div aria-hidden="true" class="crop"></div></div>`
 }
 function story(key, route) {
   const pic = projects[key]
@@ -122,7 +142,7 @@ function main(path) {
         `<span class="eyebrow">Contact</span><h1 id="hello">Say hello.</h1><p class="contact-intro">${pages.contact[1]}</p>`,
       )
       .replace('href="#top"', 'href="#main"')
-  if (path === 'about') return intro(path)
+  if (path === 'about' || path === '404') return intro(path)
   if (path.includes('projects/'))
     return intro(path) + story(path.endsWith('studio') ? 'studio' : 'home', path)
   const lab = path.startsWith('playground')
@@ -143,7 +163,7 @@ for (const file of files) {
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
 <meta name="theme-color" content="#f8f8f4"><meta name="description" content="${summary}">
-<link rel="canonical" href="${url}"><link rel="icon" href="/bloom.svg" type="image/svg+xml">
+${path === '404' ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${url}">`}<link rel="icon" href="/bloom.svg" type="image/svg+xml">
 <meta property="og:title" content="${title}"><meta property="og:type" content="website"><meta property="og:url" content="${url}">
 <meta property="og:description" content="${summary}"><meta property="og:image" content="https://nikocruz.com/art/share.jpg">
 <meta name="twitter:card" content="summary_large_image">

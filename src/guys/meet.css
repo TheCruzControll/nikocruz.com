@@ -108,6 +108,9 @@
   width: 16px;
   height: 16px;
 }
+.distant-speaker .tail {
+  display: none;
+}
 .speech .tail {
   position: absolute;
   fill: #fffefa;

@@ -69,6 +69,7 @@ export function mount(host: HTMLElement) {
   const focus = new T.Vector2()
   let landing = -10
   let cast: Awaited<ReturnType<typeof meet>> | undefined
+  let passing = false
   function buffer() {
     const d = budget.ratio(width, height, tall ? 1250000 : 3000000)
     renderer.setSize(width * d, height * d, false)
@@ -228,6 +229,13 @@ export function mount(host: HTMLElement) {
     if (!paused) travel(dt)
     fly()
     cast?.step(dt)
+    if (cast && !hint.classList.contains('spent')) {
+      const near = cast.passingCue(cueAt())
+      if (near !== passing) {
+        passing = near
+        hint.classList.toggle('passing', near)
+      }
+    }
     field.step(dt, paused)
     dust.step(dt, (scale * canvas.width) / width, paused)
     renderer.render(scene, camera)

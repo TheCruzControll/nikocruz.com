@@ -21,6 +21,7 @@ let lightboxTrigger = null // element that opened the lightbox
 let active = null // session of the experiment currently open
 let inFlight = null // { anim, finish } while a close animation runs
 let guestPending = false // home() chose the hillside: announce the guest on close
+let returning = null
 let lastInput = 'pointer' // 'keyboard' skips FLIP motion
 let baseTitle = 'Playground'
 let sessionSeq = 0
@@ -197,6 +198,7 @@ function closeExperiment({ navigate = true, animate = true } = {}) {
   if (!session) return
   active = null
   session.closed = true
+  if (session.pushed && !guestPending) returning = session
 
   if (navigate) {
     if (session.pushed)
@@ -429,7 +431,7 @@ function openLightbox(zoom, push = true) {
   const caption = zoom.dataset.zoomCaption ?? alt
 
   const out = dialog.querySelector('.showcase-lightbox__img')
-  out.src = zoom.dataset.zoomSrc || img.currentSrc || img.src
+  out.src = zoom.dataset.zoomSrc || img.src
   out.alt = alt
   const cap = dialog.querySelector('.showcase-lightbox__caption')
   cap.textContent = caption
@@ -511,8 +513,17 @@ function onPopState(event) {
   const key = keyFromPath(location.pathname)
   if (active && active.key === key) return
   if (active) closeExperiment({ navigate: false, animate: true })
+  const back = returning
+  returning = null
   if (key) openExperiment(key, { push: false })
-  restoreScroll(event.state?.scrollY)
+  if (!key && back) {
+    // Fragment navigation applies native focus and scrolling after popstate.
+    requestAnimationFrame(() => {
+      if (active || back.token !== sessionSeq || lightbox?.open) return
+      restoreScroll(event.state?.scrollY)
+      if (back.finished && back.trigger?.isConnected) back.trigger.focus({ preventScroll: true })
+    })
+  }
 }
 
 // ---------- Project sidebar (scroll state) ----------
@@ -531,17 +542,21 @@ function setupSidebar() {
   if (!groups.length) return
 
   window.addEventListener('scroll', scheduleCurrent, { passive: true })
-  window.addEventListener('resize', () => {
+  const sync = () => {
     measureClearance()
     scheduleCurrent()
-  })
-  scheduleCurrent()
+  }
+  const header = document.querySelector('.main-head')
+  if (header) new ResizeObserver(sync).observe(header)
+  window.addEventListener('resize', sync)
+  window.addEventListener('load', sync, {once:true})
+  sync()
 }
 
 function measureClearance() {
-  const header = document.querySelector('header:not(.showcase__bar)')
-  const sticky = !!header && /sticky|fixed/.test(getComputedStyle(header).position)
-  clearance = (sticky ? header.getBoundingClientRect().height : 0) + 24
+  const header = document.querySelector('.main-head')
+  if (!header || !/sticky|fixed/.test(getComputedStyle(header).position)) return
+  clearance = header.getBoundingClientRect().height + 24
   document.documentElement.style.setProperty('--showcase-clearance', `${clearance}px`)
 }
 
@@ -607,7 +622,6 @@ export function setup() {
   document.addEventListener('keydown', cycle)
   window.addEventListener('popstate', onPopState)
 
-  measureClearance()
   setupSidebar()
 
   // Direct load of a deep link: open full viewport at once, no motion, no history entry.

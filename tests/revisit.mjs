@@ -10,6 +10,49 @@ const browser = wk
 const out = process.env.OUT || 'planning/launch/qa'
 mkdirSync(out, { recursive: true })
 try {
+  const keyboard = await browser.newPage({ baseURL: base.origin, viewport: { width: 1440, height: 900 } })
+  await keyboard.goto('/')
+  await keyboard.waitForSelector('[data-guy=Tech]')
+  const tab = wk ? 'Alt+Tab' : 'Tab'
+  for (const key of [tab, 'Enter', tab, tab]) await keyboard.keyboard.press(key)
+  const target = keyboard.locator('[data-window][data-experiment="studio"]')
+  await target.evaluate((el) => {
+    if (document.activeElement !== el) throw Error('Keyboard did not reach the Studio link after Skip')
+  })
+  const origin = await keyboard.evaluate(() => window.scrollY)
+  await keyboard.keyboard.press('Enter')
+  await keyboard.waitForSelector('.studio canvas[data-ready]')
+  await keyboard.keyboard.press('Escape')
+  await keyboard.waitForURL('**/#introduction')
+  await keyboard.waitForTimeout(370)
+  assert.ok(await target.evaluate((el) => document.activeElement === el))
+  assert.ok(Math.abs((await keyboard.evaluate(() => window.scrollY)) - origin) < 3)
+  for (const path of ['/projects/nikocruz', '/projects/little-guy-studio']) {
+    await keyboard.goto(path)
+    await keyboard.evaluate(() => document.fonts.ready)
+    const before = await keyboard.evaluate(() => document.documentElement.scrollHeight)
+    await keyboard.keyboard.press('End')
+    await keyboard.waitForFunction(
+      () => Math.abs(scrollY + innerHeight - document.documentElement.scrollHeight) < 4,
+      undefined,
+      { timeout: 3000 },
+    )
+    await keyboard.waitForTimeout(230)
+    assert.ok(
+      Math.abs((await keyboard.evaluate(() => document.documentElement.scrollHeight)) - before) < 4,
+    )
+    assert.ok(
+      await keyboard.evaluate(
+        () => Math.abs(scrollY + innerHeight - document.documentElement.scrollHeight) < 4,
+      ),
+    )
+  }
+  const missing = await keyboard.goto('/missing/page')
+  assert.equal(missing.status(), 404)
+  await keyboard.locator('main a[href="/"]').click()
+  await keyboard.waitForURL(base.origin + '/')
+  await keyboard.close()
+  console.log('Passed Skip to Studio and back, story scroll stability and a useful 404')
   for (const [width, height] of [
     [390, 844],
     [320, 568],

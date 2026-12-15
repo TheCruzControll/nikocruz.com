@@ -58,6 +58,16 @@ header.showcase__bar::after {
 #top .invite {
   pointer-events: auto;
 }
+#top .invite.spent,
+#top .invite.passing {
+  pointer-events: none;
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #top .invite {
+    transition: opacity 125ms ease-out;
+  }
+}
 .speak:focus-visible,
 .dismiss:focus-visible {
   outline-offset: 1px;
@@ -218,6 +228,11 @@ header.showcase__bar::after {
   background-position: right -5vw bottom -15vw;
   background-size: 108vw;
 }
+.hill-link {
+  text-decoration: underline;
+  text-underline-offset: 0.14em;
+}
+.page-404 .opening,
 .page-about .opening {
   min-height: 100svh;
 }
@@ -259,7 +274,7 @@ header.showcase__bar::after {
   grid-column: 4/-1;
 }
 main .example-work {
-  scroll-margin-top: var(--showcase-clearance, 107px);
+  scroll-margin-top: var(--showcase-clearance, calc(var(--bar) + 24px));
   outline: 0;
 }
 .items .example-work + .example-work {
@@ -407,7 +422,7 @@ figure {
   background: #f4f5f1;
 }
 .plates img {
-  aspect-ratio: auto;
+  aspect-ratio: var(--image-ratio);
   box-shadow: none;
   border-radius: 0;
 }
