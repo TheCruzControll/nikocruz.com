@@ -1,6 +1,10 @@
 import * as T from 'three'
 import { doll, light, loadFigures, shadow, desktop, portrait, names } from './pose.mjs'
-import { decide, idle, perform, stride, hold, smooth } from './behavior.mjs'
+import { runningPose } from './stride.mjs'
+import { pickups, restPose } from './pickup.mjs'
+import { playCatch } from './catch.mjs'
+import { decide, idle, perform, hold, smooth } from './behavior.mjs'
+import { starter } from './kit.mjs'
 import { events, guestList, start } from './client.mjs'
 import { dialogue } from './dialogue.mjs'
 import { paused } from '../motion'
@@ -27,9 +31,29 @@ export async function meet(scene, dimensions, queue) {
   let dims,
     clock = 0,
     away = 0,
+    routeStart = 0,
     direction = 1,
     travelled = 0,
     nearby = 0
+  const game = playCatch(scene, people, () => dims, talk)
+  const hands = pickups(
+    people,
+    () => dims,
+    talk,
+    seat,
+    follow,
+    queue,
+    (a) => {
+      game.interrupt(a)
+      a.response = null
+      if (a.name === 'Runner') {
+        away = 0
+        a.obscured = false
+        a.button.style.pointerEvents = ''
+        a.restart = true
+      }
+    },
+  )
   function add(name, guest = null, spot = -1) {
     const model = doll(figures, guest?.recipe || { head: name, outfit: name })
     const base = new T.Group(),
@@ -40,6 +64,8 @@ export async function meet(scene, dimensions, queue) {
     scene.add(base)
     const actor = {
       name,
+      index: people.size,
+      traits: guest?.recipe || starter(names.indexOf(name)),
       spot,
       model,
       base,
@@ -59,6 +85,7 @@ export async function meet(scene, dimensions, queue) {
     }
     people.set(name, actor)
     talk.attach(actor)
+    hands.attach(actor)
   }
   for (const name of names) add(name)
   function sync() {
@@ -72,6 +99,9 @@ export async function meet(scene, dimensions, queue) {
             g.id === name && a.spot === i && JSON.stringify(a.guest.recipe) === JSON.stringify(g.recipe),
         )
       ) {
+        hands.detach(a)
+        game.interrupt(a)
+        a.response = null
         scene.remove(a.base)
         a.model.userData.dispose()
         people.delete(name)
@@ -92,6 +122,10 @@ export async function meet(scene, dimensions, queue) {
     talk.welcome()
   }
   function layout() {
+    if (dims) {
+      hands.settle()
+      game.reset()
+    }
     dims = dimensions()
     const { tall, width, height, w, h, scale } = dims
     for (const a of people.values()) {
@@ -113,16 +147,20 @@ export async function meet(scene, dimensions, queue) {
         }
         if (name === 'Fashion') d = 0.15
       }
-      if (name === 'Runner' && travelled) u = a.u
+      if ((name === 'Runner' && travelled) || a.moved) u = a.u
+      if (a.moved) d = a.d
+      a.neutral?.()
+      a.cycle = null
       const fit = tall ? Math.min(width / 390, height / 810) : Math.min(width / 1440, height / 900)
       const unit = (size / scale) * clamp(fit, tall ? 0.76 : 0.418, tall ? 1.55 : 1.48)
       a.size = unit
       a.u = u
       a.d = d
-      a.seedU = u
+      a.seedU = u - a.offset
       base.scale.set(unit, unit, unit * 0.26)
       body.rotation.set(0.099, turn, 0, 'YXZ')
-      if (name === 'Runner' && travelled) placeRunner(a)
+      a.neutral = restPose(a)
+      if (name === 'Runner' && travelled && !a.restart) placeRunner(a)
       else seat(a, u, d)
       base.updateMatrixWorld()
       const b = new T.Box3().setFromObject(model)
@@ -131,6 +169,7 @@ export async function meet(scene, dimensions, queue) {
       const bw = Math.max(42, Math.min((b.max.x - b.min.x) * scale, unit * scale * 1.78))
       const bh = Math.max(44, (b.max.y - b.min.y) * scale)
       a.box = { x, y, width: bw, height: bh }
+      a.height = bh / scale
       a.x = x
       a.y = y
       a.sx = base.position.x
@@ -147,7 +186,11 @@ export async function meet(scene, dimensions, queue) {
   }
   function seat(a, u, d) {
     const { sky, w, h, tall } = dims
-    const far = u > 0.49 && !a.guest && !(tall && a.name === 'Tech')
+    const far =
+      u > 0.49 &&
+      !a.guest &&
+      !(tall && a.name === 'Tech') &&
+      (!a.moved || sky(u) * (1 - d) > dims.nearCrest(u))
     const angle = Math.atan2((sky(u + 0.014) - sky(u - 0.014)) * h * (1 - d), 0.028 * w)
     a.base.rotation.z = a.name === 'Fashion' ? 0 : clamp(angle * 0.26, -0.115, 0.115)
     const lift =
@@ -164,7 +207,7 @@ export async function meet(scene, dimensions, queue) {
   }
   function follow(a) {
     const dx = (a.base.position.x - a.sx) * dims.scale
-    const dy = (a.sy - a.base.position.y) * dims.scale
+    const dy = (a.sy - a.base.position.y - a.body.position.y * a.size) * dims.scale
     if (a.box.x === a.x + dx && a.box.y === a.y + dy) return
     a.box.x = a.x + dx
     a.box.y = a.y + dy
@@ -175,14 +218,25 @@ export async function meet(scene, dimensions, queue) {
     const descent = tall ? 0.46 * smooth((0.63 - u) / 0.21) : 0.7 * smooth((0.61 - u) / 0.13)
     return farCrest(u) * (0.982 - 0.008 * sin(u * 8) - descent)
   }
+  function route(a, u) {
+    const start = a.moved ? dims.sky(u) : dims.farCrest(u)
+    const blend = smooth((travelled - routeStart) / (a.moved ? 4.8 : 1.62))
+    return T.MathUtils.lerp(start * (1 - a.d), trail(u), blend)
+  }
   function placeRunner(a) {
     const { w, h, nearCrest, farCrest } = dims
     const u = a.u
     const crest = farCrest(u)
-    const y = T.MathUtils.lerp(crest * (1 - a.d), trail(u), smooth(travelled / 1.62))
+    const y = route(a, u)
     const passInFrontOfPoppies = 0.95 * smooth((u - 0.64) / 0.11)
-    a.base.position.set((u - 0.5) * w, h * y - 0.011, -3.91 + (1 - y / crest) * 1.18 + passInFrontOfPoppies)
-    const obscured = (nearCrest(u) - y) * h > a.size * 0.2
+    a.base.position.set(
+      (u - 0.5) * w,
+      h * y - 0.011,
+      -3.91 + (1 - y / crest) * 1.18 + passInFrontOfPoppies,
+    )
+    const rejoining = a.moved && travelled - routeStart < 4.8
+    if (rejoining) a.base.position.z = -1.51
+    const obscured = !rejoining && (nearCrest(u) - y) * h > a.size * 0.2
     if (a.obscured !== obscured) {
       a.obscured = obscured
       a.button.style.pointerEvents = obscured ? 'none' : ''
@@ -197,20 +251,28 @@ export async function meet(scene, dimensions, queue) {
       if (away <= 0) direction *= -1
       return
     }
-    const slope = ((trail(a.u + 0.01) - trail(a.u - 0.01)) * h) / (0.02 * w)
-    const dist = (dt * a.size * 2.34) / (1 + 0.23 * direction * clamp(slope, -1, 1))
+    if (a.restart) {
+      a.restart = false
+      routeStart = travelled
+      direction = a.u > 0.91 ? -1 : 1
+      a.cycle = null
+    }
+    const slope = ((route(a, a.u + 0.006) - route(a, a.u - 0.006)) * h) / (0.012 * w)
+    const speed = 2.34 / (1 + 0.28 * direction * clamp(slope, -1, 1))
+    const dist = dt * a.size * speed
     travelled += dist / a.size
     a.u += (dist * direction) / w / Math.hypot(1, slope)
     if (direction > 0 ? a.u > 1 + outside : a.u < (tall ? 0.4 : 0.464)) away = 1.9
     placeRunner(a)
-    a.body.rotation.y = 0
-    const yaw = direction * 1.22
-    a.model.rotation.y = T.MathUtils.damp(a.model.rotation.y, yaw, 12, dt)
-    a.base.rotation.z = clamp(Math.atan(slope) * 0.4, -0.2, 0.2)
-    const phase = (travelled * PI) / 1.07
-    stride(a.rig, phase)
-    a.rig.hinge.rotation.z = 0.044 * sin(phase)
-    a.rig.hinge.rotation.x = 0.11 + 0.035 * sin(2 * phase)
+    if (!a.obscured && a.u > -0.08 && a.u < 1.08) {
+      runningPose(
+        a,
+        direction,
+        slope,
+        (x) => route(a, x / w + 0.5) * h - 0.011,
+        (x, y, dir) => dims.impact(x, y, 0.84, dir),
+      )
+    } else a.cycle = null
     follow(a)
   }
   function returnRunner() {
@@ -219,6 +281,7 @@ export async function meet(scene, dimensions, queue) {
       a.u = (dims.tall ? portrait : desktop).Runner[0]
       away = 0
       direction = 1
+      a.cycle = null
       placeRunner(a)
       follow(a)
       queue()
@@ -230,7 +293,9 @@ export async function meet(scene, dimensions, queue) {
     const recipe = a.guest.recipe
     a.age += dt
     if (a.age >= a.duration) {
-      const close = roots.findLast((b) => b.age > 0 && b.seed > a.lastSeed && Math.abs(a.u - b.u) < 0.128)
+      const close = roots.findLast(
+        (b) => b.age > 0 && b.seed > a.lastSeed && Math.abs(a.u - b.u) < 0.128,
+      )
       const flying = birds.find(
         (b) => b.body.visible && Math.abs(b.body.position.x / w + 0.5 - a.u) < 0.19,
       )
@@ -244,7 +309,15 @@ export async function meet(scene, dimensions, queue) {
       const wing = visitors.find(
         (b) => !(clock < b.busyUntil) && Math.abs(b.body.position.x / w + 0.5 - a.u) < 0.23,
       )
-      const signal = close ? 'flower' : twin ? 'neighbor' : flying ? 'bird' : wing ? 'butterfly' : 'quiet'
+      const signal = close
+        ? 'flower'
+        : twin
+          ? 'neighbor'
+          : flying
+            ? 'bird'
+            : wing
+              ? 'butterfly'
+              : 'quiet'
       const next = decide(recipe, signal, { active: a.current, avoid: a.avoid, tired: a.fatigue })
       a.age = 0
       a.phase++
@@ -287,7 +360,8 @@ export async function meet(scene, dimensions, queue) {
     a.u = clamp(a.seedU + a.offset, 0.064, 0.939)
     const step = rest ? Math.min(1, t * 2) : t
     const jumping = perform(a.rig, a.current, step, a.current === 'follow' ? step * PI * 3 : a.age * 9.4)
-    if ((a.current === 'jump' && t < 0.23) || (a.current === 'duck' && t < 0.46)) a.rig.crouchedAt = clock
+    if ((a.current === 'jump' && t < 0.23) || (a.current === 'duck' && t < 0.46))
+      a.rig.crouchedAt = clock
     if (rest && t > 0.48) {
       const sit = hold(t, 0.48, 1, 0.14)
       a.rig.body.scale.y *= 1 - 0.23 * sit
@@ -322,16 +396,84 @@ export async function meet(scene, dimensions, queue) {
     seat(a, a.u, a.d)
     follow(a)
   }
+  // Give each small event a single interested resident. Guests keep their own
+  // independent decisions, and the sleeper and the ceremony stay undisturbed.
+  let after = 4.7
+  function notice() {
+    if (clock < after) return
+    const { w, roots, visitors, birds } = dims
+    after = clock + 0.81
+    const turn = Math.floor(clock / 3)
+    const order = ['Fashion', 'Boh Boh', 'DJ', 'Tech']
+    for (let i = 0; i < order.length; i++) {
+      const a = people.get(order[(turn + i) % order.length])
+      if (a.play || a.catching || talk.holds(a) || a.response || clock < a.quietUntil) continue
+      const flower = roots.findLast(
+        (f) => f.age > 0.3 && f.seed > a.lastSeed && Math.abs(a.u - f.u) * w < a.size * 1.8,
+      )
+      const wing = visitors.find(
+        (b) => !(clock < b.busyUntil) && Math.abs(b.body.position.x - a.base.position.x) < a.size * 1.44,
+      )
+      const bird = birds.find(
+        (b) => b.body.visible && Math.abs(b.body.position.x - a.base.position.x) < a.size * 1.75,
+      )
+      const event = flower ? 'flower' : wing ? 'butterfly' : bird ? 'bird' : null
+      if (!event) continue
+      const action = decide(a.traits, event, { tired: a.fatigue, avoid: a.avoid })
+      if (flower) a.lastSeed = flower.seed
+      if (action === 'rest' || action === 'walk') {
+        a.fatigue *= 0.3
+        continue
+      }
+      const u = flower ? flower.u : (wing || bird).body.position.x / w + 0.5
+      const kind = action === 'follow' || (action === 'jump' && a.rig.sitting) ? 'watch' : action
+      a.response = { kind, u, flower, at: clock }
+      a.avoid = [action]
+      a.fatigue = clamp(a.fatigue + 0.14, 0, 1)
+      a.quietUntil = clock + 11 + a.index
+      after = clock + 4.7
+      break
+    }
+  }
+  function respond(a, dt) {
+    const { kind, u, flower, at } = a.response
+    const t = (clock - at) / 1.59
+    a.neutral()
+    if (t >= 1 || talk.holds(a)) {
+      a.response = null
+      return
+    }
+    const jump = perform(a.rig, kind, t)
+    const lean = hold(t, 0, 1, 0.29)
+    const face = Math.sign(u - a.u)
+    a.rig.hinge.rotation.y = a.rig.home.y + 0.34 * lean * face
+    a.rig.hinge.rotation.z += 0.095 * face * lean
+    a.dark.scale.x = 1 - 0.34 * jump
+    if (kind === 'sniff' && flower) {
+      flower.flower.angle = clamp(flower.flower.angle - face * lean * dt * 2.1, -0.61, 0.61)
+      a.rig.hinge.position.x = face * 0.16 * lean
+    }
+  }
   nearby = new T.Vector3()
   function step(dt) {
     if (!dt || paused) return
     clock += dt
-    let i = 0
+    notice()
     for (const a of people.values()) {
+      if (hands.step(a, dt) || a.catching) continue
       if (a.guest) live(a, dt)
       else if (a.name === 'Runner') runner(a, dt)
-      else idle(a.rig, clock, a.name, i++)
+      else if (a.response) respond(a, dt)
+      else idle(a.rig, clock, a.name, a.index)
+      if (a.notice) {
+        const glance = a.notice
+        glance.age += dt
+        a.rig.hinge.rotation.y =
+          a.rig.home.y + Math.sign(glance.u - a.u) * 0.34 * hold(glance.age, 0, 1.1, 0.28)
+        if (glance.age > 1.1) a.notice = null
+      }
     }
+    game.step(dt)
   }
   layout()
   talk.ready(returnRunner)

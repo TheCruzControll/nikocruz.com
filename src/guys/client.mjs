@@ -3,7 +3,7 @@
 // Write and model failures throw Error objects with .code and a human-facing .message.
 // Every failure keeps the visitor's draft.
 
-import { valid, starter, defaults, choices, schema, providers } from './kit.mjs'
+import { valid, starter, defaults, validPatch, providers, modelFor, substitutes } from './kit.mjs'
 
 export const hill = {
   guests: [],
@@ -83,7 +83,7 @@ function parse(text) {
 // ---- small helpers ----
 
 const now = () => Date.now() + skew
-const canonical = (recipe) => Object.fromEntries(Object.keys(defaults).map((k) => [k, recipe[k]]))
+const canonical = (recipe) => ({ ...defaults, ...recipe, version: defaults.version })
 const copy = (g) => ({ id: g.id, mine: g.mine, recipe: canonical(g.recipe), expires: g.expires })
 const emit = () => events.dispatchEvent(new Event('change'))
 const claim = () => ++seq
@@ -100,7 +100,11 @@ const isGuest = (g) =>
   valid(g.recipe)
 const fail = (code, message, extra) => Object.assign(new Error(message), { code }, extra)
 const wait = (seconds) =>
-  !seconds ? 'a little while' : seconds < 90 ? `${seconds} seconds` : `${Math.ceil(seconds / 60)} minutes`
+  !seconds
+    ? 'a little while'
+    : seconds < 90
+      ? `${seconds} seconds`
+      : `${Math.ceil(seconds / 60)} minutes`
 
 function duration(ms) {
   const minutes = Math.max(1, Math.ceil(ms / MINUTE))
@@ -200,12 +204,17 @@ export function guestList() {
       list.push(copy(g))
     }
   }
-  if (tryout && !placed) list.push(privateGuest(tryout))
+  // Another browser can fill the last place after this local tryout began.
+  // Keep the tryout in session storage until its place opens again.
+  if (tryout && !placed && list.length < hill.cap) list.push(privateGuest(tryout))
   return list
 }
 
 // ---- drafts and private tryouts ----
 
+export function hasSavedDraft() {
+  return valid(parse(read('localStorage', DRAFT)))
+}
 export function draft() {
   const saved = parse(read('localStorage', DRAFT))
   return canonical(valid(saved) ? saved : starter(0))
@@ -266,7 +275,13 @@ async function call(method, path, body, signal) {
       retryAfter: seconds > 0 ? Math.ceil(seconds) : null,
     }
   } catch {
-    return { transport: true, aborted: signal?.aborted === true, status: 0, data: null, retryAfter: null }
+    return {
+      transport: true,
+      aborted: signal?.aborted === true,
+      status: 0,
+      data: null,
+      retryAfter: null,
+    }
   } finally {
     clearTimeout(timeout)
     signal?.removeEventListener('abort', cancel)
@@ -383,18 +398,25 @@ export async function removeMine() {
   return { removed: mine && tryout ? 'both' : mine ? 'shared' : 'private' }
 }
 
-function patchOf(data) {
-  const patch = data?.patch
-  if (
-    !patch ||
-    typeof patch !== 'object' ||
-    Array.isArray(patch) ||
-    Object.keys(patch).length !== choices.length
+export function localTime(at, current = new Date()) {
+  const date = new Date(at)
+  const tomorrow = new Date(current)
+  tomorrow.setDate(current.getDate() + 1)
+  const day =
+    date.toDateString() === current.toDateString()
+      ? ''
+      : date.toDateString() === tomorrow.toDateString()
+        ? 'tomorrow '
+        : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' '
+  return (
+    day +
+    'at ' +
+    date.toLocaleTimeString(undefined, {
+      hour: 'numeric',
+      minute: '2-digit',
+      ...(at - current < 120000 ? { second: '2-digit' } : {}),
+    })
   )
-    return null
-  if (!choices.every((k) => schema.properties[k].enum.includes(patch[k]))) return null
-  if (!valid({ ...defaults, ...patch })) return null
-  return Object.fromEntries(choices.map((k) => [k, patch[k]]))
 }
 
 function describeError(reply) {
@@ -402,31 +424,25 @@ function describeError(reply) {
   if (reply.status === 429) {
     return fail(
       'limited',
-      `Describing is busy. Try again in ${wait(reply.retryAfter)}. Keep building by hand; your draft is unchanged.`,
+      reply.retryAfter
+        ? `You can generate again ${localTime(Date.now() + reply.retryAfter * 1000)}. Your draft is safe.`
+        : 'You’ve reached the generation limit. Your draft is safe.',
       { retryAfter: reply.retryAfter },
     )
   }
-  if (reply.status === 409)
-    return fail(
-      'full',
-      'The hill is full, so describing is paused until a spot opens. Keep building by hand.',
-    )
+  if (reply.status === 409) return fail('full', 'The hill is full. You can still build by hand.')
   if (reply.status === 503 && error === 'paused')
-    return fail('paused', 'Describing is paused right now. Keep building by hand.')
+    return fail('paused', 'Generation is paused. You can still build by hand.')
   if (reply.status === 403)
     return fail('denied', 'This visit could not be confirmed. Reload the page and try again.')
   if (reply.status === 400)
     return fail('invalid', 'That description could not be used. Shorten it and try again.')
-  return fail(
-    'unavailable',
-    'Describing is unavailable right now. Keep building by hand; your draft is unchanged.',
-  )
+  return fail('unavailable', 'This model couldn’t make a draft. Your changes are safe.')
 }
 
 // Resolves a validated partial recipe. The caller decides how to apply it and must drop stale results.
-export async function describe(provider, prompt, signal) {
-  if (!providers.includes(provider))
-    throw fail('invalid', 'Choose OpenAI or Anthropic to describe your little guy.')
+export async function describe({ model, effort, prompt }, signal) {
+  if (!modelFor(model, effort)) throw fail('invalid', 'Choose an available model and effort level.')
   if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 220) {
     throw fail('invalid', 'Describe your little guy in 1 to 220 characters.')
   }
@@ -435,16 +451,13 @@ export async function describe(provider, prompt, signal) {
     throw fail('busy', 'Already describing a little guy. Wait for it to finish or cancel it first.')
   describing = true
   try {
-    const reply = await call('POST', '/api/describe', { provider, prompt: prompt.trim() }, signal)
+    const reply = await call('POST', '/api/describe', { model, effort, prompt: prompt.trim() }, signal)
     if (reply.aborted) throw fail('cancelled', CANCELLED)
     if (isTransport(reply))
-      throw fail(
-        'offline',
-        'Describing could not reach the server. Keep building by hand; your draft is unchanged.',
-      )
+      throw fail('offline', 'The connection timed out or went offline. Your draft is safe.')
     if (reply.status === 200) {
-      const patch = patchOf(reply.data)
-      if (patch) return patch
+      const { patch, substitute } = reply.data ?? {}
+      if (validPatch(patch) && substitutes.includes(substitute)) return { patch, substitute }
       throw fail(
         'invalid',
         'The suggestion did not fit the catalog. Try other words or pick parts by hand.',

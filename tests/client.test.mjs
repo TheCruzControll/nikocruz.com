@@ -72,7 +72,8 @@ const deferred = () => {
 
 const originals = new Map()
 function swap(name, value) {
-  if (!originals.has(name)) originals.set(name, Object.getOwnPropertyDescriptor(globalThis, name) ?? null)
+  if (!originals.has(name))
+    originals.set(name, Object.getOwnPropertyDescriptor(globalThis, name) ?? null)
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
 }
 
@@ -248,6 +249,19 @@ describe('owner() and guestList()', () => {
       expires: null,
     })
     assert.equal(calls.length, 0)
+  })
+
+  it('never creates a fourth slot if the last place fills during a tryout', () => {
+    const guests = [guest(), guest()]
+    Object.assign(hill, { guests })
+    guys.tryPrivate(starter(2))
+    guests.push(guest())
+    assert.deepEqual(
+      guys.guestList().map((g) => g.id),
+      guests.map((g) => g.id),
+    )
+    guests.pop()
+    assert.equal(guys.guestList().at(-1).id, 'private')
   })
 
   it('guestList() adds a private tryout at the end when there is no shared guest', () => {
@@ -476,39 +490,45 @@ describe('removeMine()', () => {
 })
 
 describe('describe()', () => {
+  const ask = (prompt = 'a DJ', model = 'gpt-6-luna', signal) =>
+    guys.describe({ model, effort: 'low', prompt }, signal)
   it('POSTs the trimmed prompt and resolves the validated patch', async () => {
-    const calls = fakeFetch(() => json(200, { patch: patch() }))
-    const result = await guys.describe('anthropic', '  a sleepy DJ in denim  ')
+    const calls = fakeFetch(() => json(200, { patch: patch(), substitute: 'none' }))
+    const result = await ask('  a sleepy DJ in denim  ', 'claude-haiku-5-5')
     assert.equal(calls[0].url, '/api/describe')
-    assert.deepEqual(calls[0].body, { provider: 'anthropic', prompt: 'a sleepy DJ in denim' })
-    assert.deepEqual(result, patch())
+    assert.deepEqual(calls[0].body, {
+      model: 'claude-haiku-5-5',
+      effort: 'low',
+      prompt: 'a sleepy DJ in denim',
+    })
+    assert.deepEqual(result, { patch: patch(), substitute: 'none' })
   })
 
   it('rejects bad providers and prompts before any request', async () => {
     const calls = fakeFetch(() => json(200, {}))
     for (const [provider, prompt] of [
       ['bogus', 'x'],
-      ['openai', '   '],
-      ['openai', 'x'.repeat(221)],
-      ['openai', 42],
+      ['gpt-6-luna', '   '],
+      ['gpt-6-luna', 'x'.repeat(221)],
+      ['gpt-6-luna', 42],
     ]) {
-      await assert.rejects(guys.describe(provider, prompt), { code: 'invalid' })
+      await assert.rejects(ask(prompt, provider), { code: 'invalid' })
     }
     assert.equal(calls.length, 0)
   })
 
   it('rejects a suggestion that does not match the catalog', async () => {
-    fakeFetch(() => json(200, { patch: { ...patch(), head: 'Nope' } }))
-    await assert.rejects(guys.describe('openai', 'a DJ'), { code: 'invalid' })
+    fakeFetch(() => json(200, { patch: { ...patch(), head: 'Nope' }, substitute: 'none' }))
+    await assert.rejects(ask(), { code: 'invalid' })
   })
 
   it('runs one generation at a time', async () => {
     const gate = deferred()
     fakeFetch(() => gate.promise)
-    const first = guys.describe('openai', 'a DJ')
-    await assert.rejects(guys.describe('anthropic', 'a runner'), { code: 'busy' })
-    gate.resolve(json(200, { patch: patch() }))
-    assert.deepEqual(await first, patch())
+    const first = ask()
+    await assert.rejects(ask('a runner', 'claude-haiku-5-5'), { code: 'busy' })
+    gate.resolve(json(200, { patch: patch(), substitute: 'none' }))
+    assert.deepEqual(await first, { patch: patch(), substitute: 'none' })
   })
 
   it('aborting cancels the request', async () => {
@@ -519,7 +539,7 @@ describe('describe()', () => {
           call.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
         }),
     )
-    const pending = guys.describe('openai', 'a DJ', controller.signal)
+    const pending = ask('a DJ', 'gpt-6-luna', controller.signal)
     controller.abort()
     await assert.rejects(pending, { code: 'cancelled' })
   })
@@ -533,16 +553,13 @@ describe('describe()', () => {
   for (const [status, body, headers, code] of failures) {
     it(`maps ${status} ${body.error} to ${code}`, async () => {
       fakeFetch(() => json(status, body, headers))
-      await assert.rejects(
-        guys.describe('openai', 'a DJ'),
-        (error) => error.code === code && typeof error.message === 'string',
-      )
+      await assert.rejects(ask(), (error) => error.code === code && typeof error.message === 'string')
     })
   }
 
   it('never persists the prompt', async () => {
-    fakeFetch(() => json(200, { patch: patch() }))
-    await guys.describe('openai', 'secret sleepy prompt text')
+    fakeFetch(() => json(200, { patch: patch(), substitute: 'none' }))
+    await ask('secret sleepy prompt text')
     assert.equal(local.dump(), '')
     assert.equal(session.dump(), '')
   })
@@ -624,6 +641,28 @@ describe('start()', () => {
 })
 
 // Keep this last: the page memory fallback it fills is not cleared between tests.
+it('upgrades old drafts and owned guests without allowing mixed-version recipes', async () => {
+  const { skin, style, mouth, bottoms, ...v1 } = starter(5)
+  v1.version = 1
+  localStorage.setItem('little-guy-draft', JSON.stringify(v1))
+  assert.deepEqual(guys.draft(), starter(5))
+  fakeFetch(() => json(200, view([guest({ mine: true, recipe: v1 })])))
+  await guys.refresh()
+  assert.deepEqual(guys.owner().recipe, starter(5))
+  assert.throws(() => guys.saveDraft({ ...v1, style }), { code: 'invalid' })
+})
+it('shows long waits as local times across a midnight boundary', async () => {
+  assert.match(
+    guys.localTime(+new Date(2026, 11, 16, 2, 22), new Date(2026, 11, 15, 10, 1)),
+    /tomorrow at .*2:22/,
+  )
+  fakeFetch(() => json(429, { error: 'limit' }, { 'Retry-After': '61380' }))
+  await assert.rejects(
+    guys.describe({ model: 'gpt-6-luna', effort: 'low', prompt: 'a DJ' }),
+    (e) => e.retryAfter === 61380 && e.message.includes('at ') && !e.message.includes('1023'),
+  )
+})
+
 describe('without browser storage', () => {
   it('drafts and tryouts still work on this page and saveDraft reports it was not persisted', () => {
     swap('localStorage', new BlockedStorage())

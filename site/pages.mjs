@@ -56,7 +56,7 @@ const projects = {
     name: 'Little Guy Studio',
     hint: 'Mix a face, an outfit and a personality. Meet your creation on the hill.',
     image: 'studio',
-    alt: 'The character studio with a rotatable figure and a tray of outfits',
+    alt: 'A rotatable figure in a denim jacket with four haircuts to try',
     case: 'little-guy-studio',
     link: 'little-guy-studio',
   },

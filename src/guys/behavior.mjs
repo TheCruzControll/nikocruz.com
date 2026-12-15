@@ -9,6 +9,7 @@ export function decide(r, event = 'quiet', needs = {}) {
     rest: 0.36 + tired * 0.84 + (1 - e) * 0.22,
     walk: 0.16 + e * 0.52 + c * 0.15 - tired * 0.22,
   }
+  if (event === 'catch') scores.catch = 0.12 + 0.61 * s + 0.33 * e + 0.12 * b - 0.45 * tired
   if (event === 'butterfly') {
     scores.watch = 0.25 + c * 0.58 + (1 - b) * 0.18
     scores.jump =
@@ -41,6 +42,12 @@ export const response = {
 export const smooth = (x) => ((x = Math.min(1, Math.max(0, x))), x * x * (3 - 2 * x))
 export const hold = (t, start, end, ease = 0.22) => smooth((t - start) / ease) * smooth((end - t) / ease)
 const { sin, cos, PI, abs } = Math
+// Pleats open along the travel axis as the knees separate.
+export function fitHem(rig) {
+  if (!rig.skirt) return
+  const span = abs(sin(rig.legs[0].rotation.x) - sin(rig.legs[1].rotation.x))
+  rig.skirt.scale.z = 1 + Math.min(0.36, 0.35 * span)
+}
 export function stride(rig, phase, weight = 1) {
   const { arms, legs, calves, feet } = rig
   for (let j = 0; j < 2; j++) {
@@ -51,12 +58,48 @@ export function stride(rig, phase, weight = 1) {
     feet[j].rotation.x = -0.21 * weight * leg
     arms[j].rotation.x = weight * (0.21 - leg * 0.7)
   }
+  fitHem(rig)
   rig.body.position.y = (0.06 * (1 - abs(cos(phase))) + 0.017) * weight
   rig.hinge.position.y = rig.neck + rig.body.position.y
 }
+// Joined hands, kneeling, three distinct prostrations and a slow rise.
+export function waiKru(rig, time) {
+  const { hinge, home, arms, legs, body, base } = rig
+  const t = time % 28
+  const prayer = hold(t, 0.65, 12.75, 1.14)
+  const knees = hold(t, 2.05, 12.35, 1.36)
+  const bow = [3.7, 6.02, 8.34].reduce((v, start) => v + hold(t, start, start + 1.99, 0.79), 0)
+  const flow = hold(t, 12.05, 18.4, 1.53)
+  const arc = (t - 12.05) * 1.12
+  const sway = sin(arc) * flow
+  const shift = 0.1 * sway
+  const lower = 0.315 * knees + 0.117 * bow
+  const lean = 0.087 * prayer + 0.67 * bow
+  base.rotation.y = rig.yaw - 0.47 * knees + 0.32 * sway
+  body.scale.y = rig.height * (1 - 0.21 * knees)
+  body.position.set(shift, -lower * 0.56, 0)
+  rig.torso.rotation.x = lean * 0.46
+  hinge.position.set(shift * 1.45, rig.neck - lower - 0.26 * bow, 0.065 * prayer + 0.285 * bow)
+  hinge.rotation.set(home.x + lean, home.y + 0.29 * sway, home.z - 0.087 * sway)
+  for (let j = 0; j < 2; j++) {
+    const sign = j ? 1 : -1
+    legs[j].rotation.x = knees * 1.24 - (j ? 0.28 : 0) * flow
+    legs[j].rotation.z = sign * (0.12 * knees + 0.16 * flow)
+    // The molded gloves start in front of the chest. Turn them inwards,
+    // lifting both wrists to the face before lowering them with the bow.
+    arms[j].rotation.set(
+      -0.35 * prayer + 0.8 * bow - flow * (0.44 + sign * 0.38 * cos(arc)),
+      -sign * (0.405 * prayer - 0.32 * flow),
+      -sign * 0.12 * prayer + sign * 0.24 * flow,
+    )
+    arms[j].position.y = 0.964 + prayer * (j ? 0.09 : -0.014) + 0.175 * flow
+    arms[j].position.z = 0.02 + 0.116 * prayer + 0.07 * flow
+  }
+  return bow
+}
 export function idle(rig, t, kind, phase = 0) {
   const { base, hinge, home, arms, legs, body } = rig
-  const waveTime = t < 4 ? t - 0.32 : t - 24
+  const waveTime = t < 4 ? t - 0.32 : (t - 24) % 31
   const wave = kind === 'Fashion' ? hold(waveTime, 0, 1.83, 0.36) : 0
   if (kind === 'Fashion') {
     arms[0].rotation.set(-0.44 * wave, 0.18 * wave, -wave * (2.23 + 0.261 * sin(10.6 * waveTime)))
@@ -89,26 +132,7 @@ export function idle(rig, t, kind, phase = 0) {
     hinge.rotation.y = home.y + (0.025 * dx) / 0.014
     arms[0].rotation.x = 0.04 * sin(t * 11) * hold(a, 0.8, 2.1)
   }
-  if (kind === 'Muay Thai') {
-    const q = (t + 12.7) % 17
-    const jab = hold(q, 0, 0.44, 0.17),
-      punch = hold(q, 0.39, 0.92, 0.21)
-    const prep = hold(q, 0.91, 1.52, 0.25),
-      kick = hold(q, 1.15, 1.91, 0.27)
-    if (prep > 0.6) rig.crouchedAt = t
-    arms[0].rotation.y = -0.96 * jab + 0.14 * kick
-    arms[1].rotation.y = 1.03 * punch + 0.41 * kick
-    arms[0].scale.z = 1 + 0.52 * jab
-    arms[1].scale.z = 1 + 0.52 * punch
-    base.rotation.y = rig.yaw - 0.21 * jab + 0.24 * punch - 0.36 * kick
-    legs[1].rotation.set(-0.62 * kick - 0.65 * prep, 0, 1.29 * kick)
-    legs[0].rotation.z = -0.19 * kick
-    body.rotation.z = 0.191 * kick
-    body.position.x = -0.07 * kick
-    hinge.position.x = -0.235 * kick
-    hinge.rotation.z = home.z + 0.18 * kick
-    hinge.position.y = rig.neck - 0.042 * prep + 0.024 * kick
-  }
+  if (kind === 'Muay Thai') waiKru(rig, t)
   const blink = hold((t + phase * 3.41) % 5.7, 2.05, 2.21, 0.078)
   for (const eye of rig.eyes) eye.scale.y = eye.userData.s * (1 - blink * 0.93)
 }
@@ -146,7 +170,8 @@ export function perform(rig, action, t, phase = 0) {
     rig.arms[j].rotation.set(-0.32 * crouch, 0, (j ? 1 : -1) * 1.06 * lift)
   }
   if (move) stride(rig, phase, f * 0.72)
-  if (rig.outfit === 'Runner') {
+  else fitHem(rig)
+  if (rig.outfit === 'Runner' && !rig.personal) {
     const pose = action === 'rest' ? 1 : 1 - f
     rig.legs[0].rotation.x += 0.37 * pose
     rig.calves[0].rotation.x += 0.81 * pose

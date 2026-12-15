@@ -16,6 +16,9 @@ const parts = [],
 function joint(name, outfit, label, { x, y, z }) {
   const side = x < 0 ? 'L' : 'R'
   if (!outfit) {
+    if (/^(Mouth|Smile)$/.test(label)) return 'mouth'
+    if (label === 'Crown') return 'crown'
+    if (name === 'Muay Thai' && /^(Braided headband|Knot|Tassel|Ties)$/.test(label)) return 'hat'
     if (/^(Porcelain|Gaze|Upper eyelid|Lower eyelid|Lid)$/.test(label)) return 'eye' + side
     if (
       /^(Cap|Underbrim|Sweat|Running visor|Light band|Button)$/.test(label) ||
@@ -32,6 +35,7 @@ function joint(name, outfit, label, { x, y, z }) {
     if (label === 'Speck') return 'freckles'
     return 'head'
   }
+  if (/^(Split shorts|Trunks|Breeches|Waistband|Band|Jeans)$/.test(label)) return 'waist'
   if (name === 'Tech' && /^(Laptop|Monitor|Code|Key|Track pad|Poppy)/.test(label)) return 'computer'
   if (
     (name === 'Fashion' && /^(Carabiner|Charm|Enamel tag|Key|Fob)/.test(label)) ||
@@ -77,7 +81,8 @@ for (const model of scene.children) {
       const g = m.geometry.clone().applyMatrix4(m.matrixWorld)
       g.computeBoundingBox()
       const label = (p.userData.name || p.name).split('.')[0]
-      const key = joint(name, p.userData.outfit, label, g.boundingBox.getCenter(new Vector3()))
+      const key =
+        p.userData.part || joint(name, p.userData.outfit, label, g.boundingBox.getCenter(new Vector3()))
       if (!groups.has(key)) groups.set(key, { xyz: [], normals: [], colors: [], indices: [] })
       const { xyz, normals, colors, indices } = groups.get(key)
       const base = colors.length
@@ -85,7 +90,10 @@ for (const model of scene.children) {
       if (!paint.has(ink)) paint.set(ink, { id: paint.size, color: color.getHex() })
       const a = g.attributes.position.array,
         b = g.attributes.normal.array
-      const target = Math.max(72, Math.round((g.index.count * 0.185) / 3) * 3)
+      const target = Math.max(
+        72,
+        Math.round((g.index.count * (name === 'Wardrobe' ? 0.56 : 0.185)) / 3) * 3,
+      )
       const [idx] = simplify.simplify(Uint32Array.from(g.index.array), a, 3, target, 0.016)
       const remap = new Map()
       for (const id of idx) {

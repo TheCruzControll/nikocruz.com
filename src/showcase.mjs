@@ -261,7 +261,8 @@ function finishClose(session, { focus = true } = {}) {
 
   if (focus) {
     const target = session.trigger?.isConnected ? session.trigger : previewFor(session.key)
-    if (!session.pushed && !guestPending) target?.scrollIntoView({ block: 'center', behavior: 'instant' })
+    if (!session.pushed && !guestPending)
+      target?.scrollIntoView({ block: 'center', behavior: 'instant' })
     target?.focus({ preventScroll: true })
   }
   if (guestPending) {
@@ -337,6 +338,20 @@ function watchFrame(session, frame) {
   session.frameCleanup = () => win.removeEventListener('keydown', onKey)
 }
 
+// Start fetching on intent, while the hill is still visible. WebGL is
+// allocated only once the visitor actually opens the Studio.
+let studioModule
+function loadStudio() {
+  return (studioModule ??= import('./guys/studio.mjs').catch((error) => {
+    studioModule = undefined
+    throw error
+  }))
+}
+function prepareStudio(event) {
+  if (studioModule || !event.target.closest?.('[data-experiment="studio"], .open-maker')) return
+  loadStudio().catch(() => {}) // mountStudio retries and displays errors
+}
+
 async function mountStudio(session, host) {
   const status = document.createElement('p')
   status.className = 'showcase__status'
@@ -345,7 +360,7 @@ async function mountStudio(session, host) {
   host.append(status)
 
   try {
-    const { mount } = await import('./guys/studio.mjs')
+    const { mount } = await loadStudio()
     if (session.closed) return // closed while the module loaded: never mount
     status.remove()
     const api = {
@@ -549,7 +564,7 @@ function setupSidebar() {
   const header = document.querySelector('.main-head')
   if (header) new ResizeObserver(sync).observe(header)
   window.addEventListener('resize', sync)
-  window.addEventListener('load', sync, {once:true})
+  window.addEventListener('load', sync, { once: true })
   sync()
 }
 
@@ -569,7 +584,8 @@ function updateCurrent() {
   scrollFrame = 0
   const line = clearance + 2
   const atEnd =
-    window.scrollY > 0 && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2
+    window.scrollY > 0 &&
+    window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2
   for (const items of groups) {
     let current = items[0]
     if (atEnd) {
@@ -600,6 +616,8 @@ export function setup() {
   const key = keyFromPath(location.pathname)
   baseTitle = key ? document.body?.dataset.baseTitle || 'Playground' : document.title
 
+  document.addEventListener('focusin', prepareStudio)
+  document.addEventListener('pointerover', prepareStudio)
   document.addEventListener('click', onClick) // delegated: dynamically added triggers work
   document.addEventListener(
     'pointerdown',

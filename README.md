@@ -19,8 +19,14 @@ Open [the local preview](http://127.0.0.1:8787). It serves the compiled pages an
 
 - `site/pages.mjs` renders the page shells, navigation, project index and stories at build time. Vite bundles the generated entries to `dist`. Only that directory contains public site files.
 - `src/valley.ts` coordinates the hillside, grass, wildlife and pointer input. `src/guys/scene.mjs` places the residents and guests, and `src/guys/behavior.mjs` scores encounters and drives articulated movement. The story behind the scenery is in [Making nikocruz.com](https://nikocruz.com/projects/nikocruz).
-- `src/showcase.mjs` owns expansion, navigation history and focus. The Studio editor and Grass Letters load when opened. `src/guys/kit.mjs` defines the versioned choices used by the editor, renderer and server.
-- The packed character buffers and part catalog are checked in. Building the site requires no Blender installation. `operations/pack.mjs` can repack a compatible artist export. The original working scenes and private references stay outside this repository.
+- `src/showcase.mjs` owns expansion, navigation history and focus. Studio loads its editor on hover, focus or open. The 3D preview and Grass Letters start only when opened. `src/guys/kit.mjs` defines the versioned choices used by the editor, renderer and server.
+- The packed character buffers and part catalog are checked in. Building the site requires no Blender installation. `operations/pack.mjs` can repack a compatible artist export. The original working scenes and private references stay outside this repository. To include the separate skirt, boot cuffs and hairstyles, run Blender with the collection open in background mode. The script adds parts in memory and writes a separate GLB.
+
+```sh
+blender -b Niko-little-guys.blend -P operations/wardrobe.py -- wardrobe.glb
+node operations/pack.mjs wardrobe.glb
+```
+
 - `server/site.jsonc` serves the site and forwards API requests through a service binding to the private Worker in `server/api.jsonc`. One SQLite-backed Durable Object serializes admission, expiry, release receipts and rate limits. `server/wrangler.jsonc` combines these pieces for local testing.
 
 ## Check a build
@@ -30,6 +36,9 @@ npm test
 # With npm run preview running in another terminal
 npm run pages
 node tests/interaction.mjs
+node tests/studio-layout.mjs
+node tests/play.mjs
+node tests/runner.mjs
 node tests/revisit.mjs
 node tests/visit.mjs
 npm run pace -- --quick
@@ -43,13 +52,20 @@ npm run preview -- --local-protocol https --port 8788
 ENGINE=webkit BASE=https://127.0.0.1:8788 node tests/visit.mjs
 ```
 
+To check a real race for the last place and a one-minute expiration, run these in separate terminals.
+
+```sh
+npm run preview -- --port 8789 --persist-to .wrangler/minute-test --var TTL_SECONDS:60
+node tests/capacity.mjs
+```
+
 Run `npm run pace -- --load` for the long stationary-pointer sample, frame trace and throttled load. Add `--phone` for desktop mobile emulation or `--webkit` for a second engine. Set `OUT` to redirect the private captures or reports. Browser timings vary with hardware and background activity.
 
 ## Sharing and prompts
 
-A private tryout lives in the tab. A draft stays in browser storage when available. A shared character requires explicit confirmation. Three guests can stay for 24 hours each, one per first-party browser identity. Editing keeps the original expiry. Clearing site data removes the browser’s ability to edit its guest. Public characters contain only catalog choices and bounded numbers.
+A private tryout lives in the tab. A draft stays in browser storage when available. Turn on Persist and choose Save to share. Turning it off keeps edits private and leaves an existing public guest unchanged. Three guests can stay for 24 hours each, one per first-party browser identity. Editing keeps the original expiry. Clearing site data removes the browser’s ability to edit its guest. Public characters contain only catalog choices and bounded numbers.
 
-The optional prompt tool sends a short description to the selected provider and checks the returned choices against the same catalog. It cannot release a character. The service stores no prompts. Both providers draw from a single rolling request allowance. Keep their API keys and the operator credential in Worker secrets on the private service. Staging and local development work without keys.
+The optional prompt tool sends a short description to GPT-6 Luna or Claude Haiku 5.5 at low, medium or high effort. The server checks the returned choices against the same catalog. It cannot release a character. The service stores no prompts. All six settings share 100 one-cent reservations in a rolling 30 days. Recheck the request and output limits in `server/generate.mjs` whenever provider pricing changes. Keep their API keys and the operator credential in Worker secrets on the private service. Staging and local development work without keys.
 
 ## Releases
 

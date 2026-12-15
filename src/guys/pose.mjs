@@ -26,7 +26,7 @@ export const portrait = {
 
 import url from './cast.bin?url'
 import atlas from './parts.json'
-import { defaults, colors } from './kit.mjs'
+import { defaults, colors, hairPalette, skinTones } from './kit.mjs'
 const { parts, paint } = atlas
 let loading
 export function loadFigures() {
@@ -86,9 +86,36 @@ outdoor.onBeforeCompile = (shader) => {
 }
 const seated = (n) => ['Boh Boh', 'Yuzu', 'Tech'].includes(n)
 const neck = (n) => (n === 'Tech' ? 0.897 : seated(n) ? 0.851 : 1.216)
-const hairPalette = { Midnight: '#292329', Chestnut: '#623221', Lilac: '#9c86d7' }
+
 const textile = /indigo|Fleece|royal|tabby$|pool|hoodie|blueberry|twilight|blackcurrant|ink blue/i
 const paints = Object.keys(paint)
+const skinInks = new Set(['Tea biscuit', 'Milk bun', 'Hazelnut', 'Custard vinyl'])
+const lips = new T.MeshStandardMaterial({ color: 0x69312c, roughness: 0.78 })
+const mouths = new Map()
+// Project the stroke onto this sculpt's cheeks. The seven heads have different
+// tilts, and the original mouth supplies the center of each expression.
+function lipShape(source, head, kind) {
+  const key = head + kind
+  if (mouths.has(key)) return mouths.get(key)
+  const mid = source[head].mouth.g.boundingBox.getCenter(new T.Vector3())
+  const skin = new T.Mesh(source[head].head.g, matte)
+  const ray = new T.Raycaster()
+  const points = []
+  for (let i = -8; i <= 8; i++) {
+    const t = i / 8
+    const x = mid.x + t * (kind === 'Pout' ? 0.075 : 0.102)
+    const y = mid.y + (kind === 'Smile' ? 0.048 : -0.034) * (t * t - 0.4)
+    ray.set(new T.Vector3(x, y, 2), new T.Vector3(0, 0, -1))
+    const z = ray.intersectObject(skin, false)[0]?.point.z ?? mid.z
+    points.push(new T.Vector3(x, y, z + 0.008))
+  }
+  const geom =
+    kind === 'Surprised'
+      ? new T.SphereGeometry(0.054, 24, 16).scale(0.8, 1, 0.55).translate(...points[8])
+      : new T.TubeGeometry(new T.CatmullRomCurve3(points), 20, 0.016, 8, false)
+  mouths.set(key, geom)
+  return geom
+}
 const clay = new T.MeshStandardMaterial({ color: '#cfc4af', roughness: 0.91 })
 const pin = new T.SphereGeometry(0.054, 10, 8)
 const gold = new T.MeshStandardMaterial({ color: 0xff7a27 })
@@ -100,7 +127,7 @@ const shadeInk = new T.ShaderMaterial({
   vertexShader:
     'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader:
-    'varying vec2 v;void main(){vec2 p=2.*v-1.;gl_FragColor=vec4(.044,.109,.01,.65*exp(-dot(p,p)*3.8));}',
+    'varying vec2 v;void main(){vec2 p=2.*v-1.;gl_FragColor=vec4(.044,.109,.01,.59*max(0.,exp(-dot(p,p)*4.)-.019));}',
 })
 export function shadow() {
   const s = new T.Mesh(shades, shadeInk)
@@ -132,6 +159,7 @@ export function doll(source, input, indoors = false, mono = false) {
     outfit,
     pose,
     base: figure,
+    personal,
   }
   const owned = []
   const fabric = mono ? clay : indoors ? matte : outdoor
@@ -139,13 +167,20 @@ export function doll(source, input, indoors = false, mono = false) {
     const src = source[from][key]
     if (!src) return
     let g = src.g
-    if (tint) {
+    const complexion = skinTones[r.skin]
+    const skin =
+      complexion && (key === 'head' || key === 'neck' || /^(arm|calf|leg|shoe)/.test(key))
+        ? new T.Color(complexion)
+        : null
+    if (tint || skin) {
       g = g.clone()
       g.userData.custom = true
-      const color = new T.Color(tint)
+      const color = new T.Color(tint || 'white')
       const attr = g.attributes.color
       for (let i = 0; i < attr.count; i++) {
-        if (key === 'hair' || textile.test(paints[src.colors[i]]))
+        const ink = paints[src.colors[i]]
+        if (skin && skinInks.has(ink)) attr.setXYZ(i, skin.r, skin.g, skin.b)
+        else if (tint && (['crown', 'hair', 'bob', 'buns'].includes(key) || textile.test(ink)))
           attr.setXYZ(i, color.r, color.g, color.b)
       }
       owned.push(g)
@@ -170,9 +205,15 @@ export function doll(source, input, indoors = false, mono = false) {
   const stature = (height * r.stature) / 100
   rig.height = stature
   body.scale.set(width, stature, width)
-  const seat = seated(outfit)
+  const lifted = seated(outfit) && (r.bottoms !== 'Matching' || r.shoes !== 'Matching')
+  const seat = seated(outfit) && !lifted
+  const rise = lifted ? 1.216 - neck(outfit) : 0
+  const torso = new T.Group()
+  torso.position.y = rise
+  body.add(torso)
+  rig.torso = torso
   rig.sitting = seat
-  const n = neck(outfit) * stature
+  const n = (neck(outfit) + rise) * stature
   hinge.position.y = n
   rig.neck = n
   face.position.y = -neck(head)
@@ -181,7 +222,39 @@ export function doll(source, input, indoors = false, mono = false) {
   hinge.scale.set((size * r.cheeks) / 100, size, size)
   figure.add(body, hinge)
   add(face, head, 'head')
-  add(face, head, 'hair', hairPalette[r.hair])
+  const cat = head === 'Boh Boh' || head === 'Yuzu'
+  rig.cat = cat
+  const dye = hairPalette[r.hair]
+  add(face, head, 'crown', dye)
+  if (r.style !== 'Crop' || cat) add(face, head, 'hair', dye)
+  if (cat && r.style === 'Crop') {
+    const crop = add(face, 'Fashion', 'hair', dye)
+    crop.position.y = neck(head) - 1.216
+  }
+  if (r.style === 'Buns' || r.style === 'Bob') {
+    const trim = add(
+      face,
+      'Wardrobe',
+      r.style.toLowerCase(),
+      dye ||
+        {
+          DJ: '#9277cd',
+          Runner: '#632f20',
+          'Muay Thai': '#3b2022',
+          Tech: '#342322',
+          Yuzu: '#54362d',
+          'Boh Boh': '#644735',
+        }[head],
+    )
+    trim.position.y = neck(head) - 1.216 + (cat ? 0.03 : 0)
+    if (cat) trim.scale.x = 1.09
+    if (r.style === 'Buns' && ['Track cap', 'Headphones'].includes(r.hat)) {
+      trim.scale.x = 1.16
+      trim.position.z = -0.18
+    }
+  }
+  if (r.mouth === 'Original') add(face, head, 'mouth')
+  else face.add(new T.Mesh(lipShape(source, head, r.mouth), mono ? clay : lips))
   if (r.detail === 'Freckles' || !personal || r.detail === 'None') {
     const from = r.detail === 'Freckles' ? 'Fashion' : head
     const specks = add(face, from, 'freckles')
@@ -214,10 +287,16 @@ export function doll(source, input, indoors = false, mono = false) {
     face.add(flower)
   }
   const tint = colors[r.color]
-  add(body, outfit, 'outfit', tint)
+  add(torso, outfit, 'outfit', tint)
+  if (personal && !cat) add(torso, 'Wardrobe', 'neck').position.y = neck(outfit) - 1.216
+  const pants =
+    { Skirt: 'Runner', Shorts: 'Runner', Jeans: 'Fashion' }[r.bottoms] ||
+    (seated(outfit) ? 'DJ' : outfit)
+  if (r.bottoms === 'Skirt') rig.skirt = pivot(body, 'Wardrobe', 'skirt', 0, 0.578, 0)
+  else add(body, seat ? outfit : pants, 'waist', r.bottoms === 'Matching' ? tint : null)
   const prop = { Record: 'DJ', Keys: 'Fashion', Matching: outfit }[r.prop]
   if (prop) {
-    const item = add(body, prop, 'prop')
+    const item = add(torso, prop, 'prop')
     if (item) {
       item.position.y = r.fit * 0.01 - (seat ? 0.25 : 0)
       if (prop === 'DJ' && outfit !== 'DJ')
@@ -226,7 +305,7 @@ export function doll(source, input, indoors = false, mono = false) {
       rig.prop = item
     }
   }
-  const computer = add(body, outfit, 'computer')
+  const computer = !lifted && add(body, outfit, 'computer')
   if (computer) {
     rig.computer = computer
     rig.rest.push(computer)
@@ -254,11 +333,11 @@ export function doll(source, input, indoors = false, mono = false) {
       rig.eyes.push(eye)
     }
     const arm = pivot(
-      body,
+      torso,
       outfit,
       'arm' + side,
-      (seat ? 0.235 : 0.325) * s,
-      seat ? (outfit === 'Tech' ? 0.724 : 0.605) : 0.964,
+      (seated(outfit) ? 0.235 : 0.325) * s,
+      seated(outfit) ? (outfit === 'Tech' ? 0.724 : 0.605) : 0.964,
       0.02,
       tint,
     )
@@ -266,11 +345,24 @@ export function doll(source, input, indoors = false, mono = false) {
     if (seat) {
       rig.rest.push(add(body, outfit, 'seated' + side))
     }
-    const pants = seat ? 'DJ' : outfit
-    const leg = pivot(body, pants, 'leg' + side, s * 0.184, 0.512, 0, tint)
+    const leg = pivot(
+      body,
+      rig.skirt ? 'Wardrobe' : pants,
+      'leg' + side,
+      s * 0.184,
+      0.512,
+      0,
+      r.bottoms === 'Matching' ? tint : null,
+    )
     const shin = pivot(leg.children[0], pants, 'calf' + side, s * 0.19, 0.327, 0)
-    const shoe = { Matching: pants, Boots: 'Fashion', Trainers: 'Runner', 'High tops': 'DJ' }[r.shoes]
+    const shoe = {
+      Matching: seated(outfit) ? 'DJ' : outfit,
+      Boots: 'Fashion',
+      Trainers: 'Runner',
+      'High tops': 'DJ',
+    }[r.shoes]
     const foot = pivot(shin.children[0], shoe, 'shoe' + side, s * 0.19, 0.141, 0)
+    if (r.shoes === 'Boots') add(foot.children[0], 'Wardrobe', 'boot' + side)
     if (seat) {
       rig.standing.push(leg)
       leg.visible = false
@@ -278,6 +370,11 @@ export function doll(source, input, indoors = false, mono = false) {
     rig.legs.push(leg)
     rig.calves.push(shin)
     rig.feet.push(foot)
+  }
+  // Keys and the record travel with the hand, including during a fall.
+  if (rig.prop) {
+    const hand = rig.arms[prop === 'Fashion' ? 1 : 0].children[0]
+    hand.add(rig.prop)
   }
   const [rx, ry, rz] = {
     'Head tilt': [0.01, -0.17, -0.265],
@@ -291,9 +388,9 @@ export function doll(source, input, indoors = false, mono = false) {
     figure.position.y = 0.135
     figure.rotation.z = 0.117
   }
-  figure.rotation.y = source[outfit].yaw
+  figure.rotation.y = personal ? 0 : source[outfit].yaw
   rig.yaw = figure.rotation.y
-  if (outfit === 'Runner') {
+  if (!personal && outfit === 'Runner') {
     rig.legs[0].rotation.x = 0.37
     rig.calves[0].rotation.x = 0.81
     rig.legs[1].rotation.x = -0.4

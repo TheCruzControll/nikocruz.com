@@ -174,7 +174,8 @@ export function mount(host: HTMLElement) {
     for (let i = 0; i < visitors.length; i++) {
       const visitor = visitors[i]
       const phase = 0.66 * t + i * 4.2
-      const u = [0.406, 0.91, 0.35][i] + (i === 1 ? 0.047 : 0.103) * cos(phase) + 0.018 * cos(phase * 5.3)
+      const u =
+        [0.406, 0.91, 0.35][i] + (i === 1 ? 0.047 : 0.103) * cos(phase) + 0.018 * cos(phase * 5.3)
       const x = w * (u - 0.5)
       const y = field.sky(u) * h + 0.36 + 0.13 * sin(t * 2 + i * 4) + 0.116 * cos(t * 3.41 + i * 1.57)
       const visit =
@@ -403,6 +404,11 @@ export function mount(host: HTMLElement) {
       nearCrest: field.nearCrest,
       farCrest: field.farCrest,
       roots: field.roots,
+      impact(x: number, y: number, strength: number, direction: number) {
+        weather.stroke[cursor++ % 8].set(x, y, strength, direction * 0.51)
+        weather.trail.value = true
+        field.impact(x, y, strength)
+      },
       birds,
       visitors,
     }),

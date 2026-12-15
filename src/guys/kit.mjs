@@ -45,6 +45,15 @@ export const colors = {
   Coal: '#323037',
   Sea: '#289d99',
 }
+export const skinTones = {
+  Original: '',
+  Porcelain: '#ffddbf',
+  Apricot: '#ecaa74',
+  Honey: '#c38052',
+  Umber: '#945239',
+  Cocoa: '#653d30',
+}
+export const hairPalette = { Original: '', Midnight: '#292329', Chestnut: '#623221', Lilac: '#9c86d7' }
 export const traits = ['curiosity', 'sociability', 'energy', 'bravery']
 export const ranges = {
   headSize: [86, 113],
@@ -57,16 +66,20 @@ export const ranges = {
   ...Object.fromEntries(traits.map((t) => [t, [0, 100]])),
 }
 export const options = {
-  version: [1],
+  version: [2],
   name: nickname,
   head: names,
   outfit: names,
+  skin: Object.keys(skinTones),
   body: ['Classic', 'Tiny', 'Chunky', 'Tall'],
   pose: ['Natural', 'Head tilt', 'Looking up', 'Shy', 'Hop'],
   color: Object.keys(colors),
+  bottoms: ['Matching', 'Jeans', 'Shorts', 'Skirt'],
   shoes: ['Matching', 'Boots', 'Trainers', 'High tops'],
   expression: ['Original', 'Sleepy', 'Happy', 'Curious'],
-  hair: ['Original', 'Midnight', 'Chestnut', 'Lilac'],
+  mouth: ['Original', 'Smile', 'Pout', 'Surprised'],
+  style: ['Original', 'Crop', 'Bob', 'Buns'],
+  hair: Object.keys(hairPalette),
   hat: ['Matching', 'None', 'Headphones', 'Track cap', 'Glasses'],
   prop: ['Matching', 'None', 'Record', 'Keys'],
   detail: ['None', 'Freckles', 'Flower'],
@@ -86,13 +99,16 @@ export const defaults = {
   energy: 51,
   bravery: 56,
 }
+const { bottoms, mouth, style, skin, ...oldParts } = options
+const legacy = { ...oldParts, version: [1] }
 export function valid(r) {
+  const parts = r?.version === 1 ? legacy : options
   return (
     !!r &&
     typeof r === 'object' &&
     !Array.isArray(r) &&
-    Object.keys(r).length === Object.keys(defaults).length &&
-    Object.entries(options).every(([k, v]) => v.includes(r[k])) &&
+    Object.keys(r).length === Object.keys(parts).length + Object.keys(ranges).length &&
+    Object.entries(parts).every(([k, v]) => Object.hasOwn(r, k) && v.includes(r[k])) &&
     Object.entries(ranges).every(([k, [lo, hi]]) => Number.isInteger(r[k]) && r[k] >= lo && r[k] <= hi)
   )
 }
@@ -118,12 +134,29 @@ export const demo = {
   quirk: 'Sit halfway',
   curiosity: 90,
 }
+export const skirtExample = {
+  ...defaults,
+  name: 'Bea',
+  style: 'Buns',
+  mouth: 'Smile',
+  bottoms: 'Skirt',
+  shoes: 'Boots',
+  hat: 'None',
+  prop: 'None',
+}
 export const choices = [
   'head',
   'outfit',
+  'skin',
   'body',
   'pose',
   'expression',
+  'mouth',
+  'style',
+  'hair',
+  'bottoms',
+  'shoes',
+  'detail',
   'color',
   'hat',
   'prop',
@@ -138,10 +171,29 @@ export const schema = {
   properties: Object.fromEntries(
     choices.map((k) => [
       k,
-      options[k] ? { type: 'string', enum: options[k] } : { type: 'integer', enum: [10, 30, 50, 70, 90] },
+      options[k]
+        ? { type: 'string', enum: options[k] }
+        : { type: 'integer', enum: [10, 30, 50, 70, 90] },
     ]),
   ),
   additionalProperties: false,
   required: choices,
 }
-export const providers = ['openai', 'anthropic']
+export const models = [
+  { id: 'gpt-6-luna', provider: 'openai', maker: 'OpenAI', label: 'GPT-6 Luna' },
+  { id: 'claude-haiku-5-5', provider: 'anthropic', maker: 'Anthropic', label: 'Claude Haiku 5.5' },
+]
+export const providers = models.map((m) => m.provider)
+export const efforts = ['low', 'medium', 'high']
+export const modelFor = (id, effort) => efforts.includes(effort) && models.find((m) => m.id === id)
+export const substitutes = ['none', ...choices.filter((k) => options[k])]
+export function validPatch(patch) {
+  return (
+    !!patch &&
+    typeof patch === 'object' &&
+    !Array.isArray(patch) &&
+    Object.keys(patch).length === choices.length &&
+    choices.every((key) => schema.properties[key].enum.includes(patch[key])) &&
+    valid({ ...defaults, ...patch })
+  )
+}

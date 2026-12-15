@@ -2,6 +2,7 @@
   top: max(calc(var(--bar) + 28px), 20%);
 }
 .neighbors {
+  overflow-anchor: none;
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -14,7 +15,10 @@
 .neighbors [data-guy] {
   position: absolute;
   border-radius: 40%;
-  touch-action: manipulation;
+  touch-action: pan-y pinch-zoom;
+  -webkit-touch-callout: none;
+  user-select: none;
+  cursor: grab;
 }
 .neighbors [data-guy]:focus-visible {
   outline: 2px solid white;
@@ -203,4 +207,22 @@
   #top.chatting .invite {
     visibility: hidden;
   }
+}
+
+.neighbors [data-guy][data-motion='held'] {
+  cursor: grabbing;
+  z-index: 4;
+}
+.placement-note {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A toy held across the name should stay legible through the entire swing. */
+#top:has([data-motion='held'], [data-motion='falling']) .hills-copy {
+  opacity: 0.15;
 }

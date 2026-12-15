@@ -48,6 +48,7 @@ export function viewer(stage, dragEdit) {
     clay = false,
     hillSize = false,
     shape = false,
+    zoom = 1,
     angle = 0
   let scheduled = 0,
     closed = false,
@@ -88,7 +89,7 @@ export function viewer(stage, dragEdit) {
     const ratio = w / h
     const full = hillSize
       ? h / (innerWidth < 761 ? 26 : 48)
-      : Math.max(span, 2.9 / ratio) + (act?.action === 'jump' ? 0.54 : 0)
+      : Math.max(span, 2.55 / ratio) / zoom + (act?.action === 'jump' ? 0.54 : 0)
     lens.left = -full * ratio * 0.5
     lens.right = -lens.left
     lens.top = full * 0.5
@@ -127,6 +128,59 @@ export function viewer(stage, dragEdit) {
       else stop()
     }
     render.render(world, lens)
+    if (pending.length && !act) queueThumb()
+  }
+  // Borrow the main WebGL context one tile at a time. Copy before the next
+  // render, then restore the main camera in the same animation frame.
+  const gallery = new T.Scene(),
+    chip = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 30)
+  light(gallery)
+  let pending = [],
+    thumbFrame = 0
+  function queueThumb() {
+    if (!thumbFrame && !closed) thumbFrame = requestAnimationFrame(drawThumb)
+  }
+  function drawThumb() {
+    thumbFrame = 0
+    if (closed || !render || !source || act || canvas.hidden || !pending.length) return
+    const tile = pending.shift()
+    const { part, pick } = tile.closest('button').dataset
+    const figure = doll(source, { ...recipe, [part]: pick }, true)
+    const rig = figure.userData.rig
+    const n = rig.neck
+    const [target, full, turn = 0] = {
+      head: [n + 0.54, 2.23],
+      style: [n + 0.65, 2.3],
+      expression: [n + 0.41, 1.37],
+      mouth: [n + 0.15, 0.68],
+      hat: [n + 0.59, 2.44],
+      detail: [n + 0.42, 1.79],
+      outfit: [n * 0.63, 1.65, -0.18],
+      bottoms: [0.435, 1.18, -0.17],
+      shoes: [0.18, 1.13, -0.52],
+      prop: [0.66, 1.63, -0.12],
+    }[part] || [1.35, 3.3, -0.1]
+    if (part === 'outfit' || part === 'bottoms' || part === 'shoes') rig.hinge.visible = false
+    const pixels = Math.min(208, canvas.width, canvas.height)
+    if (!pixels) return
+    chip.position.set(0, target + 0.94, 12)
+    chip.lookAt(0, target, 0)
+    chip.zoom = 2 / full
+    chip.updateProjectionMatrix()
+    figure.rotation.y += turn
+    figure.traverse(isolate)
+    gallery.add(figure)
+    render.setViewport(0, 0, pixels, pixels)
+    render.render(gallery, chip)
+    tile.width = tile.height = pixels
+    tile
+      .getContext('2d')
+      .drawImage(canvas, 0, canvas.height - pixels, pixels, pixels, 0, 0, pixels, pixels)
+    gallery.remove(figure)
+    figure.userData.dispose()
+    render.setViewport(0, 0, canvas.width, canvas.height)
+    render.render(world, lens)
+    if (pending.length) queueThumb()
   }
   function queue() {
     if (!closed && !scheduled) scheduled = requestAnimationFrame(paint)
@@ -173,7 +227,7 @@ export function viewer(stage, dragEdit) {
     const box = canvas.getBoundingClientRect()
     const x = (e.clientX - box.left - box.width / 2) / box.height,
       y = (e.clientY - box.top) / box.height
-    const grab = shape && !hillSize && Math.abs(x) < 0.28 && y > 0.09 && y < 0.92
+    const grab = e.shiftKey && shape && !hillSize && Math.abs(x) < 0.28 && y > 0.09 && y < 0.92
     drag = {
       x: e.clientX,
       y: e.clientY,
@@ -237,7 +291,12 @@ export function viewer(stage, dragEdit) {
       if (closed) return
       source = data
       if (!window.WebGL2RenderingContext) throw Error('3D unavailable')
-      render = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' })
+      render = new T.WebGLRenderer({
+        canvas,
+        alpha: true,
+        antialias: true,
+        powerPreference: 'low-power',
+      })
       stage.querySelector('.load-note').hidden = true
       canvas.dataset.ready = 'true'
       queue()
@@ -247,6 +306,15 @@ export function viewer(stage, dragEdit) {
     })
   return {
     update,
+    tiles(nodes) {
+      pending = [...nodes]
+      queue()
+    },
+    zoom(delta) {
+      hillSize = false
+      zoom = clamp(zoom + delta, 0.7, 1.8)
+      queue()
+    },
     turn,
     encounter,
     stop,
@@ -270,6 +338,7 @@ export function viewer(stage, dragEdit) {
       drag = null
       resize.disconnect()
       cancelAnimationFrame(scheduled)
+      cancelAnimationFrame(thumbFrame)
       canvas.removeEventListener('webglcontextlost', lost)
       model?.userData.dispose()
       for (const resource of resources.values()) resource.dispose()

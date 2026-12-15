@@ -10,7 +10,10 @@ const browser = wk
 const out = process.env.OUT || 'planning/launch/qa'
 mkdirSync(out, { recursive: true })
 try {
-  const keyboard = await browser.newPage({ baseURL: base.origin, viewport: { width: 1440, height: 900 } })
+  const keyboard = await browser.newPage({
+    baseURL: base.origin,
+    viewport: { width: 1440, height: 900 },
+  })
   await keyboard.goto('/')
   await keyboard.waitForSelector('[data-guy=Tech]')
   const tab = wk ? 'Alt+Tab' : 'Tab'
@@ -108,12 +111,14 @@ try {
     await p.waitForSelector('iframe', { state: 'detached' })
     const studio = p.locator('[data-experiment=studio]')
     await studio.click()
-    await p.waitForSelector('[data-private]:enabled')
+    await p.click('[data-create=manual]')
+    await p.click('[data-tab=head]')
     await p.click('[data-part=head][data-pick=Yuzu]')
+    await p.click('[data-tab=tops]')
     await p.click('[data-part=outfit][data-pick=Runner]')
-    await p.click('[data-finish=clay]')
+    await p.click('[data-size]')
     await p.selectOption('[name=name]', 'Nori')
-    await p.click('[data-private]')
+    await p.click('[data-save]')
     await p.waitForSelector('[data-guy=Guest][aria-expanded=true]')
     await p.waitForSelector('#wind[aria-pressed=false]')
     await p.waitForTimeout(900)
@@ -130,14 +135,16 @@ try {
     const pointsAtGuest = await p.evaluate(() => {
       const tail = document.querySelector('#greeting .tail')
       const guest = document.querySelector('[data-guy=Guest][aria-expanded=true]')
-      if (getComputedStyle(tail).display === 'none') return getComputedStyle(guest).outlineStyle !== 'none'
+      if (getComputedStyle(tail).display === 'none')
+        return getComputedStyle(guest).outlineStyle !== 'none'
       const a = guest.getBoundingClientRect(),
         b = tail.getBoundingClientRect()
       return Math.max(b.top - a.bottom, a.top - b.bottom, b.left - a.right, a.left - b.right) < 15
     })
     assert.ok(pointsAtGuest, 'Guest has a nearby pointer or a visible outline at ' + width)
     await p.click('.open-maker')
-    await p.waitForSelector('[data-finish=clay][aria-pressed=true]')
+    await p.click('[data-create=manual]')
+    await p.waitForSelector('[data-save]')
     assert.equal(await p.inputValue('[name=name]'), 'Nori')
     await p.keyboard.press('Escape')
     await p.waitForSelector('dialog[open]', { state: 'hidden' })

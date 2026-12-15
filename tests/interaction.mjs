@@ -1,5 +1,5 @@
 import { chromium, webkit } from 'playwright-core'
-import { starter, choices, demo } from '../src/guys/kit.mjs'
+import { starter, choices, skirtExample, models, efforts } from '../src/guys/kit.mjs'
 import { decide } from '../src/guys/behavior.mjs'
 import { mkdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -20,7 +20,10 @@ const snapshot = (p, n) =>
   p.screenshot({ path: out + '/' + (wk ? 'webkit-' : '') + n + '.jpg', quality: 94, scale: 'css' })
 const ui = '/playground/little-guy-studio'
 const patch = Object.fromEntries(
-  choices.map((k) => [k, { ...demo, energy: 10, bravery: 50, sociability: 70 }[k]]),
+  choices.map((k) => [
+    k,
+    { ...skirtExample, energy: 10, bravery: 50, sociability: 70, curiosity: 90 }[k],
+  ]),
 )
 async function open(width, height, route, settings = {}) {
   const ctx = await browser.newContext({
@@ -64,12 +67,12 @@ async function open(width, height, route, settings = {}) {
       )
     }
     if (req.method() === 'POST' && url.pathname === '/api/describe') {
-      attempts.push(req.postDataJSON().provider)
+      attempts.push(req.postDataJSON())
       if (mode === 'limited')
         return r.fulfill({ status: 429, headers: { 'Retry-After': '35' }, json: { error: 'limit' } })
       if (mode === 'busy') return r.fulfill({ status: 503, json: { error: 'unavailable' } })
       if (mode === 'slow') await new Promise((resolve) => setTimeout(resolve, 730))
-      return r.fulfill({ json: { patch } }).catch(() => {})
+      return r.fulfill({ json: { patch, substitute: 'none' } }).catch(() => {})
     }
     if (req.method() !== 'GET' || url.pathname.startsWith('/api/')) {
       submissions.push(url.pathname)
@@ -96,86 +99,131 @@ try {
     assert.equal(decide(r, 'bird'), high ? 'follow' : 'duck')
   }
   const p = await open(1350, 850, ui)
-  await tab(p, 3)
-  await p.fill('textarea', 'A sleepy DJ in a denim jacket')
-  for (const provider of ['OpenAI', 'Anthropic']) {
-    await p.selectOption('[name=provider]', provider)
-    await p.click('[data-ai]')
-    await wait(p, '[data-suggestion]', 'Closest match')
-    assert.equal((await stored(p)).head, 'DJ')
-    assert.equal((await stored(p)).outfit, 'Fashion')
-    await tab(p, 0)
-    await p.click('[data-part=outfit][data-pick=Runner]')
-    assert.equal((await stored(p)).outfit, 'Runner')
-    await p.click('[data-undo]')
-    assert.equal((await stored(p)).outfit, 'Fashion')
-    await p.click('[data-redo]')
-    assert.equal((await stored(p)).outfit, 'Runner')
-    await tab(p, 3)
-  }
-  assert.deepEqual(attempts, ['openai', 'anthropic'])
+  const ask = 'a girl with a skirt and boots'
+  const ai = () => p.click('[data-create=ai]')
+  const back = () => p.click('[data-back]')
+  assert.deepEqual(await p.locator('.studio button:visible').allTextContents(), [
+    'Build from premade parts',
+    'Create with AI',
+  ])
+  await ai()
+  await p.fill('textarea', ask)
+  assert.equal(await p.innerText('[data-menu=model]'), 'GPT-6 Luna')
+  assert.equal(await p.innerText('[data-menu=effort]'), 'Low')
+  let n = 0
+  for (const model of models)
+    for (const effort of efforts) {
+      await p.click('[data-menu=model]')
+      await p.click('[data-model="' + model.id + '"]')
+      await p.click('[data-menu=effort]')
+      await p.click('[data-effort=' + effort + ']')
+      assert.equal(await p.inputValue('textarea'), ask)
+      assert.equal(attempts.length, n)
+      await p.locator('[data-ai]').evaluate((b) => {
+        b.click()
+        b.click()
+      })
+      await p.waitForSelector('[data-save]')
+      assert.equal(attempts.length, ++n)
+      assert.deepEqual(attempts.at(-1), { model: model.id, effort, prompt: ask })
+      const made = await stored(p)
+      assert.equal(made.shoes, 'Boots')
+      assert.equal(made.bottoms, 'Skirt')
+      assert.equal(await p.isChecked('[name=persist]'), false)
+      await tab(p, 'shoes')
+      await p.click('[data-pick=Trainers]')
+      assert.deepEqual(await stored(p), { ...made, shoes: 'Trainers' })
+      await p.click('[data-undo]')
+      assert.deepEqual(await stored(p), made)
+      await p.click('[data-redo]')
+      assert.equal((await stored(p)).shoes, 'Trainers')
+      await back()
+      await ai()
+    }
   for (mode of ['limited', 'busy']) {
     await p.click('[data-ai]')
-    await p.waitForSelector('.feedback:visible')
-    if (mode === 'limited') assert.match(await p.innerText('.feedback'), /35/)
-    assert.equal((await stored(p)).outfit, 'Runner')
+    await wait(p, '[data-message]', mode === 'limited' ? 'again at' : 'couldn’t')
+    assert.equal((await stored(p)).shoes, 'Trainers')
+    assert.equal(await p.inputValue('textarea'), ask)
   }
   mode = 'slow'
   await p.click('[data-ai]')
-  await wait(p, '[data-ai]', 'Cancel')
+  await wait(p, '[data-manual]', 'Cancel')
+  await p.click('[data-manual]')
+  assert.equal(await p.inputValue('textarea'), ask)
   await p.click('[data-ai]')
-  await tab(p, 0)
-  await p.click('[data-part=head][data-pick=Yuzu]')
-  await tab(p, 3)
-  await p.click('[data-ai]')
-  await tab(p, 0)
-  await p.click('[data-part=outfit][data-pick=Tech]')
-  await p.waitForTimeout(980)
-  assert.equal((await stored(p)).head, 'Yuzu')
-  assert.equal((await stored(p)).outfit, 'Tech')
-  mode = 'unavailable'
-  await p.reload()
-  await tab(p, 3)
-  await p.fill('textarea', 'Sleepy DJ')
-  assert.ok(await p.isDisabled('[data-ai]'))
-  await p.click('[data-demo]')
-  assert.equal((await stored(p)).head, 'DJ')
-  await tab(p, 0)
-  await p.waitForTimeout(500)
-  await snapshot(p, 'suggestion')
-  await tab(p, 1)
-  const b = await p.locator('.studio canvas').boundingBox()
+  await back()
+  await p.click('[data-create=manual]')
+  const choose = async (key, v) => {
+    await tab(p, key)
+    await p.click('[data-pick="' + v + '"]')
+  }
+  await choose('eyes', 'Happy')
+  await choose('shoes', 'Boots')
+  const mixed = await stored(p)
+  await choose('hair', 'Bob')
+  assert.deepEqual(await stored(p), { ...mixed, style: 'Bob' })
+  await choose('tops', 'Runner')
+  await p.waitForTimeout(850)
+  assert.deepEqual(await stored(p), { ...mixed, style: 'Bob', outfit: 'Runner' })
+  await choose('head', 'Yuzu')
+  await p.fill('[name=headSize]', '113')
+  await p.fill('[name=cheeks]', '110')
+  await choose('body', 'Chunky')
+  await p.fill('[name=stature]', '87')
+  await p.click('[data-turn="1"]')
+  await snapshot(p, 'extreme')
+  await tab(p, 'head')
+  await p.fill('[name=headSize]', '100')
+  const b = await p.locator('.sculpt canvas').boundingBox()
   const x = b.x + b.width * 0.57,
     y = b.y + b.height * 0.29
+  await p.keyboard.down('Shift')
   await p.mouse.move(x, y)
   await p.mouse.down()
   await p.mouse.move(x + 50, y - 60, { steps: 10 })
   await p.mouse.up()
+  await p.keyboard.up('Shift')
   assert.ok((await stored(p)).headSize > 100)
   await p.click('[data-undo]')
   assert.equal((await stored(p)).headSize, 100)
+  await p.click('[name=persist]')
+  await p.click('[data-cancel]')
+  await p.waitForSelector('.studio', { state: 'hidden' })
+  mode = 'unavailable'
+  await p.goto(ui)
+  await ai()
+  await p.fill('textarea', 'Sleepy DJ')
+  assert.ok(await p.isDisabled('[data-ai]'))
+  await p.click('[data-demo]')
+  assert.equal((await stored(p)).bottoms, 'Skirt')
+  await p.waitForTimeout(420)
+  await snapshot(p, 'suggestion')
   await p.context().close()
   console.log(
-    'Passed two personalities, both simulated providers, manual changes, cancellation, stale response, unavailable, 429, undo/redo and shape controls',
+    'Passed six model/effort combinations, single request, 429, manual changes, cancellation, stale response, unavailable, undo/redo and modularity',
   )
   mode = 'offline'
   const f = await open(390, 844, ui)
+  await f.click('[data-create=manual]')
+  await tab(f, 'head')
+  await f.click('[data-pick=Tech]')
+  await f.click('[name=persist]')
   await wait(f, '.hill-info', 'offline')
-  await f.click('[data-part=head][data-pick=Tech]')
-  assert.ok(await f.isDisabled('[data-share]'))
+  assert.ok(await f.isDisabled('[data-save]'))
   await snapshot(f, 'offline390')
   mode = 'full'
-  await f.click('[data-retry]')
+  await f.reload()
+  await f.click('[data-create=manual]')
+  await f.click('[name=persist]')
   await wait(f, '.hill-info', 'full')
-  assert.ok(
-    (await f.isDisabled('[data-share]')) &&
-      (await f.isDisabled('[data-private]')) &&
-      (await f.isDisabled('[data-shuffle]')),
-  )
+  assert.ok(await f.isDisabled('[data-save]'))
+  assert.equal(await f.isDisabled('[data-shuffle]'), false)
   await snapshot(f, 'full390')
   mode = 'ready'
-  await f.click('[data-retry]')
-  await f.waitForSelector('[data-private]:enabled')
+  await f.reload()
+  await f.click('[data-create=manual]')
+  await f.waitForSelector('[data-save]:enabled')
   assert.equal((await stored(f)).head, 'Tech')
   await f.context().close()
   mode = 'full'
@@ -225,7 +273,7 @@ try {
   assert.deepEqual(errors, [])
   assert.deepEqual(submissions, [])
   console.log(
-    'Passed offline draft, lock and retry, full cast, repeat role presses, contact hit tests, no sharing triggered.',
+    'Passed offline draft, guarded Save and recovery, full cast, repeat role presses, contact hit tests, no sharing triggered.',
   )
 } finally {
   await browser.close()

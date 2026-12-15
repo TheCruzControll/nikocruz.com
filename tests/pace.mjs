@@ -41,7 +41,8 @@ const REPORT_DIR = process.env.OUT ? resolve(process.env.OUT) : join(ROOT, 'plan
 const DEFAULT_BASE = 'http://127.0.0.1:8787'
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]'])
 const TRACE_CAP = 400_000
-const TRACE_CATEGORIES = 'blink.user_timing,disabled-by-default-devtools.timeline.frame,devtools.timeline'
+const TRACE_CATEGORIES =
+  'blink.user_timing,disabled-by-default-devtools.timeline.frame,devtools.timeline'
 const TRACE_METHOD =
   'Chrome DevTools AnimationFrame::Presentation and DroppedFrame events, streamed into a capped buffer. Partial updates are counted as dropped. Headless, not a physical display.'
 const LEAK = { domNodes: 2, listeners: 2, heapMB: 5 }
@@ -701,6 +702,26 @@ async function runScenarios(ctx) {
     return { holdMs: T.hold }
   })
 
+  await rec('running-and-catch', async () => {
+    await page.waitForSelector('[data-ball=flight]', { timeout: 30000 })
+    await sleep(QUICK ? 2200 : 8300)
+  })
+  await rec('pickup-and-drop', async () => {
+    const count = QUICK ? 2 : 5
+    for (let i = 0; i < count; i++) {
+      const b = await boxOf(page, SEL.guy)
+      await page.mouse.move(b.x + b.width * 0.47, b.y + b.height * 0.32)
+      await page.mouse.down()
+      await sleep(245)
+      const x = Math.min(page.viewportSize().width * 0.4, b.x + b.width * (i % 2 ? -0.3 : 1.45))
+      await page.mouse.move(x, b.y - b.height * 1.48, { steps: 22 })
+      await sleep(290)
+      await page.mouse.up()
+      await sleep(2580)
+    }
+    return { drops: count }
+  })
+
   await rec('grass-brush', async () => {
     const hero = await boxOf(page, SEL.hero)
     return { moves: await sweep(page, hero, { ms: T.brush, yFrac: ctx.narrow ? 0.94 : 0.87 }) }
@@ -747,9 +768,34 @@ async function runScenarios(ctx) {
   })
 
   await rec('studio-enter', async () => {
-    await openStudio(page)
-    await page.waitForSelector('.studio canvas[data-ready]')
-    await sleep(T.settle)
+    // Web Animations run on the compositor, and Studio only redraws when
+    // dirty. Sample frame opportunities independently during this transition.
+    await page.evaluate(() => {
+      const timing = (window.__entry = { previous: null, gaps: [], start: performance.now() })
+      const tick = (t) => {
+        if (timing.previous !== null) timing.gaps.push(t - timing.previous)
+        timing.previous = t
+        timing.frame = requestAnimationFrame(tick)
+      }
+      timing.frame = requestAnimationFrame(tick)
+    })
+    try {
+      await openStudio(page)
+      await page.waitForSelector('.studio canvas[data-ready]')
+      const readyMs = await page.evaluate(() => performance.now() - window.__entry.start)
+      await sleep(T.settle)
+      const gaps = await page.evaluate(() => window.__entry.gaps)
+      return {
+        readyMs: round(readyMs),
+        maxGapMs: round(Math.max(0, ...gaps)),
+        over25: gaps.filter((t) => t > 25).length,
+      }
+    } finally {
+      await page.evaluate(() => {
+        cancelAnimationFrame(window.__entry.frame)
+        delete window.__entry
+      })
+    }
   })
   await rec('studio-drag', async () => {
     const canvas = await boxOf(page, SEL.studioCanvas)
@@ -1060,7 +1106,8 @@ function printRun(run) {
   )
   for (const s of run.scenarios) {
     const st = s.stats
-    const [key, L] = Object.entries(st?.labels ?? {}).sort((a, b) => b[1].submits - a[1].submits)[0] ?? []
+    const [key, L] =
+      Object.entries(st?.labels ?? {}).sort((a, b) => b[1].submits - a[1].submits)[0] ?? []
     const phase = run.trace?.phases.find((p) => p.phase === s.name)
     console.log(
       row([

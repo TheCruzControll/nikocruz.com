@@ -20,8 +20,7 @@ function crest(u: number, bank: Bank, tall: boolean) {
         rough -
         (tall ? 0.038 : 0),
     )
-  if (tall)
-    return 0.18 + 0.315 * smoothstep(u, 0.234, 1.12) + 0.011 * sin(u * 16 + 1.2) - rough * 0.62
+  if (tall) return 0.18 + 0.315 * smoothstep(u, 0.234, 1.12) + 0.011 * sin(u * 16 + 1.2) - rough * 0.62
   return (
     0.182 +
     0.493 * smoothstep(u, 0.277, 1.074) +
@@ -130,11 +129,8 @@ function hillside(layout: Layout, bank: Bank, weather: Weather) {
     const rootX = (u - 0.5) * w
     const tone = hue(u, d, near)
     const clump =
-      0.82 +
-      0.13 * sin(15 * rootX + 9 * d) * cos(10 * rootX - 26 * d) +
-      0.08 * sin(5 * rootX - 14 * d)
-    const tilt =
-      0.125 * sin(4.1 * rootX + d * 5) + 0.13 * sin(9.2 * rootX - 11.9 * d) + rand() * 0.23
+      0.82 + 0.13 * sin(15 * rootX + 9 * d) * cos(10 * rootX - 26 * d) + 0.08 * sin(5 * rootX - 14 * d)
+    const tilt = 0.125 * sin(4.1 * rootX + d * 5) + 0.13 * sin(9.2 * rootX - 11.9 * d) + rand() * 0.23
     const size = h * (near ? 0.023 + 0.091 * d ** 1.46 : 0.007 + 0.048 * d ** 1.88) * clump
     const length = size * (0.78 + random() * 0.76)
     const weight = clump * (0.84 + 0.39 * random())
@@ -149,8 +145,7 @@ function hillside(layout: Layout, bank: Bank, weather: Weather) {
       feet[a + 2] = (near ? -2.19 : -3.98) + d * 1.18 + random() * 0.06
       feet[a + 3] = length * (0.61 + random() * 0.63)
       bends[a] =
-        (0.47 + random() * 0.81) *
-        max(0.48 * px, (near ? 0.00125 : 0.00102) * h * (1.03 + d * 0.51))
+        (0.47 + random() * 0.81) * max(0.48 * px, (near ? 0.00125 : 0.00102) * h * (1.03 + d * 0.51))
       bends[a + 1] = tilt + fan * 0.52
       bends[a + 2] = fan * 0.75 + 0.54 * rand()
       bends[a + 3] = random() * 6.28
@@ -199,20 +194,14 @@ function drift(layout: Layout, bank: Bank) {
     const center = rise * (1 - rand() ** 1.34 * (near ? 0.89 : 0.71))
     const orange = rand() < 0.54
     const p = rand()
-    const tint = orange
-      ? [1, 0.29 + rand() * 0.21, 0.027]
-      : p < 0.64
-        ? [1, 0.98, 0.84]
-        : [1, 0.79, 0.12]
+    const tint = orange ? [1, 0.29 + rand() * 0.21, 0.027] : p < 0.64 ? [1, 0.98, 0.84] : [1, 0.79, 0.12]
     const extent = (0.009 + rand() * 0.045) * (stacked ? 1.5 : 1)
     const heads = 2 + rand() ** 2 * 30
     for (let q = 0; q < heads; q++) {
       const u = at + extent * (rand() + rand() + rand() - 1.5) * 2
       const r = crest(u, bank, stacked)
       const y =
-        center +
-        (r - rise) * 0.82 +
-        (0.006 + 0.065 * (rise - center)) * (rand() + rand() + rand() - 1.5)
+        center + (r - rise) * 0.82 + (0.006 + 0.065 * (rise - center)) * (rand() + rand() + rand() - 1.5)
       if (y <= 0 || y > r + 0.005 || (!near && y < crest(u, 'near', stacked))) continue
       const d = 1 - y / r
       const z = (near ? -2.01 : -3.69) + 1.19 * d
@@ -317,16 +306,7 @@ export function hills(scene: T.Scene, weather: Weather) {
         const type = oat ? -1 : rand() < 0.4 ? 0 : 1
         const length = (near ? 0.42 : 0.19) + rand() * 0.3 + d * 0.53
         plants.push(
-          sprig(
-            type,
-            (u - 0.5) * w,
-            offset * h,
-            z,
-            length,
-            radius,
-            rand() * 0.64 - 0.32,
-            rand() * 6.28,
-          ),
+          sprig(type, (u - 0.5) * w, offset * h, z, length, radius, rand() * 0.64 - 0.32, rand() * 6.28),
         )
       }
     }
@@ -345,16 +325,7 @@ export function hills(scene: T.Scene, weather: Weather) {
       const y = crest(u, 'near', tall) * h + up * h
       if (y < 0.12 || (tall && (i === 1 || i === 3 || i === 8))) continue
       plants.push(
-        sprig(
-          i % 3 === 1 ? 1 : 0,
-          (u - 0.5) * w,
-          y,
-          -1.75,
-          0.9 + rand() * 0.39,
-          r * limit,
-          a,
-          i * 1.39,
-        ),
+        sprig(i % 3 === 1 ? 1 : 0, (u - 0.5) * w, y, -1.75, 0.9 + rand() * 0.39, r * limit, a, i * 1.39),
       )
     }
     const ridgeFlowers = [
@@ -394,10 +365,7 @@ export function hills(scene: T.Scene, weather: Weather) {
       const angle = i * 2.4 + sequence
       const nextX = clamp(u + (radius * cos(angle)) / w, 0.035, 0.965)
       const nextY = clamp(v + (radius * sin(angle)) / h, 0.055, sky(nextX) - 0.022)
-      const dist = roots.reduce(
-        (d, r) => min(d, Math.hypot((nextX - r.u) * w, (nextY - r.v) * h)),
-        1,
-      )
+      const dist = roots.reduce((d, r) => min(d, Math.hypot((nextX - r.u) * w, (nextY - r.v) * h)), 1)
       if (dist > best) {
         best = dist
         x = nextX
@@ -440,5 +408,16 @@ export function hills(scene: T.Scene, weather: Weather) {
     }
     flowers.finish()
   }
-  return { sky, nearCrest, farCrest, at, resize, sow, step, thinBlades, roots }
+  function impact(x: number, y: number, strength: number) {
+    for (const f of plants) disturb(f)
+    for (const r of roots) disturb(r.flower)
+    function disturb(f: Stalk) {
+      const dx = f.x - x,
+        dy = f.y - y
+      const falloff = 1 - smoothstep(dx * dx + dy * dy, 0.004, 0.32)
+      if (falloff > 0)
+        f.angle = clamp(f.angle + Math.sign(dx || 1) * strength * 0.47 * falloff, -0.76, 0.76)
+    }
+  }
+  return { sky, nearCrest, farCrest, at, resize, sow, step, thinBlades, roots, impact }
 }

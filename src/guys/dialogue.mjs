@@ -189,7 +189,7 @@ export function dialogue(people, dimensions) {
     }
   }
   function preview(name) {
-    if (covered) return
+    if (covered || people.get(name)?.play) return
     clearTimeout(timer)
     if (name === 'Runner') recall?.()
     show(name)
@@ -305,6 +305,11 @@ export function dialogue(people, dimensions) {
   new ResizeObserver(position).observe(speech)
   return {
     attach,
+    hush() {
+      clearTimeout(timer)
+      pinned = null
+      show(null)
+    },
     detach,
     position,
     welcome,

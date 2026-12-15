@@ -67,7 +67,7 @@ export const stories = {
     ],
     [
       'A dressing room on a phone',
-      'The first maker sat inside a little card. By the time I got to the outfit, I was running out of screen. I wanted the immediacy of changing a part in <a href="https://www.spore.com/">Spore</a>. I gave the preview its own space and put the controls in a scrolling tray. You can drag to shape the figure or use a slider.',
+      'The first maker sat inside a little card. By the time I got to the outfit, I was running out of screen. I wanted the immediacy of changing a part in <a href="https://www.spore.com/">Spore</a>. I gave the preview its own space and put the controls in a scrolling tray. Drag to turn the figure. Each tab changes a single part, right down to the boots.',
       [
         [
           'early',
@@ -76,7 +76,7 @@ export const stories = {
         ],
         [
           'studio390',
-          'Full-screen phone studio with face and clothing trays',
+          'The phone editor with Yuzu wearing the track kit',
           'The new editor keeps the figure in sight while you try parts from any of the seven outfits.',
         ],
       ],
@@ -129,22 +129,22 @@ export const stories = {
     ],
     [
       'One description, two ways to dress',
-      'I can ask for a sleepy DJ in denim or build one by hand. OpenAI and Anthropic pick from the same parts and traits as the controls. The closest match is a starting point. I can change just the jacket, undo it, or keep editing when the shared AI allowance runs out.',
+      'I can ask for a girl in a skirt and boots or build her by hand. OpenAI and Anthropic pick from the same parts and traits as the controls. The closest match is a starting point. I can change just the jacket, undo it, or keep editing when the shared AI allowance runs out.',
       [
         [
           'suggestion',
-          'Sleepy DJ wearing headphones and a denim jacket in the editor',
+          'Bea in a red pleated skirt and boots, with the other shoe choices beside her',
           'The built-in example runs locally. A live request sends the prompt to the provider you choose. Only the resulting design can go onto the hill.',
         ],
       ],
     ],
     [
       'A visit has an ending',
-      'I wanted a friend to meet the same character after I closed my tab. The shared hill stores a small recipe, so each browser can animate it independently. A private tryout stays in your tab. Choose Let loose and the guest gets 24 hours, even if you change its outfit.',
+      'I wanted a friend to meet the same character after I closed my tab. The shared hill stores a small recipe, so each browser can animate it independently. A private tryout stays in your tab. Turn on Persist and tap Save to share a guest for 24 hours. Changing the outfit keeps the original departure time.',
       [
         [
           'share390',
-          'Yuzu in a track kit waiting for release confirmation',
+          'Nori in a track kit with the Persist tooltip open',
           'I mixed Yuzu’s head with the runner’s outfit and named this one Nori.',
         ],
         [

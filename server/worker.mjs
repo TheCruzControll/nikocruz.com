@@ -1,11 +1,12 @@
 import { DurableObject } from 'cloudflare:workers'
 import { networkKey } from './identity.mjs'
-import { valid, providers } from '../src/guys/kit.mjs'
+import { valid, modelFor } from '../src/guys/kit.mjs'
 import { generate, available } from './generate.mjs'
 const day = 86400000,
   minute = 60000
 const uuid = (x) =>
-  typeof x === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(x)
+  typeof x === 'string' &&
+  /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(x)
 const fail = (error, status = 400, seconds) => ({ status, data: { error }, seconds })
 const ok = (data) => ({ status: 200, data })
 const full = (state) => ({ status: 409, data: { error: 'full', ...state } })
@@ -28,7 +29,11 @@ export class Hillside extends DurableObject {
   clean(now) {
     this.sql.exec('DELETE FROM guests WHERE expires<=?', now)
     this.sql.exec('DELETE FROM receipts WHERE expires<=?', now)
-    this.sql.exec("DELETE FROM attempts WHERE at<=? OR (kind!='ai' AND at<=?)", now - day * 30, now - day)
+    this.sql.exec(
+      "DELETE FROM attempts WHERE at<=? OR (kind!='ai' AND at<=?)",
+      now - day * 30,
+      now - day,
+    )
   }
   async alarm() {
     this.clean(Date.now())
@@ -248,19 +253,19 @@ export async function handle(request, env, send = fetch) {
     return answer(fail('denied', 403))
   const data = await read(request)
   if (ai) {
+    const model = modelFor(data?.model, data?.effort)
     if (
-      !data ||
-      !providers.includes(data.provider) ||
-      Object.keys(data).length !== 2 ||
+      !model ||
+      Object.keys(data).length !== 3 ||
       typeof data.prompt !== 'string' ||
       !data.prompt.trim() ||
       data.prompt.length > 220
     )
       return answer(await visit('bad'))
-    if (!available(env, url.origin).includes(data.provider)) return answer(fail('unavailable', 503))
+    if (!available(env, url.origin).includes(model.provider)) return answer(fail('unavailable', 503))
     const reservation = await visit('ai')
     if (reservation.status !== 200) return answer(reservation)
-    const result = await generate(env, data.provider, data.prompt.trim(), send)
+    const result = await generate(env, model, data.effort, data.prompt.trim(), send)
     return answer(result ? ok(result) : fail('unavailable', 503))
   }
   return answer(await visit(method, data))
