@@ -806,6 +806,78 @@ async function runScenarios(ctx) {
     return { moves }
   })
 
+  // The turntable deliberately goes idle between edits. Observe browser
+  // frame opportunities separately from how often the model needs repainting.
+  const picker = (name, task) =>
+    rec(name, async () => {
+      await page.evaluate(() => {
+        const probe = (window.__picker = { gaps: [] })
+        function tick(t) {
+          if (probe.previous) probe.gaps.push(t - probe.previous)
+          probe.previous = t
+          probe.frame = requestAnimationFrame(tick)
+        }
+        probe.frame = requestAnimationFrame(tick)
+      })
+      let result
+      let gaps
+      try {
+        result = await task()
+      } finally {
+        gaps = await page.evaluate(() => {
+          cancelAnimationFrame(window.__picker.frame)
+          const samples = window.__picker.gaps
+          delete window.__picker
+          return samples
+        })
+      }
+      return {
+        ...result,
+        observedFrames: gaps.length,
+        maxGapMs: round(Math.max(0, ...gaps)),
+        over25: gaps.filter((t) => t > 25).length,
+      }
+    })
+  await picker('studio-tabs', async () => {
+    await page.locator('[data-create=manual]').click()
+    const tabs = [
+      'body',
+      'hair',
+      'head',
+      'eyes',
+      'mouth',
+      'tops',
+      'bottoms',
+      'shoes',
+      'accessories',
+      'pose',
+    ]
+    for (const key of tabs) {
+      await page.locator('[data-tab="' + key + '"]').click()
+      await sleep(155)
+    }
+    return { tabs: tabs.length }
+  })
+  await picker('studio-parts', async () => {
+    let changes = 0
+    for (const [tab, part] of [
+      ['head', 'head'],
+      ['tops', 'outfit'],
+      ['hair', 'style'],
+      ['bottoms', 'bottoms'],
+      ['shoes', 'shoes'],
+    ]) {
+      await page.locator('[data-tab="' + tab + '"]').click()
+      const items = page.locator('.tiles button[data-part="' + part + '"]')
+      const count = await items.count()
+      for (let j = 0; j < count; j++) {
+        await items.nth(j).click()
+        changes++
+        await sleep(83)
+      }
+    }
+    return { changes }
+  })
   await rec('studio-exit', () => closeStudio(page))
 
   await rec('studio-closed', async () => {

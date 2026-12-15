@@ -1,3 +1,4 @@
+import { transition } from './motion.mjs'
 import { MathUtils } from 'three'
 import { paused, covered, onPause } from '../motion'
 import { hold, smooth, fitHem } from './behavior.mjs'
@@ -16,10 +17,15 @@ export function restPose(a) {
     ...r.calves,
     ...r.feet,
     ...r.arms,
+    ...r.elbows,
+    ...r.wrists,
+    ...r.ears,
+    ...(r.tail ? [r.tail] : []),
     ...r.eyes,
     a.body,
     a.dark,
   ]
+  a.joints = joints.filter((joint) => joint !== a.body && joint !== a.dark)
   const transforms = joints.map((obj) => [
     obj,
     obj.position.clone(),
@@ -63,6 +69,12 @@ function dangle(a, p, dt) {
       0,
       weight * (sign * (0.3 + 0.24 * speed * wave) - p.tilt * 0.68),
     )
+    if (r.elbows[j]) {
+      r.elbows[j].rotation.x = 1.56 + weight * (0.82 + 0.31 * wave)
+      r.wrists[j].rotation.x = -0.56 + weight * (0.8 + 0.21 * sin(phase - 0.9 + sign))
+    }
+    if (r.ears[j]) r.ears[j].rotation.z = sign * (0.23 + 0.11 * wave) * weight
+    if (r.tail) r.tail.rotation.x = 0.52 * weight * sin(phase * 0.6 - 0.82)
     r.legs[j].rotation.set(
       -0.27 * weight * wave,
       0,
@@ -102,6 +114,9 @@ function recover(a, p) {
     r.feet[j].rotation.x = 0.16 * down - compress * 0.5
     r.arms[j].rotation.z = s * (0.51 * down + compress + abs(wobble) * 3.6)
     r.arms[j].rotation.x = 0.59 * down
+    if (r.ears[j]) r.ears[j].rotation.z = s * recoil * 0.51
+    if (r.tail) r.tail.rotation.y = s * 0.48 * hold(t, 0.08, 0.46, 0.18)
+    if (r.elbows[j]) r.elbows[j].rotation.x = 1.56 + 0.45 * down + 0.28 * recoil
   }
   for (const eye of r.eyes)
     eye.scale.y = eye.userData.s * (1 - 0.96 * hold(t, 0.035, cat ? 0.32 : 0.25, 0.081))
@@ -148,6 +163,7 @@ export function pickups(people, getDims, talk, seat, follow, queue, interrupt) {
       }
   }
   function restore(a) {
+    if (!paused) transition(a, 0.32)
     a.neutral()
     if (a.rig.sitting) for (const obj of a.rig.rest) if (obj) obj.rotation.z = 0
     a.play = null
@@ -167,6 +183,7 @@ export function pickups(people, getDims, talk, seat, follow, queue, interrupt) {
     const p = a.play
     space(a)
     ground(a)
+    if (!direct && !paused) transition(a, 0.103)
     a.neutral()
     if (!p || direct || paused) {
       restore(a)
@@ -241,6 +258,7 @@ export function pickups(people, getDims, talk, seat, follow, queue, interrupt) {
       distance: 0,
     })
     a.moved = true
+    if (!paused) transition(a, 0.19)
     a.neutral()
     a.button.dataset.motion = 'held'
     place(a, p)
@@ -366,12 +384,14 @@ export function pickups(people, getDims, talk, seat, follow, queue, interrupt) {
     if (!p) return false
     p.age += dt
     if (p.state === 'recover') {
+      a.neutral()
       if (recover(a, p)) restore(a)
       return true
     }
     if (p.state === 'held') {
       p.vx *= exp(-dt * 10)
       p.vy *= exp(-dt * 10)
+      a.neutral()
       dangle(a, p, dt)
       place(a, p)
       return true

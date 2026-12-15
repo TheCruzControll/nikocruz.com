@@ -1,3 +1,4 @@
+import { transition } from './motion.mjs'
 import * as T from 'three'
 import { decide, hold, smooth } from './behavior.mjs'
 import { shadow } from './pose.mjs'
@@ -45,6 +46,7 @@ export function playCatch(scene, people, dimensions, talk) {
   function reset(wait = 13) {
     for (const a of [from, to])
       if (a && a.catching && !a.play) {
+        transition(a, 0.28)
         a.neutral()
         a.catching = false
         if (a.rig.prop) a.rig.prop.visible = true
@@ -74,6 +76,7 @@ export function playCatch(scene, people, dimensions, talk) {
     ball.scale.setScalar(radius)
     ball.visible = shade.visible = true
     for (const a of [from, to]) {
+      a.fade = null
       a.neutral()
       a.response = null
       a.catching = true
@@ -84,7 +87,7 @@ export function playCatch(scene, people, dimensions, talk) {
   }
   // Pose the throwing arm, then take the ball center from the same shoulder
   // hierarchy that renders the hand. An authored raised DJ hand needs a different pivot.
-  function reach(a, other, amount, wind = 0) {
+  function reach(a, other, amount, wind = 0, absorb = 0) {
     const r = a.rig,
       dir = sign(other.u - a.u) || 1
     const raised = r.outfit === 'DJ'
@@ -96,10 +99,14 @@ export function playCatch(scene, people, dimensions, talk) {
     r.hinge.rotation.y = r.home.y + dir * 0.31 * amount
     r.hinge.rotation.x = r.home.x - 0.19 * amount + 0.18 * wind
     r.hinge.rotation.z = r.home.z + dir * wind * 0.11
-    r.body.scale.y = r.height * (1 - 0.09 * wind)
-    r.hinge.position.y = r.neck - 0.1 * wind
-    target.set(side * (raised ? 0.09 : 0.175), raised ? -0.42 : -0.435, raised ? 0.32 : 0.11)
-    arm.localToWorld(target)
+    r.body.scale.y = r.height * (1 - 0.09 * wind - 0.067 * absorb)
+    r.torso.rotation.y = dir * (0.13 * amount - 0.24 * wind - 0.1 * absorb)
+    r.torso.rotation.z = dir * (0.074 * wind + 0.055 * absorb)
+    r.arms[1 - j].rotation.x = (raised ? 0.08 : 0.37) * (wind - 0.38 * amount)
+    r.hinge.position.y = r.neck - 0.1 * wind - 0.075 * absorb
+    // Track the center of the actual palm or leather pad, including
+    // proportions, forearm rotation, hip compression and the catch recoil.
+    r.hands[j].getWorldPosition(target)
     target.y += radius * 0.92
     return target
   }
@@ -146,8 +153,10 @@ export function playCatch(scene, people, dimensions, talk) {
       const t = age / 1.16
       const stretch = smooth(t / 0.32)
       const wind = hold(t, 0.3, 0.98, 0.26)
-      pos.copy(reach(from, to, stretch, wind))
+      const absorb = pass ? hold(age, 0.35, 0.68, 0.14) : 0
+      pos.copy(reach(from, to, stretch - 0.26 * absorb, wind, absorb))
       reach(to, from, stretch * 0.64)
+      to.rig.hinge.rotation.y += sign(from.u - to.u) * 0.17 * hold(t, 0.02, 0.61, 0.15)
       depth = from.d
       if (t >= 1) launch()
     } else {

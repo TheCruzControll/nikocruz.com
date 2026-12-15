@@ -1,3 +1,4 @@
+import { drawCatalog } from './catalog-art.mjs'
 import * as T from 'three'
 import { light, loadFigures, doll, shadow } from './pose.mjs'
 import { decide, perform, response } from './behavior.mjs'
@@ -128,59 +129,6 @@ export function viewer(stage, dragEdit) {
       else stop()
     }
     render.render(world, lens)
-    if (pending.length && !act) queueThumb()
-  }
-  // Borrow the main WebGL context one tile at a time. Copy before the next
-  // render, then restore the main camera in the same animation frame.
-  const gallery = new T.Scene(),
-    chip = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 30)
-  light(gallery)
-  let pending = [],
-    thumbFrame = 0
-  function queueThumb() {
-    if (!thumbFrame && !closed) thumbFrame = requestAnimationFrame(drawThumb)
-  }
-  function drawThumb() {
-    thumbFrame = 0
-    if (closed || !render || !source || act || canvas.hidden || !pending.length) return
-    const tile = pending.shift()
-    const { part, pick } = tile.closest('button').dataset
-    const figure = doll(source, { ...recipe, [part]: pick }, true)
-    const rig = figure.userData.rig
-    const n = rig.neck
-    const [target, full, turn = 0] = {
-      head: [n + 0.54, 2.23],
-      style: [n + 0.65, 2.3],
-      expression: [n + 0.41, 1.37],
-      mouth: [n + 0.15, 0.68],
-      hat: [n + 0.59, 2.44],
-      detail: [n + 0.42, 1.79],
-      outfit: [n * 0.63, 1.65, -0.18],
-      bottoms: [0.435, 1.18, -0.17],
-      shoes: [0.18, 1.13, -0.52],
-      prop: [0.66, 1.63, -0.12],
-    }[part] || [1.35, 3.3, -0.1]
-    if (part === 'outfit' || part === 'bottoms' || part === 'shoes') rig.hinge.visible = false
-    const pixels = Math.min(208, canvas.width, canvas.height)
-    if (!pixels) return
-    chip.position.set(0, target + 0.94, 12)
-    chip.lookAt(0, target, 0)
-    chip.zoom = 2 / full
-    chip.updateProjectionMatrix()
-    figure.rotation.y += turn
-    figure.traverse(isolate)
-    gallery.add(figure)
-    render.setViewport(0, 0, pixels, pixels)
-    render.render(gallery, chip)
-    tile.width = tile.height = pixels
-    tile
-      .getContext('2d')
-      .drawImage(canvas, 0, canvas.height - pixels, pixels, pixels, 0, 0, pixels, pixels)
-    gallery.remove(figure)
-    figure.userData.dispose()
-    render.setViewport(0, 0, canvas.width, canvas.height)
-    render.render(world, lens)
-    if (pending.length) queueThumb()
   }
   function queue() {
     if (!closed && !scheduled) scheduled = requestAnimationFrame(paint)
@@ -195,6 +143,8 @@ export function viewer(stage, dragEdit) {
   }
   function update(next) {
     stop()
+    // A new tab can reuse the assembled figure. Recipe edits are immutable.
+    if (next === recipe && !dirty) return
     recipe = next
     dirty = true
     if (canvas.hidden) fail()
@@ -307,8 +257,7 @@ export function viewer(stage, dragEdit) {
   return {
     update,
     tiles(nodes) {
-      pending = [...nodes]
-      queue()
+      drawCatalog(nodes, recipe)
     },
     zoom(delta) {
       hillSize = false
@@ -321,6 +270,7 @@ export function viewer(stage, dragEdit) {
     settings: () => ({ angle, clay }),
     finish(mono) {
       clay = mono
+      dirty = true
       update(recipe)
     },
     shape(on) {
@@ -338,7 +288,6 @@ export function viewer(stage, dragEdit) {
       drag = null
       resize.disconnect()
       cancelAnimationFrame(scheduled)
-      cancelAnimationFrame(thumbFrame)
       canvas.removeEventListener('webglcontextlost', lost)
       model?.userData.dispose()
       for (const resource of resources.values()) resource.dispose()

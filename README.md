@@ -15,6 +15,10 @@ npm run preview
 
 Open [the local preview](http://127.0.0.1:8787). It serves the compiled pages and an isolated local guest store. Rebuild after changing the source. For hot reloading of the UI alone, `npm run dev` uses Vite. The editor keeps manual mixing available if the service is offline. Live AI is disabled locally. The labeled example works offline.
 
+## Motion and artwork
+
+Run `npm run gallery` to audition the figures locally. The [gallery guide](operations/gallery/README.md) covers the Mixamo import workflow, rig corrections, motion sources and flat illustrations. The gallery and unused animation takes stay out of the public build.
+
 ## How it fits together
 
 - `site/pages.mjs` renders the page shells, navigation, project index and stories at build time. Vite bundles the generated entries to `dist`. Only that directory contains public site files.
@@ -37,6 +41,7 @@ npm test
 npm run pages
 node tests/interaction.mjs
 node tests/studio-layout.mjs
+node tests/catalog.mjs
 node tests/play.mjs
 node tests/runner.mjs
 node tests/revisit.mjs

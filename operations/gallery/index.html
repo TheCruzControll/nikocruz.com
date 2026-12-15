@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Motion studies · Little Guy Studio</title>
+    <link rel="stylesheet" href="./gallery.css" />
+  </head>
+  <body>
+    <header>
+      <div><b class="mark">✿</b> Little Guy Studio <span>/</span> Motion studies</div>
+      <small>LOCAL PREVIEW</small>
+    </header>
+    <main>
+      <section class="controls">
+        <label>Character<select id="actor"></select></label>
+        <label>Performance A<select id="first"></select></label>
+        <label>Compare B<select id="second"></select></label>
+        <label
+          >Stage<select id="stage">
+            <option>Studio</option>
+            <option>Hillside</option>
+          </select></label
+        >
+        <label
+          >Scale<select id="size">
+            <option>Close-up</option>
+            <option>Desktop</option>
+            <option>Phone</option>
+          </select></label
+        >
+      </section>
+      <section id="screen" aria-label="Drag to rotate the figures, scroll to zoom">
+        <canvas id="scene"></canvas><canvas id="overlay"></canvas>
+        <div id="left"></div>
+        <div id="right"></div>
+      </section>
+      <section class="transport">
+        <button id="play">Pause</button><button id="restart">Restart</button>
+        <button id="prev" aria-label="Previous frame">−1</button>
+        <input id="time" type="range" min="0" max="1" step="1" value="0" aria-label="Frame" />
+        <button id="next" aria-label="Next frame">+1</button>
+        <output id="stamp"></output>
+        <select id="speed" aria-label="Speed">
+          <option value=".25">¼×</option>
+          <option value=".5">½×</option>
+          <option value="1" selected>1×</option>
+          <option value="2">2×</option>
+        </select>
+      </section>
+      <section class="tools">
+        <button data-angle="0">Front</button><button data-angle="90">Side</button
+        ><button data-angle="180">Back</button>
+        <label>Zoom <input type="range" min="40" max="215" value="100" id="zoom" /></label>
+        <label><input type="checkbox" id="bones" />Skeleton</label>
+        <label><input type="checkbox" id="joints" />Joints</label>
+        <label><input type="checkbox" id="points" />Attachments</label>
+        <label><input type="checkbox" id="feet" />Contacts</label>
+        <label><input type="checkbox" id="silhouette" />Silhouette</label>
+      </section>
+    </main>
+    <script type="module" src="./gallery.mjs"></script>
+  </body>
+</html>

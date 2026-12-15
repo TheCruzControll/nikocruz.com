@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Group, Vector3 } from 'three'
 import { runningPose } from '../src/guys/stride.mjs'
 import { reaction, spring, toss, integrate } from '../src/guys/physics.mjs'
-import { waiKru } from '../src/guys/behavior.mjs'
+import { shadowbox } from '../src/guys/behavior.mjs'
 
 const group = () => new Group()
 function skeleton() {
@@ -63,18 +63,24 @@ test('IK holds a shoe on a single terrain point through stance, uphill and downh
       assert.ok(worst < 0.25, 'peak drift ' + worst + 'px')
     }
 })
-test('three separated prostrations and composed return to rest', () => {
+test('shadowboxing alternates guard, punches, kicks and a composed return', () => {
   const rig = skeleton()
-  let bows = 0,
-    down = false
-  for (let i = 0; i < 28 * 60; i++) {
-    const bow = waiKru(rig, i / 60)
-    if (bow > 0.9 && !down) bows++
-    down = bow > 0.9
+  rig.elbows = [group(), group()]
+  rig.wrists = [group(), group()]
+  const hits = []
+  let last = false,
+    quiet = 0
+  for (let i = 0; i < 17 * 120; i++) {
+    const { side, reach } = shadowbox(rig, i / 120)
+    if (reach > 0.94 && !last) hits.push(side)
+    last = reach > 0.94
+    if (side < 0) quiet++
+    for (const leg of rig.legs) assert.ok(Number.isFinite(leg.rotation.x))
+    for (const j of [0, 1]) assert.ok(Math.abs(rig.wrists[j].rotation.x) < 0.8)
+    if (reach > 0.95 && side >= 2) assert.ok(rig.legs[side - 2].rotation.x < -1.29)
   }
-  assert.equal(bows, 3)
-  assert.equal(rig.hinge.position.y, rig.neck)
-  assert.equal(rig.body.scale.y, 1)
+  assert.deepEqual(hits, [0, 1, 2, 0, 0, 1, 3, 1])
+  assert.ok(quiet > 120 * 8)
 })
 test('a shared toss reaches the hand at 30, 60 and 120 Hz, then continues without a catcher', () => {
   for (const rate of [30, 60, 120]) {

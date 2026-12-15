@@ -70,6 +70,13 @@ for s, side in [(-1, 'L'), (1, 'R')]:
         a = i*.347-.46
         oval('bob','Midnight hair',(s*.601*cos(a),.58*sin(a),1.614+.04*cos(3*a)),
              (.19,.217,.499-.075*sin(a))).rotation_euler.y = -.11*s
+# Replace the fighter's sculpted, permanently bent elbows with overlapping
+# ball-ended upper arms and forearms. Their local origins are the two joints.
+for obj in list(bpy.context.scene.objects):
+    if obj.parent and obj.parent.get('character') == 'Muay Thai' and obj.name.split('.')[0]=='Elbow':
+        bpy.data.objects.remove(obj, do_unlink=True)
+oval('upperArm', 'Hazelnut', (0, 0, -.105), (.115, .12, .214))
+oval('forearm', 'Hazelnut', (0, 0, .145), (.107, .106, .246))
 for obj in bpy.context.scene.objects:
     obj.select_set('character' in obj or bool(obj.parent and 'character' in obj.parent))
 bpy.ops.export_scene.gltf(filepath=str(Path(sys.argv[-1]).resolve()),export_format='GLB',

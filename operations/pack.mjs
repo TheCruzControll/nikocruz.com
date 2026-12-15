@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { Vector3 } from 'three'
+import { Quaternion, Vector3 } from 'three'
 
 import { MeshoptSimplifier as simplify } from 'meshoptimizer'
 await simplify.ready
@@ -15,6 +15,19 @@ const parts = [],
   stream = []
 function joint(name, outfit, label, { x, y, z }) {
   const side = x < 0 ? 'L' : 'R'
+  if (/Boh Boh|Yuzu/.test(name)) {
+    if (/^(Ear|Ear lining)$/.test(label)) return 'ear' + side
+    if (/^(Curled tail|Striped tail)$/.test(label)) return 'tail'
+  }
+  if (name === 'Muay Thai' && outfit) {
+    if (
+      /^(Wrist wraps|Wrist stripe|Glove|Thumb)$/.test(label) ||
+      (label === 'Four point pin' && Math.abs(x) > 0.12)
+    )
+      return 'glove' + side
+    if (/^(Shin|Support)$/.test(label)) return 'calf' + side
+  }
+  if (/^(Hand|Fist)$/.test(label)) return 'hand' + side
   if (!outfit) {
     if (/^(Mouth|Smile)$/.test(label)) return 'mouth'
     if (label === 'Crown') return 'crown'
@@ -27,11 +40,7 @@ function joint(name, outfit, label, { x, y, z }) {
       (name === 'Runner' && label === 'Four point pin')
     )
       return 'hat'
-    if (
-      /^(Crown|Lock|Tuft|Cowlick|Ear lining)$/.test(label) ||
-      (/Boh Boh|Yuzu/.test(name) && label === 'Ear')
-    )
-      return 'hair'
+    if (/^(Lock|Tuft|Cowlick)$/.test(label)) return 'hair'
     if (label === 'Speck') return 'freckles'
     return 'head'
   }
@@ -44,10 +53,9 @@ function joint(name, outfit, label, { x, y, z }) {
   )
     return 'prop'
   if (
-    /^(Jacket cuff|Cuff button|Sleeve|Cuff|Hand|Fist|Wrist band|Arms|Glove|Elbow|Bicep band|Wrist wraps|Wrist stripe|Thumb|Shoulder|Sweater cuff)$/.test(
+    /^(Jacket cuff|Cuff button|Sleeve|Cuff|Wrist band|Arms|Bicep band|Shoulder|Sweater cuff)$/.test(
       label,
-    ) ||
-    (name === 'Muay Thai' && label === 'Four point pin' && Math.abs(x) > 0.12)
+    )
   )
     return 'arm' + side
   if (/^(Calf|Sock)$/.test(label)) return 'calf' + side
@@ -83,6 +91,16 @@ for (const model of scene.children) {
       const label = (p.userData.name || p.name).split('.')[0]
       const key =
         p.userData.part || joint(name, p.userData.outfit, label, g.boundingBox.getCenter(new Vector3()))
+      // Undo the two different baked-in guard poses. Store every piece of
+      // leather, trim and lining relative to the center of its own wrap.
+      if (key.startsWith('glove')) {
+        const left = key === 'gloveL'
+        const grip = left ? [-0.346, 0.979, 0.534] : [0.372, 0.826, 0.527]
+        const axis = new Vector3(left ? 0.032 : -0.032, 0.169, -0.059).normalize()
+        g.translate(...grip.map((v) => -v)).applyQuaternion(
+          new Quaternion().setFromUnitVectors(axis, new Vector3(0, 1, 0)),
+        )
+      }
       if (!groups.has(key)) groups.set(key, { xyz: [], normals: [], colors: [], indices: [] })
       const { xyz, normals, colors, indices } = groups.get(key)
       const base = colors.length

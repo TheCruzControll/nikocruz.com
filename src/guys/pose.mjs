@@ -92,6 +92,28 @@ const paints = Object.keys(paint)
 const skinInks = new Set(['Tea biscuit', 'Milk bun', 'Hazelnut', 'Custard vinyl'])
 const lips = new T.MeshStandardMaterial({ color: 0x69312c, roughness: 0.78 })
 const mouths = new Map()
+const smiles = new Map()
+const lash = new T.MeshStandardMaterial({ color: 0x352326, roughness: 0.84 })
+// Follow the curvature and tilt of each cheek, even on the sleeping cats.
+// Build once per sculpt and side. Spacing, gaze and blink use the same pivot.
+function happyEye(source, head, side, center) {
+  const key = head + side
+  if (smiles.has(key)) return smiles.get(key)
+  const points = []
+  const skin = new T.Mesh(source[head].head.g, matte)
+  const ray = new T.Raycaster()
+  for (let i = -5; i <= 5; i++) {
+    const t = i / 5,
+      x = center.x + 0.094 * t,
+      y = center.y + 0.071 * (0.43 - t * t)
+    ray.set(new T.Vector3(x, y, 2), new T.Vector3(0, 0, -1))
+    const z = ray.intersectObject(skin, false)[0]?.point.z ?? center.z
+    points.push(new T.Vector3(x, y, z + 0.012))
+  }
+  const geometry = new T.TubeGeometry(new T.CatmullRomCurve3(points), 15, 0.019, 8, false)
+  smiles.set(key, geometry)
+  return geometry
+}
 // Project the stroke onto this sculpt's cheeks. The seven heads have different
 // tilts, and the original mouth supplies the center of each expression.
 function lipShape(source, head, kind) {
@@ -103,8 +125,8 @@ function lipShape(source, head, kind) {
   const points = []
   for (let i = -8; i <= 8; i++) {
     const t = i / 8
-    const x = mid.x + t * (kind === 'Pout' ? 0.075 : 0.102)
-    const y = mid.y + (kind === 'Smile' ? 0.048 : -0.034) * (t * t - 0.4)
+    const x = mid.x + t * (kind === 'Pout' ? 0.085 : 0.123)
+    const y = mid.y + (kind === 'Smile' ? 0.066 : -0.034) * (t * t - 0.4)
     ray.set(new T.Vector3(x, y, 2), new T.Vector3(0, 0, -1))
     const z = ray.intersectObject(skin, false)[0]?.point.z ?? mid.z
     points.push(new T.Vector3(x, y, z + 0.008))
@@ -135,6 +157,23 @@ export function shadow() {
   return s
 }
 
+function tintPart(src, key, tint, skin, owned) {
+  let g = src.g
+  if (tint || skin) {
+    g = g.clone()
+    g.userData.custom = true
+    const color = new T.Color(tint || 'white')
+    const attr = g.attributes.color
+    for (let i = 0; i < attr.count; i++) {
+      const ink = paints[src.colors[i]]
+      if (skin && skinInks.has(ink)) attr.setXYZ(i, skin.r, skin.g, skin.b)
+      else if (tint && (['crown', 'hair', 'bob', 'buns'].includes(key) || textile.test(ink)))
+        attr.setXYZ(i, color.r, color.g, color.b)
+    }
+    owned.push(g)
+  }
+  return g
+}
 export function doll(source, input, indoors = false, mono = false) {
   const r = { ...defaults, ...input }
   const { head, outfit, pose } = r
@@ -150,6 +189,10 @@ export function doll(source, input, indoors = false, mono = false) {
     eyes: [],
     legs: [],
     arms: [],
+    elbows: [],
+    hands: [],
+    wrists: [],
+    ears: [],
     feet: [],
     calves: [],
     rest: [],
@@ -166,25 +209,13 @@ export function doll(source, input, indoors = false, mono = false) {
   function add(parent, from, key, tint) {
     const src = source[from][key]
     if (!src) return
-    let g = src.g
     const complexion = skinTones[r.skin]
     const skin =
-      complexion && (key === 'head' || key === 'neck' || /^(arm|calf|leg|shoe)/.test(key))
+      complexion &&
+      (key === 'head' || key === 'neck' || /^(arm|calf|leg|shoe|hand|forearm|upperArm)/.test(key))
         ? new T.Color(complexion)
         : null
-    if (tint || skin) {
-      g = g.clone()
-      g.userData.custom = true
-      const color = new T.Color(tint || 'white')
-      const attr = g.attributes.color
-      for (let i = 0; i < attr.count; i++) {
-        const ink = paints[src.colors[i]]
-        if (skin && skinInks.has(ink)) attr.setXYZ(i, skin.r, skin.g, skin.b)
-        else if (tint && (['crown', 'hair', 'bob', 'buns'].includes(key) || textile.test(ink)))
-          attr.setXYZ(i, color.r, color.g, color.b)
-      }
-      owned.push(g)
-    }
+    const g = tintPart(src, key, tint, skin, owned)
     const obj = new T.Mesh(g, mono && key.startsWith('eye') ? matte : fabric)
     parent.add(obj)
     return obj
@@ -322,9 +353,12 @@ export function doll(source, input, indoors = false, mono = false) {
       eye.children[0].position.y = -center.y
       eye.position.z = 0.57 - Math.max(0, (r.eyes - 100) * 0.0015)
       if (r.expression === 'Sleepy') eye.scale.y = 0.5
-      if (r.expression === 'Happy') eye.rotation.z = -s * 0.22
+      if (r.expression === 'Happy') {
+        mesh.geometry = happyEye(source, head, side, center)
+        mesh.material = lash
+      }
       if (r.expression === 'Curious') {
-        eye.scale.y = j ? 1.13 : 0.92
+        eye.scale.y = j ? 1.17 : 0.84
         eye.position.y += j ? 0.016 : 0
       }
       eye.position.x += r.glance * 0.012
@@ -342,6 +376,37 @@ export function doll(source, input, indoors = false, mono = false) {
       tint,
     )
     rig.arms.push(arm)
+    const hand = new T.Group()
+    if (outfit === 'Muay Thai') {
+      // Upper arm points down, the flexed forearm runs up into the cuff.
+      // The wrap origin, the wrist and the point tracked by props coincide.
+      add(arm, 'Wardrobe', 'upperArm')
+      const elbow = new T.Group()
+      elbow.position.set(0, -0.215, 0)
+      arm.add(elbow)
+      add(elbow, 'Wardrobe', 'forearm')
+      const wrist = new T.Group()
+      wrist.position.y = 0.329
+      elbow.add(wrist)
+      add(wrist, outfit, 'glove' + side)
+      hand.position.y = 0.18
+      wrist.add(hand)
+      arm.rotation.set(-0.48, -0.13 * s, s * 0.21)
+      elbow.rotation.x = 1.56
+      wrist.rotation.x = -0.56
+      rig.elbows.push(elbow)
+      rig.wrists.push(wrist)
+    } else {
+      const palm = add(arm.children[0], outfit, 'hand' + side)
+      if (palm) palm.geometry.boundingBox.getCenter(hand.position)
+      arm.children[0].add(hand)
+    }
+    rig.hands.push(hand)
+    if (cat) {
+      const key = 'ear' + side
+      const center = source[head][key].g.boundingBox.getCenter(new T.Vector3())
+      rig.ears.push(pivot(face, head, key, center.x * 0.84, center.y - 0.15, center.z, dye))
+    }
     if (seat) {
       rig.rest.push(add(body, outfit, 'seated' + side))
     }
@@ -371,10 +436,16 @@ export function doll(source, input, indoors = false, mono = false) {
     rig.calves.push(shin)
     rig.feet.push(foot)
   }
+  if (source[outfit].tail)
+    rig.tail = pivot(torso, outfit, 'tail', outfit === 'Yuzu' ? -0.16 : 0.14, 0.21, -0.15)
   // Keys and the record travel with the hand, including during a fall.
   if (rig.prop) {
     const hand = rig.arms[prop === 'Fashion' ? 1 : 0].children[0]
-    hand.add(rig.prop)
+    if (rig.wrists.length) {
+      rig.prop.geometry.boundingBox.getCenter(rig.prop.position).multiplyScalar(-1)
+      rig.prop.position.z += 0.21
+      rig.hands[prop === 'Fashion' ? 1 : 0].add(rig.prop)
+    } else hand.add(rig.prop)
   }
   const [rx, ry, rz] = {
     'Head tilt': [0.01, -0.17, -0.265],

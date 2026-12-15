@@ -8,7 +8,8 @@
     "test": "node --test tests/*.test.mjs && npm --prefix server test",
     "preview": "cd server && node_modules/.bin/wrangler dev --local --ip 127.0.0.1",
     "pages": "node tests/pages.mjs",
-    "pace": "node tests/pace.mjs"
+    "pace": "node tests/pace.mjs",
+    "gallery": "vite --host 127.0.0.1 --port 5192 --strictPort --open /operations/gallery/"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "5.3.1",

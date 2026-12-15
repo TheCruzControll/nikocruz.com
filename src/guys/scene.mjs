@@ -1,3 +1,4 @@
+import { blend, transition } from './motion.mjs'
 import * as T from 'three'
 import { doll, light, loadFigures, shadow, desktop, portrait, names } from './pose.mjs'
 import { runningPose } from './stride.mjs'
@@ -248,21 +249,31 @@ export async function meet(scene, dimensions, queue) {
     const outside = 0.103
     if (away > 0) {
       away -= dt
-      if (away <= 0) direction *= -1
+      if (away <= 0) {
+        direction *= -1
+        a.departure = clock
+      }
       return
     }
     if (a.restart) {
       a.restart = false
+      a.departure = clock
       routeStart = travelled
       direction = a.u > 0.91 ? -1 : 1
       a.cycle = null
     }
     const slope = ((route(a, a.u + 0.006) - route(a, a.u - 0.006)) * h) / (0.012 * w)
-    const speed = 2.34 / (1 + 0.28 * direction * clamp(slope, -1, 1))
+    // Shorten the approach to the hidden turn. Ease out again after the
+    // runner has caught their breath offstage. Travel still drives the legs.
+    const threshold = tall ? 0.4 : 0.464
+    const edge = direction > 0 ? 1.103 - a.u : a.u - threshold
+    const departure = clock - (a.departure ?? 1.95)
+    const cruise = (0.66 + 0.34 * smooth(departure / 0.72)) * (0.66 + 0.34 * smooth(edge / 0.087))
+    const speed = (cruise * 2.34) / (1 + 0.28 * direction * clamp(slope, -1, 1))
     const dist = dt * a.size * speed
     travelled += dist / a.size
     a.u += (dist * direction) / w / Math.hypot(1, slope)
-    if (direction > 0 ? a.u > 1 + outside : a.u < (tall ? 0.4 : 0.464)) away = 1.9
+    if (direction > 0 ? a.u > 1 + outside : a.u < threshold) away = 1.9
     placeRunner(a)
     if (!a.obscured && a.u > -0.08 && a.u < 1.08) {
       runningPose(
@@ -332,6 +343,7 @@ export async function meet(scene, dimensions, queue) {
                 ? 1.64
                 : 1.89
       a.avoid = [a.current, ...a.avoid].slice(0, 2)
+      if (a.current !== next) transition(a, 0.21)
       a.current = next
       a.fatigue = clamp(a.fatigue + (next === 'rest' ? -0.53 : 0.22), 0, 1)
       if (close) {
@@ -359,6 +371,9 @@ export async function meet(scene, dimensions, queue) {
     a.offset = clamp(a.offset + distance, -0.097, 0.097)
     a.u = clamp(a.seedU + a.offset, 0.064, 0.939)
     const step = rest ? Math.min(1, t * 2) : t
+    const yaw = a.model.rotation.y
+    a.neutral()
+    a.model.rotation.y = yaw
     const jumping = perform(a.rig, a.current, step, a.current === 'follow' ? step * PI * 3 : a.age * 9.4)
     if ((a.current === 'jump' && t < 0.23) || (a.current === 'duck' && t < 0.46))
       a.rig.crouchedAt = clock
@@ -397,7 +412,7 @@ export async function meet(scene, dimensions, queue) {
     follow(a)
   }
   // Give each small event a single interested resident. Guests keep their own
-  // independent decisions, and the sleeper and the ceremony stay undisturbed.
+  // independent decisions, and the sleeper and the fighter stay undisturbed.
   let after = 4.7
   function notice() {
     if (clock < after) return
@@ -427,6 +442,7 @@ export async function meet(scene, dimensions, queue) {
       }
       const u = flower ? flower.u : (wing || bird).body.position.x / w + 0.5
       const kind = action === 'follow' || (action === 'jump' && a.rig.sitting) ? 'watch' : action
+      transition(a)
       a.response = { kind, u, flower, at: clock }
       a.avoid = [action]
       a.fatigue = clamp(a.fatigue + 0.14, 0, 1)
@@ -441,6 +457,7 @@ export async function meet(scene, dimensions, queue) {
     a.neutral()
     if (t >= 1 || talk.holds(a)) {
       a.response = null
+      transition(a)
       return
     }
     const jump = perform(a.rig, kind, t)
@@ -460,11 +477,20 @@ export async function meet(scene, dimensions, queue) {
     clock += dt
     notice()
     for (const a of people.values()) {
-      if (hands.step(a, dt) || a.catching) continue
+      if (hands.step(a, dt)) {
+        if (a.name === 'Muay Thai') a.restartAt = clock
+        blend(a, dt)
+        continue
+      }
+      if (a.catching) continue
       if (a.guest) live(a, dt)
       else if (a.name === 'Runner') runner(a, dt)
       else if (a.response) respond(a, dt)
-      else idle(a.rig, clock, a.name, a.index)
+      else {
+        a.neutral()
+        idle(a.rig, clock - (a.restartAt || 0), a.name, a.index)
+      }
+      blend(a, dt)
       if (a.notice) {
         const glance = a.notice
         glance.age += dt

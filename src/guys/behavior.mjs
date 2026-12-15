@@ -1,3 +1,4 @@
+import { loop, retarget, clips, sample } from './motion.mjs'
 // Traits stay constant. Fatigue, goal persistence and memory change the scores.
 export function decide(r, event = 'quiet', needs = {}) {
   const c = r.curiosity / 100,
@@ -49,92 +50,196 @@ export function fitHem(rig) {
   rig.skirt.scale.z = 1 + Math.min(0.36, 0.35 * span)
 }
 export function stride(rig, phase, weight = 1) {
-  const { arms, legs, calves, feet } = rig
-  for (let j = 0; j < 2; j++) {
-    const a = phase + j * PI
-    const leg = sin(a)
-    legs[j].rotation.x = weight * (leg * 0.82 - 0.2)
-    calves[j].rotation.x = weight * (0.13 + 0.97 * Math.max(0, cos(a) + 0.2))
-    feet[j].rotation.x = -0.21 * weight * leg
-    arms[j].rotation.x = weight * (0.21 - leg * 0.7)
-  }
+  const m = loop(rig, 'walk', (phase / (2 * PI) + 0.35) * clips.walk.seconds)
+  retarget(rig, m, weight, weight)
   fitHem(rig)
-  rig.body.position.y = (0.06 * (1 - abs(cos(phase))) + 0.017) * weight
-  rig.hinge.position.y = rig.neck + rig.body.position.y
 }
-// Joined hands, kneeling, three distinct prostrations and a slow rise.
-export function waiKru(rig, time) {
+// Three short phrases separated by long resets. Keys mark anticipation,
+// extension and recoil, in seconds. Resume in guard after an interruption.
+const phrases = [
+  [0.95, 0.16, 0.14, 0.28, 0],
+  [1.48, 0.12, 0.18, 0.32, 1],
+  [3.81, 0.34, 0.24, 0.48, 2],
+  [7.32, 0.17, 0.12, 0.23, 0],
+  [7.75, 0.1, 0.12, 0.29, 0],
+  [8.38, 0.21, 0.15, 0.38, 1],
+  [10.44, 0.38, 0.26, 0.5, 3],
+  [14.78, 0.19, 0.18, 0.3, 1],
+]
+export function shadowbox(rig, time) {
   const { hinge, home, arms, legs, body, base } = rig
-  const t = time % 28
-  const prayer = hold(t, 0.65, 12.75, 1.14)
-  const knees = hold(t, 2.05, 12.35, 1.36)
-  const bow = [3.7, 6.02, 8.34].reduce((v, start) => v + hold(t, start, start + 1.99, 0.79), 0)
-  const flow = hold(t, 12.05, 18.4, 1.53)
-  const arc = (t - 12.05) * 1.12
-  const sway = sin(arc) * flow
-  const shift = 0.1 * sway
-  const lower = 0.315 * knees + 0.117 * bow
-  const lean = 0.087 * prayer + 0.67 * bow
-  base.rotation.y = rig.yaw - 0.47 * knees + 0.32 * sway
-  body.scale.y = rig.height * (1 - 0.21 * knees)
-  body.position.set(shift, -lower * 0.56, 0)
-  rig.torso.rotation.x = lean * 0.46
-  hinge.position.set(shift * 1.45, rig.neck - lower - 0.26 * bow, 0.065 * prayer + 0.285 * bow)
-  hinge.rotation.set(home.x + lean, home.y + 0.29 * sway, home.z - 0.087 * sway)
+  const t = time % 17
+  let side = -1,
+    load = 0,
+    reach = 0,
+    recoil = 0
+  for (const [at, wind, out, back, index] of phrases) {
+    const dt = t - at
+    if (dt < -wind || dt >= out + back) continue
+    side = index
+    load = smooth(1 + dt / wind) * (1 - smooth(dt / out))
+    reach = smooth(dt / out) * (1 - smooth((dt - out) / back))
+    recoil = hold(dt, out, out + back, back * 0.42)
+    break
+  }
+  // Project the captured roundhouse into the figure's much smaller reach.
+  // Keep the guard independent of the source's long sweeping arms.
+  const round = hold(t, 3.08, 5.58, 0.38)
+  const m = round ? sample(rig, clips.roundhouse, (t - 3.08) / 2.5) : loop(rig, 'rest', time * 0.72)
+  const s = round ? -1 : side % 2 ? 1 : -1
+  const kick = round ? round * smooth((-m[10] + 0.08) / 1.73) : side >= 2 ? reach : 0
+  const punch = side < 2 ? reach : 0
+  const shift = sin(3.24 * time) * 0.026 + 0.23 * m[0]
+  const settle = -0.032 + 0.009 * sin(time * 6.48) + (0.012 + 0.09 * round) * m[1] - 0.036 * load
+  const turn = -s * (0.48 * punch - 0.27 * load - 0.12 * recoil) + round * (m[2] + 0.92) * 0.32
+  base.rotation.y = rig.yaw - 1.14 + 0.105 * sin(time * 0.78) + 0.16 * kick * s
+  body.position.set(-s * (kick * 0.115 + load * 0.028) + shift, settle, 0)
+  // Advance the striking shoulder with the fist. Counter-rotation here
+  // shortens the silhouette to almost nothing from the hillside camera.
+  rig.torso.position.z = 0.075 * punch - 0.042 * load
+  rig.torso.rotation.set(0.03 + 0.067 * punch - 0.136 * kick, turn, -s * 0.055 * load)
+  hinge.position.set(
+    body.position.x,
+    rig.neck + settle + 0.025 * kick,
+    0.127 * punch - 0.142 * kick - 0.042 * load,
+  )
+  hinge.rotation.set(
+    home.x + 0.05 + load * 0.094 - 0.075 * kick,
+    home.y + 0.24 - 0.38 * turn,
+    home.z + s * (0.082 * load - 0.102 * kick) + m[4] * 0.36,
+  )
   for (let j = 0; j < 2; j++) {
     const sign = j ? 1 : -1
-    legs[j].rotation.x = knees * 1.24 - (j ? 0.28 : 0) * flow
-    legs[j].rotation.z = sign * (0.12 * knees + 0.16 * flow)
-    // The molded gloves start in front of the chest. Turn them inwards,
-    // lifting both wrists to the face before lowering them with the bow.
+    const leading = j === side
+    const extend = leading ? punch : 0
+    const prep = leading ? load : 0
+    const lift = round ? (j ? 0 : kick) : j + 2 === side ? kick : 0
+    const tuck = j + 2 === side ? load + 0.65 * recoil : 0
+    const shoulder =
+      -0.51 - 0.96 * extend + 0.32 * prep + 0.24 * kick * sign * s + 0.042 * sin(time * 4.1 + j)
     arms[j].rotation.set(
-      -0.35 * prayer + 0.8 * bow - flow * (0.44 + sign * 0.38 * cos(arc)),
-      -sign * (0.405 * prayer - 0.32 * flow),
-      -sign * 0.12 * prayer + sign * 0.24 * flow,
+      shoulder,
+      -sign * (0.065 - 0.32 * extend),
+      sign * (0.22 - 0.14 * extend + 0.08 * kick),
     )
-    arms[j].position.y = 0.964 + prayer * (j ? 0.09 : -0.014) + 0.175 * flow
-    arms[j].position.z = 0.02 + 0.116 * prayer + 0.07 * flow
+    const forearm = 1.035 + 0.48 * extend - 0.29 * prep + 0.14 * sign + 0.12 * kick
+    rig.elbows[j].rotation.x = forearm - shoulder
+    rig.wrists[j].rotation.set(-0.62 + 0.6 * extend + 0.08 * prep, sign * 0.13, sign * 0.06)
+    // Solve the support foot in place, preserving the vertical sole through
+    // every transfer. The free knee follows the captured attack and recoil.
+    const lateral = sign * 0.04 - body.position.x
+    const span = Math.hypot(0.371 + settle, lateral)
+    const planted = 2 * Math.acos(Math.min(1, span / 0.371))
+    const free = round && !j ? round * hold(t, 3.49, 5.08, 0.36) : Math.min(1, lift + tuck)
+    const knee = round ? Math.max(0.045, m[12] * 0.78) : 0.11 + 0.62 * tuck
+    const swing = round ? m[10] * 1.01 : -1.78 * lift - 0.89 * tuck
+    const bend = planted * (1 - free) + knee * free
+    legs[j].rotation.set(
+      -planted * 0.5 * (1 - free) + swing * free,
+      0,
+      Math.atan2(lateral, 0.371 + settle) * (1 - free) + sign * 0.29 * free,
+      'ZXY',
+    )
+    rig.calves[j].rotation.x = bend
+    rig.feet[j].rotation.set((-swing - knee - 1.25 * lift) * free, 0, -legs[j].rotation.z * (1 - free))
   }
-  return bow
+  return { side, reach }
 }
 export function idle(rig, t, kind, phase = 0) {
-  const { base, hinge, home, arms, legs, body } = rig
-  const waveTime = t < 4 ? t - 0.32 : (t - 24) % 31
-  const wave = kind === 'Fashion' ? hold(waveTime, 0, 1.83, 0.36) : 0
+  const { hinge, home, arms, body, torso } = rig
+  const time = t + phase * 0.754
+  const breathe = sin(time * 2.46)
   if (kind === 'Fashion') {
-    arms[0].rotation.set(-0.44 * wave, 0.18 * wave, -wave * (2.23 + 0.261 * sin(10.6 * waveTime)))
-    hinge.rotation.z = home.z + 0.042 * wave
+    const m = loop(rig, 'idle', t * 0.84)
+    const waveTime = t < 4 ? t - 0.22 : (t - 24) % 31
+    const wave = hold(waveTime, 0, 2.39, 0.52)
+    const pulse = sin((waveTime - 0.45) * 8.78) * hold(waveTime, 0.35, 2.08, 0.24)
+    const lean = hold(t % 16, 8, 13.7, 1.43)
+    const glance = hold(t % 16, 9.5, 11.88, 0.42)
+    torso.rotation.set(m[3] * 0.39, m[2] * 0.85 + 0.14 * wave - 0.12 * lean, m[4] + 0.046 * lean)
+    torso.position.y = 0.008 * breathe
+    arms[0].rotation.set(-0.61 * wave + 0.52 * m[7], 0.16 * wave, -wave * (2.05 + 0.32 * pulse))
+    arms[1].rotation.x = 0.92 * m[14] - 0.14 * lean
+    hinge.position.set(-0.054 * lean, rig.neck + 0.009 * breathe, 0)
+    hinge.rotation.set(
+      home.x + m[6] * 0.55 - 0.063 * wave,
+      home.y + 0.31 * glance + m[5],
+      home.z + 0.115 * wave + 0.056 * lean + 0.022 * pulse,
+    )
   }
   if (kind === 'DJ') {
     const beat = 2 * PI * (t - 0.66) * 1.48
-    hinge.rotation.x = home.x + (0.073 - 0.087 * cos(beat)) * (0.45 + 0.55 * hold(t % 8, 1, 7, 1))
-    hinge.rotation.z = home.z + 0.022 * sin(beat * 0.5)
+    const a = t % 14
+    const groove = hold(a, 1, 6.5, 0.95) + 0.76 * hold(a, 9, 13, 0.92)
+    const adjust = hold(a, 7.09, 8.46, 0.48)
+    const look = hold(a, 10.6, 12.86, 0.47)
+    const motion = loop(rig, 'groove', time * 0.74)
+    const w = 0.13 * groove * hold((time * 0.74) % 4, 0, 4, 0.38)
+    const dip = (0.5 + 0.5 * cos(beat)) * (0.014 + 0.027 * groove)
+    const sway = 0.026 * sin(beat * 0.5) + w * motion[0]
+    body.scale.y = rig.height * (1 - dip)
+    torso.rotation.y = w * motion[2] - 0.07 * look
+    torso.rotation.z = sway
+    hinge.position.set(-sway, rig.neck - dip + 0.012 * sin(beat - 0.35), 0)
+    hinge.rotation.set(
+      home.x + 0.07 - 0.112 * cos(beat - 0.39) * (0.32 + groove * 0.68) + look * 0.24,
+      home.y - 0.22 * look + 0.08 * sin(beat * 0.25),
+      home.z + sway + 0.08 * adjust,
+    )
+    arms[0].rotation.set(-0.25 * look + 0.055 * sin(beat - 0.73), -0.11 * look, -0.07 * groove)
+    arms[1].rotation.set(0.076 * adjust, 0.035 * adjust, 0.16 * adjust - sway)
+    for (const shin of rig.calves) shin.rotation.x = dip * 2
   }
-  if (kind === 'Boh Boh') {
+  if (rig.cat) {
+    const sleepy = kind === 'Yuzu'
     const a = (t + 14) % 22
-    const grooming = hold(a, 0, 2.91, 0.46)
+    const grooming = sleepy ? 0 : hold(a, 0, 3.36, 0.49)
     if (grooming > 0.6) rig.crouchedAt = t
     const rub = grooming * (0.5 + 0.5 * sin(6.3 * a))
+    const stretch = sleepy ? hold(t % 29, 14.3, 17.28, 1.08) : 0
     const paw = arms[1]
-    paw.rotation.set(-grooming * 0.84 + rub * 0.22, 0.13 * grooming, 0.11 * grooming)
-    paw.position.z = 0.02 + grooming * 0.204
-    paw.position.y = 0.605 + 0.1 * grooming + 0.038 * rub
-    hinge.rotation.x = home.x + 0.061 * grooming + 0.081 * rub
-    hinge.rotation.z = home.z - 0.26 * grooming + 0.043 * rub
+    paw.rotation.set(-grooming * 0.91 + rub * 0.31, 0.16 * grooming, 0.22 * grooming)
+    paw.position.z = 0.02 + grooming * 0.19 + 0.07 * stretch
+    paw.position.y = 0.605 + 0.14 * grooming + 0.062 * rub
+    hinge.rotation.x = home.x + 0.061 * grooming + 0.084 * rub - 0.13 * stretch
+    hinge.rotation.z = home.z - 0.21 * grooming + 0.051 * rub + 0.082 * stretch
+    hinge.position.y =
+      rig.neck + (sleepy ? 0.014 : 0.009) * sin(time * (sleepy ? 1.5 : 2.51)) + 0.042 * stretch
+    const flick = hold(time % 8.45, 1, 1.64, 0.18) * sin(19 * time)
+    for (const [j, ear] of rig.ears.entries()) ear.rotation.z = flick * (j ? 0.06 : -0.22) + 0.056 * rub
+    if (rig.tail) {
+      rig.tail.rotation.y = (sleepy ? 0.09 : 0.27) * sin(time * 1.54) + 0.33 * stretch
+      rig.tail.rotation.x = 0.11 * sin(time * 2.23) + 0.15 * grooming
+    }
   }
-  if (kind === 'Yuzu') hinge.position.y = rig.neck + 0.009 * sin(t * 1.24)
   if (kind === 'Tech') {
-    const a = t % 9.7
-    const dx =
-      0.014 *
-      (smooth((a - 2.6) / 0.098) - 1.85 * smooth((a - 5.88) / 0.09) + 0.85 * smooth((a - 9.41) / 0.11))
-    for (const eye of rig.eyes) eye.position.x = eye.userData.x + dx
-    hinge.rotation.y = home.y + (0.025 * dx) / 0.014
-    arms[0].rotation.x = 0.04 * sin(t * 11) * hold(a, 0.8, 2.1)
+    const a = t % 13.8
+    const reading = hold(a, 1.4, 4.3, 0.28) - hold(a, 5.17, 8.62, 0.17)
+    const type = hold(a, 0.14, 2.6, 0.36) + hold(a, 4.6, 7.4, 0.43) + hold(a, 11.9, 13.5, 0.34)
+    const stretch = hold(a, 8.76, 11.65, 0.88)
+    for (const eye of rig.eyes) eye.position.x = eye.userData.x + 0.022 * reading + 0.034 * stretch
+    const nod = loop(rig, 'agree', a * 0.53)
+    hinge.position.set(0, rig.neck + 0.042 * stretch, 0.042 * type - 0.104 * stretch)
+    hinge.rotation.set(
+      home.x + 0.038 * type - 0.26 * stretch + 0.08 * nod[6] * type,
+      home.y + 0.068 * reading + 0.33 * stretch,
+      home.z - 0.086 * stretch,
+    )
+    torso.position.z = -0.054 * stretch
+    for (let j = 0; j < 2; j++) {
+      const tap = type * Math.max(0, sin((j ? 13.7 : 17.2) * t + j * 2))
+      arms[j].rotation.set(-0.049 * tap + 0.084 * stretch, 0, (j ? 1 : -1) * 0.075 * stretch)
+    }
   }
-  if (kind === 'Muay Thai') waiKru(rig, t)
+  if (kind === 'Muay Thai') shadowbox(rig, t)
   const blink = hold((t + phase * 3.41) % 5.7, 2.05, 2.21, 0.078)
   for (const eye of rig.eyes) eye.scale.y = eye.userData.s * (1 - blink * 0.93)
+}
+function torsoBreath(rig, m, weight) {
+  rig.torso.rotation.x = m[3] * 0.46 * weight
+  rig.hinge.rotation.y += m[5] * 0.83 * weight
+  rig.hinge.position.y += m[1] * 0.68 * weight
+  if (rig.tail) rig.tail.rotation.y = weight * m[2]
 }
 // No two browsers need to agree on an actor's exact footfall.
 export function perform(rig, action, t, phase = 0) {
@@ -167,7 +272,12 @@ export function perform(rig, action, t, phase = 0) {
   for (let j = 0; j < 2; j++) {
     rig.legs[j].rotation.set(-0.34 * crouch, 0, (j ? 1 : -1) * 0.16 * crouch)
     rig.calves[j].rotation.x = 0.61 * crouch
-    rig.arms[j].rotation.set(-0.32 * crouch, 0, (j ? 1 : -1) * 1.06 * lift)
+    const glove = rig.elbows[j] ? 1 : 0
+    rig.arms[j].rotation.set(
+      -0.48 * glove - 0.32 * crouch,
+      0,
+      (j ? 1 : -1) * (0.21 * glove + 1.06 * lift),
+    )
   }
   if (move) stride(rig, phase, f * 0.72)
   else fitHem(rig)
@@ -190,7 +300,15 @@ export function perform(rig, action, t, phase = 0) {
   body.position.y += up
   for (const obj of rig.standing) obj.position.y = 0.512 - up / rig.height
   hinge.position.y = rig.neck + body.position.y - 0.228 * crouch + 0.03 * lift - 0.046 * lean
-  hinge.position.z = 0.21 * lean + 0.13 * crouch
+  if (move) {
+    const lead = hold(t, 0, 0.38, 0.11)
+    hinge.rotation.y += 0.16 * lead
+    hinge.rotation.x += 0.061 * lead
+  } else hinge.position.z = 0.21 * lean + 0.13 * crouch
+  if (action === 'rest' && rig.personal) {
+    const breathe = loop(rig, 'idle', Math.abs(phase) * 0.081)
+    torsoBreath(rig, breathe, hold(t, 0, 1, 0.19))
+  }
   for (const eye of rig.eyes) eye.scale.y = eye.userData.s * (1 - 0.87 * hold(t, 0.61, 0.68, 0.033))
   return lift
 }

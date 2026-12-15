@@ -1,5 +1,6 @@
 // Distances are in model units. A contact is fixed on the world-space trail
 // until toe-off. Only the swing foot interpolates between successive contacts.
+import { sample, clips } from './motion.mjs'
 import { MathUtils } from 'three'
 import { smooth, fitHem } from './behavior.mjs'
 const { clamp, lerp } = MathUtils
@@ -36,6 +37,8 @@ export function runningPose(actor, direction, slope, heightAt, strike) {
     phase = (direction * (x - cycle.origin)) / length
   }
   const support = cycle.index % 2
+  const stridePhase = ((cycle.index + phase) * 0.5 + 0.916) % 1
+  const motion = sample(rig, clips.run, stridePhase)
   const stance = 0.58
   const side = (j) => (j ? 0.19 : -0.19) * cos(yaw)
   const root = cycle.origin
@@ -76,12 +79,19 @@ export function runningPose(actor, direction, slope, heightAt, strike) {
     rig.legs[j].rotation.set(thigh, 0, 0)
     rig.calves[j].rotation.x = knee
     rig.feet[j].rotation.x = pitch - thigh - knee
-    rig.arms[j].rotation.x = 0.17 + 0.64 * cos(PI * (t + 0.08))
+    const k = 7 + j * 7
+    const sign = j ? 1 : -1
+    rig.arms[j].rotation.set(
+      0.065 + 0.79 * motion[k] + 0.12 * cos(PI * t),
+      0,
+      (motion[k + 1] - sign * 0.3) * 0.37,
+    )
   }
   fitHem(rig)
   rig.body.position.y = hip - 0.512
   rig.hinge.position.y = rig.neck + rig.body.position.y + 0.017 * flight
-  rig.torso.rotation.x = 0.048 + 0.061 * grade
+  rig.torso.rotation.set(motion[3] * 0.28 + 0.088 * grade, 0.55 * motion[2], motion[4] * 0.92)
+  rig.hinge.rotation.y = motion[5] * 0.73 - 0.16 * motion[2]
   rig.hinge.position.z = 0.078 + 0.09 * grade
   rig.hinge.rotation.x = 0.065 + 0.127 * grade + 0.021 * wave
   rig.hinge.rotation.z = 0.034 * sin(PI * (cycle.index + phase))

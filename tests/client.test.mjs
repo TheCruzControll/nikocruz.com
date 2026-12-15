@@ -566,7 +566,13 @@ describe('describe()', () => {
 })
 
 describe('remaining()', () => {
-  it('reads as a short countdown', () => {
+  it('reads as a short countdown', async (t) => {
+    // Synchronize the server and client clocks for the exact rollover checks.
+    // Earlier fetch tests may leave a few milliseconds of simulated skew.
+    const clock = Date.now()
+    t.mock.method(Date, 'now', () => clock)
+    fakeFetch(() => json(200, view()))
+    await guys.refresh()
     const at = (ms) => Date.now() + ms
     assert.equal(guys.remaining(null), 'Private to this visit')
     assert.equal(guys.remaining(at(-1000)), 'Leaving the hill now')

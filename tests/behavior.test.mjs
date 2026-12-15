@@ -26,6 +26,8 @@ function rig() {
     hinge: new Group(),
     base: new Group(),
     arms: pair(),
+    torso: new Group(),
+    elbows: [],
     calves: pair(),
     feet: pair(),
     legs: pair(),
