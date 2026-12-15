@@ -1,0 +1,54 @@
+      <section id="top" aria-labelledby="title" tabindex="-1">
+        <h1 class="sr" id="title">Niko Cruz</h1>
+        <div
+          id="art"
+          role="img"
+          aria-label="Niko Cruz in meadow grass and wildflowers, with a poppy over the i."
+        >
+          <picture>
+            <source media="(max-aspect-ratio: 4/5)" srcset="/art/mobile.webp" />
+            <img src="/art/cover.webp" fetchpriority="high" alt="" />
+          </picture>
+          <canvas aria-hidden="true"></canvas>
+          <span class="invite" aria-hidden="true" hidden>
+            <span class="mouse-only">Click</span><span class="tap-only">Tap</span> to grow
+            <svg viewBox="0 0 40 42" width="40" height="42">
+              <path d="M8 1 Q3 30 31 34 M23 26L32 34L21 40" />
+            </svg>
+          </span>
+        </div>
+        <button
+          type="button"
+          class="hotspot"
+          aria-label="Grow flowers from the poppy above the i"
+          hidden
+        ></button>
+        <button
+          aria-pressed="false"
+          id="wind"
+          title="Pause motion"
+          aria-label="Pause motion"
+          type="button"
+          hidden
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path class="pause" d="M8 4v16M16 4v16" />
+            <path class="play" d="M6 4l13 8-13 8z" />
+          </svg>
+        </button>
+        <span class="sr" id="growth" role="status"></span>
+        <span class="name-key" id="letter-help"
+          ><span aria-hidden="true">← → </span>Choose a letter · Enter to grow</span
+        >
+        <span id="letter-tip" hidden
+          >Type a letter in Niko Cruz or use Left and Right to choose one. Home selects N and End
+          selects Z. Press Enter or Space to grow a flower on the selected letter.</span
+        >
+        <span id="burst-help" hidden
+          >Grow a burst of wildflowers in the name. Each press adds a different arrangement. Slide
+          sideways across the words to plant on the letters you cross.</span
+        >
+        <div class="intro">
+          <p><button class="profession" type="button" disabled>Scatter seeds</button></p>
+        </div>
+      </section>

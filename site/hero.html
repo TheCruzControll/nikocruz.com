@@ -1,0 +1,33 @@
+<section id="top" aria-labelledby="title" tabindex="-1">
+  <div class="hills-copy">
+    <h1 id="title">Niko Cruz</h1>
+    <button class="occupation" type="button" aria-label="Software engineer, scatter seeds" disabled>
+      <span>Software engineer</span>
+      <svg aria-hidden="true" viewBox="0 0 40 32" width="38" height="32">
+        <g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
+          <path d="M17 27Q15 18 7 16M19 26Q23 11 31 8M18 20Q19 11 15 6" />
+        </g>
+        <g fill="#f76320">
+          <ellipse cx="7" cy="16" rx="4" ry="2.5" transform="rotate(26 7 16)" />
+          <ellipse cx="32" cy="8" rx="4.5" ry="2.8" transform="rotate(-30 32 8)" />
+          <ellipse cx="15" cy="6" rx="2.5" ry="4.2" transform="rotate(-21 15 6)" />
+        </g>
+      </svg>
+    </button>
+  </div>
+  <div id="art" role="img" aria-label="Wildflowers growing on two grassy hills">
+    <picture
+      ><source media="(max-aspect-ratio: 1/1)" srcset="/art/hills-mobile.webp" />
+      <img alt="" src="/art/hills.webp"
+    /></picture>
+    <canvas aria-hidden="true"></canvas>
+    <span class="invite" aria-hidden="true" hidden>
+      <span class="mouse-only">Click</span><span class="tap-only">Tap</span> to grow
+      <svg viewBox="0 0 40 42" width="40" height="42">
+        <path d="M8 1 Q3 30 31 34 M23 26L32 34L21 40" />
+      </svg>
+    </span>
+  </div>
+  <span class="sr" id="growth" role="status"></span>
+  <span class="hill-key" aria-hidden="true">Enter to grow flowers</span>
+</section>

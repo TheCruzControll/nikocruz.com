@@ -1,0 +1,36 @@
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+main {
+  height: 100%;
+}
+
+#top {
+  min-height: 0;
+  height: 100%;
+}
+
+/* Pause control: top corner of the frame, clear of the poster. */
+#top #wind {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  margin: 0;
+  z-index: 4;
+}
+
+@media (max-width: 470px) {
+  #top #wind {
+    top: 8px;
+    right: 8px;
+  }
+}
+
+#top .intro{top:auto;bottom:8%}
+#top .profession{color:#354d24;font:italic 470 clamp(18px,2vw,36px) Display,serif}
+#top .profession:disabled{visibility:hidden}
+#top .profession::before,#top .profession::after{display:none}

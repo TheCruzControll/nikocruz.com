@@ -1,0 +1,55 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "niko-hillside",
+  "main": "./worker.mjs",
+  "compatibility_date": "2026-12-08",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": {
+    "CAP": "3",
+    "TTL_SECONDS": "86400",
+    "WRITES_PAUSED": "false",
+    "AI_ENABLED": "true",
+    "ORIGIN": "https://nikocruz.com",
+    "SERVICE_ONLY": "true"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "HILL",
+        "class_name": "Hillside"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "Hillside"
+      ]
+    }
+  ],
+  "env": {
+    "staging": {
+      "name": "niko-hillside-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": {
+        "CAP": "3",
+        "TTL_SECONDS": "3600",
+        "WRITES_PAUSED": "false",
+        "AI_ENABLED": "false",
+        "ORIGIN": "staging",
+        "SERVICE_ONLY": "true"
+      },
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "HILL",
+            "class_name": "Hillside"
+          }
+        ]
+      }
+    }
+  }
+}

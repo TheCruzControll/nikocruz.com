@@ -1,0 +1,621 @@
+// Showcase layer: experiment windows, the zoom lightbox and the project sidebar.
+// Exports setup() (call once after the DOM is ready) and openStudio(originElement).
+
+const PLAYGROUND = '/playground'
+const HOME_MEET = '/?meet=guest'
+const LETTERS_SRC = '/letters'
+const EASE = 'cubic-bezier(.23,1,.32,1)'
+const OPEN_MS = 220
+const CLOSE_MS = 155
+
+const EXPERIMENTS = {
+  studio: { title: 'Little Guy Studio', path: '/playground/little-guy-studio' },
+  letters: { title: 'Grass Letters', path: '/playground/grass-letters' },
+}
+const KEY_BY_PATH = Object.fromEntries(Object.entries(EXPERIMENTS).map(([key, { path }]) => [path, key]))
+
+let booted = false
+let stage = null // experiment <dialog>, built on first open
+let lightbox = null // zoom <dialog>, built on first use
+let lightboxTrigger = null // element that opened the lightbox
+let active = null // session of the experiment currently open
+let inFlight = null // { anim, finish } while a close animation runs
+let guestPending = false // home() chose the hillside: announce the guest on close
+let lastInput = 'pointer' // 'keyboard' skips FLIP motion
+let baseTitle = 'Playground'
+let sessionSeq = 0
+let lockPadding = ''
+let clearance = 96 // px below the sticky header that section targets clear
+let groups = [] // sidebar groups: [{ link, el }, ...]
+let scrollFrame = 0
+const modals = new Set()
+
+const report = (error) => console.error('[showcase]', error)
+
+function callSafely(fn) {
+  if (typeof fn !== 'function') return
+  try {
+    const result = fn()
+    if (result && typeof result.catch === 'function') result.catch(report)
+  } catch (error) {
+    report(error)
+  }
+}
+
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+
+function keyFromPath(pathname) {
+  const clean = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
+  return KEY_BY_PATH[clean] ?? null
+}
+
+// The Playground trigger for an experiment, used to return focus after closing.
+function previewFor(key) {
+  return document.querySelector(`[data-experiment="${key}"]`)
+}
+
+// Transform that maps the panel's current box onto `from` (transform-origin: 0 0).
+function boxTransform(to, from) {
+  const sx = from.width / to.width
+  const sy = from.height / to.height
+  const dx = from.left - to.left
+  const dy = from.top - to.top
+  return `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`
+}
+
+function restoreScroll(y) {
+  if (typeof y === 'number') window.scrollTo({ top: y, behavior: 'instant' })
+}
+
+// Scroll lock without layout shift: keep the scrollbar gutter as padding.
+function lockScroll(on) {
+  const root = document.documentElement
+  if (on) {
+    const gutter = window.innerWidth - root.clientWidth
+    lockPadding = root.style.paddingRight
+    if (gutter > 0) {
+      const current = parseFloat(getComputedStyle(root).paddingRight) || 0
+      root.style.paddingRight = `${current + gutter}px`
+    }
+    root.classList.add('showcase-lock')
+  } else {
+    root.classList.remove('showcase-lock')
+    root.style.paddingRight = lockPadding
+  }
+}
+
+// Tracks open modals; lock and the 'showcase' signal change only on the first open and last close.
+function track(el, open) {
+  const was = modals.size > 0
+  if (open) modals.add(el)
+  else modals.delete(el)
+  const is = modals.size > 0
+  if (was !== is) {
+    lockScroll(is)
+    document.dispatchEvent(new CustomEvent('showcase', { detail: is }))
+  }
+}
+
+// ---------- Experiment stage (native dialog) ----------
+
+function ensureStage() {
+  if (stage) return stage
+  stage = document.createElement('dialog')
+  stage.className = 'showcase'
+  stage.innerHTML = `
+    <div class="showcase__panel">
+      <header class="showcase__bar">
+        <img class="showcase__mark" src="/bloom.svg" alt="" width="20" height="20">
+        <span class="showcase__name"></span>
+        <button type="button" class="showcase__close" aria-label="Close"><span aria-hidden="true">×</span></button>
+      </header>
+      <div class="showcase__body" data-showcase-host></div>
+    </div>`
+  stage.querySelector('.showcase__close').addEventListener('click', () => closeExperiment())
+  stage.addEventListener('cancel', (event) => {
+    event.preventDefault() // Escape and the Android back gesture route through closeExperiment
+    closeExperiment()
+  })
+  stage.addEventListener('close', () => {
+    // Closed by the platform (e.g. a form method=dialog): finish our bookkeeping.
+    if (active && !stage.open) closeExperiment({ animate: false })
+  })
+  document.body.append(stage)
+  return stage
+}
+
+function openExperiment(key, { origin = null, trigger = null, push = true } = {}) {
+  const meta = EXPERIMENTS[key]
+  if (!meta) return false
+  if (active) {
+    if (active.key === key) return true
+    closeExperiment({ navigate: false, animate: false })
+  }
+  completeInFlight()
+
+  const originPath = location.pathname
+  if (!keyFromPath(originPath)) baseTitle = document.title
+
+  const dialog = ensureStage()
+  const prevState = history.state
+  const prevUrl = originPath + location.search + location.hash
+  const underScroll = window.scrollY
+  // A back/forward landing on an entry we pushed means the previous entry is the origin.
+  const fromEntry = !push && prevState?.showcaseOrigin === true
+  const pushed = push ? originPath !== meta.path : fromEntry
+
+  if (push && pushed) {
+    // Remember where the page was, so Back restores scroll; then add the deep-link entry.
+    history.replaceState({ ...prevState, scrollY: underScroll }, '')
+    history.pushState({ showcase: key, showcaseOrigin: true, scrollY: underScroll }, '', meta.path)
+  }
+
+  const session = {
+    key,
+    meta,
+    origin,
+    trigger,
+    pushed,
+    originPath: push ? originPath : null,
+    prevState,
+    prevUrl,
+    token: ++sessionSeq,
+    closed: false,
+    finished: false,
+    dispose: null,
+    frame: null,
+    frameCleanup: null,
+    onMessage: null,
+  }
+  active = session
+
+  dialog.querySelector('.showcase__name').textContent = meta.title
+  dialog.setAttribute('aria-label', meta.title)
+  document.title = `${meta.title} · Playground`
+
+  const host = dialog.querySelector('[data-showcase-host]')
+  host.replaceChildren()
+  if (!dialog.open) dialog.showModal() // focus lands on the Close button immediately
+  track(dialog, true)
+
+  const from = origin?.isConnected ? origin.getBoundingClientRect() : null
+  if (from?.width && lastInput !== 'keyboard' && !reduceMotion()) {
+    const panel = dialog.querySelector('.showcase__panel')
+    const to = panel.getBoundingClientRect()
+    panel.animate([{ transform: boxTransform(to, from) }, { transform: 'none' }], {
+      duration: OPEN_MS,
+      easing: EASE,
+    })
+  }
+
+  mountBody(session, host)
+  return true
+}
+
+function closeExperiment({ navigate = true, animate = true } = {}) {
+  const session = active
+  if (!session) return
+  active = null
+  session.closed = true
+
+  if (navigate) {
+    if (session.pushed)
+      history.back() // returns to the origin path and hash
+    else history.replaceState(history.state, '', PLAYGROUND)
+  }
+
+  const finish = () => finishClose(session)
+  const from = animate && session.origin?.isConnected ? session.origin.getBoundingClientRect() : null
+  if (from?.width && lastInput !== 'keyboard' && !reduceMotion()) {
+    const panel = stage.querySelector('.showcase__panel')
+    const to = panel.getBoundingClientRect()
+    const anim = panel.animate([{ transform: 'none' }, { transform: boxTransform(to, from) }], {
+      duration: CLOSE_MS,
+      easing: EASE,
+      fill: 'forwards',
+    })
+    inFlight = { anim, finish }
+    anim.onfinish = () => {
+      if (inFlight?.anim === anim) {
+        inFlight = null
+        finish()
+      }
+    }
+    return
+  }
+  finish()
+}
+
+// Finish a close that is still animating, so a new open never waits on it.
+function completeInFlight() {
+  const pending = inFlight
+  if (!pending) return
+  inFlight = null
+  pending.anim.cancel()
+  pending.finish()
+}
+
+function finishClose(session, { focus = true } = {}) {
+  if (session.finished) return
+  session.finished = true
+  session.closed = true
+
+  const dispose = session.dispose
+  session.dispose = null
+  callSafely(dispose)
+  session.frameCleanup?.()
+  session.frameCleanup = null
+  if (session.onMessage) window.removeEventListener('message', session.onMessage)
+  session.frame?.remove()
+
+  stage.querySelector('[data-showcase-host]').replaceChildren()
+  stage
+    .querySelector('.showcase__panel')
+    .getAnimations()
+    .forEach((anim) => anim.cancel())
+  if (stage.open) stage.close()
+  track(stage, false)
+  document.title = baseTitle
+
+  if (focus) {
+    const target = session.trigger?.isConnected ? session.trigger : previewFor(session.key)
+    if (!session.pushed && !guestPending) target?.scrollIntoView({ block: 'center', behavior: 'instant' })
+    target?.focus({ preventScroll: true })
+  }
+  if (guestPending) {
+    guestPending = false
+    document.dispatchEvent(new Event('showGuest'))
+  }
+}
+
+function mountBody(session, host) {
+  if (session.key === 'letters') mountLetters(session, host)
+  else mountStudio(session, host)
+}
+
+function mountLetters(session, host) {
+  const frame = document.createElement('iframe')
+  frame.className = 'showcase__frame'
+  frame.title = session.meta.title
+  frame.src = LETTERS_SRC // same origin, so its keys and messages reach us
+  frame.addEventListener('load', () => watchFrame(session, frame))
+  session.frame = frame
+  session.onMessage = (event) => {
+    if (event.origin !== location.origin || event.source !== frame.contentWindow) return
+    if (event.data?.type === 'showcase:escape' && active === session) closeExperiment()
+  }
+  window.addEventListener('message', session.onMessage)
+  host.append(frame)
+}
+
+// Escape pressed inside the iframe never reaches the parent dialog, so listen in the frame.
+// If the letters page calls preventDefault on Escape, it keeps the key for itself.
+const tabbables = (root) =>
+  [
+    ...root.querySelectorAll(
+      'button:enabled, a[href], input:enabled, select:enabled, textarea:enabled, summary, [tabindex="0"], iframe',
+    ),
+  ].filter(
+    (el) =>
+      el.getClientRects().length &&
+      el.tabIndex !== -1 &&
+      el.ownerDocument.defaultView.getComputedStyle(el).visibility === 'visible',
+  )
+function cycle(event) {
+  if (event.key !== 'Tab' || !active || !stage.open) return
+  const controls = tabbables(stage)
+  const frame = stage.querySelector('iframe')
+  if (frame && document.activeElement === controls[0] && frame.contentDocument?.body) {
+    const items = tabbables(frame.contentDocument)
+    event.preventDefault()
+    items.at(event.shiftKey ? -1 : 0)?.focus()
+    return
+  }
+  const at = controls.indexOf(document.activeElement)
+  event.preventDefault()
+  controls[(at + (event.shiftKey ? -1 : 1) + controls.length) % controls.length]?.focus()
+}
+function watchFrame(session, frame) {
+  session.frameCleanup?.()
+  session.frameCleanup = null
+  const win = frame.contentWindow
+  if (!win || session.closed) return
+  const onKey = (event) => {
+    if (event.key === 'Tab') {
+      const list = tabbables(win.document)
+      const i = list.indexOf(win.document.activeElement) + (event.shiftKey ? -1 : 1)
+      event.preventDefault()
+      ;(list[i] || stage.querySelector('.showcase__close')).focus()
+    }
+    if (event.key !== 'Escape' || event.defaultPrevented) return
+    event.preventDefault()
+    if (active === session) closeExperiment()
+  }
+  win.addEventListener('keydown', onKey)
+  session.frameCleanup = () => win.removeEventListener('keydown', onKey)
+}
+
+async function mountStudio(session, host) {
+  const status = document.createElement('p')
+  status.className = 'showcase__status'
+  status.setAttribute('role', 'status')
+  status.textContent = 'Loading the studio…'
+  host.append(status)
+
+  try {
+    const { mount } = await import('./guys/studio.mjs')
+    if (session.closed) return // closed while the module loaded: never mount
+    status.remove()
+    const api = {
+      close: () => {
+        if (active === session) closeExperiment()
+      },
+      home: () => goHome(session),
+    }
+    const dispose = await mount(host, api)
+    if (session.closed) {
+      callSafely(dispose) // closed during mount: dispose straight away
+      return
+    }
+    session.dispose = typeof dispose === 'function' ? dispose : null
+  } catch (error) {
+    report(error)
+    if (!session.closed) {
+      status.textContent = 'The studio did not load. Reload the page to try again.'
+      host.replaceChildren(status)
+    }
+  }
+}
+
+// Studio's "home": back to the hillside with the guest spotlighted, without keeping the modal entry.
+function goHome(session) {
+  if (active !== session) return
+  if (session.originPath === '/') {
+    guestPending = true
+    closeExperiment() // Back pops the modal entry; showGuest fires once the stage is closed
+    return
+  }
+  active = null
+  session.closed = true
+  guestPending = false
+  if (session.pushed) {
+    history.replaceState(session.prevState, '', session.prevUrl) // drop the modal entry
+    finishClose(session, { focus: false })
+    location.assign(HOME_MEET)
+  } else {
+    finishClose(session, { focus: false })
+    location.replace(HOME_MEET)
+  }
+}
+
+// ---------- Zoom lightbox ----------
+
+function ensureLightbox() {
+  if (lightbox) return lightbox
+  lightbox = document.createElement('dialog')
+  lightbox.className = 'showcase-lightbox'
+  lightbox.innerHTML = `
+    <figure class="showcase-lightbox__figure">
+      <img class="showcase-lightbox__img" alt="">
+      <figcaption class="showcase-lightbox__caption"></figcaption>
+    </figure>
+    <button type="button" class="showcase-lightbox__close" aria-label="Close"><span aria-hidden="true">×</span></button>`
+  const leave = () => {
+    if (history.state?.media != null) history.back()
+    else lightbox.close()
+  }
+  lightbox.addEventListener('cancel', (e) => {
+    e.preventDefault()
+    leave()
+  })
+  lightbox.querySelector('.showcase-lightbox__close').addEventListener('click', leave)
+  lightbox.addEventListener('click', (event) => {
+    if (event.target === lightbox) leave() // click outside the image
+  })
+  lightbox.addEventListener('close', () => {
+    track(lightbox, false)
+    if (lightboxTrigger?.isConnected) lightboxTrigger.focus({ preventScroll: true })
+    lightboxTrigger = null
+  })
+  document.body.append(lightbox)
+  return lightbox
+}
+
+function openLightbox(zoom, push = true) {
+  const img = zoom.querySelector('img')
+  if (!img) return
+  const dialog = ensureLightbox()
+  const alt = img.alt || ''
+  const caption = zoom.dataset.zoomCaption ?? alt
+
+  const out = dialog.querySelector('.showcase-lightbox__img')
+  out.src = zoom.dataset.zoomSrc || img.currentSrc || img.src
+  out.alt = alt
+  const cap = dialog.querySelector('.showcase-lightbox__caption')
+  cap.textContent = caption
+  cap.hidden = !caption
+
+  if (push) {
+    const media = [...document.querySelectorAll('[data-zoom]')].indexOf(zoom)
+    history.replaceState({ ...history.state, scrollY: window.scrollY }, '')
+    history.pushState({ media, scrollY: window.scrollY }, '')
+  }
+  lightboxTrigger = zoom
+  if (!dialog.open) dialog.showModal() // focus lands on Close
+  track(dialog, true)
+  const from = zoom.getBoundingClientRect()
+  if (push && !reduceMotion() && lastInput !== 'keyboard') {
+    const start = boxTransform(out.getBoundingClientRect(), from)
+    out.animate(
+      [
+        { transform: start, transformOrigin: '0 0' },
+        { transform: 'none', transformOrigin: '0 0' },
+      ],
+      { duration: OPEN_MS, easing: EASE },
+    )
+  }
+}
+
+// ---------- Deep links, history and input ----------
+
+function onClick(event) {
+  if (event.defaultPrevented || event.button !== 0) return
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return // new tab keeps native behavior
+  if (!(event.target instanceof Element)) return
+  if (event.detail === 0) lastInput = 'keyboard' // click without a pointer: keyboard or assistive tech
+
+  const zoom = event.target.closest('[data-zoom]')
+  if (zoom) {
+    event.preventDefault()
+    openLightbox(zoom)
+    return
+  }
+
+  const link = event.target.closest('a[data-experiment]')
+  if (!link) return
+  const meta = EXPERIMENTS[link.dataset.experiment]
+  if (!meta || new URL(link.href, location.href).pathname !== meta.path) return
+  event.preventDefault()
+  openExperiment(link.dataset.experiment, {
+    origin: link.closest('[data-window]') ?? link,
+    trigger: link,
+    push: true,
+  })
+}
+
+function onPopState(event) {
+  if (event.state?.media != null) {
+    const zoom = document.querySelectorAll('[data-zoom]')[event.state.media]
+    if (zoom) openLightbox(zoom, false)
+    return
+  }
+  if (lightbox?.open) {
+    const out = lightbox.querySelector('img')
+    if (!lightboxTrigger || reduceMotion() || lastInput === 'keyboard') lightbox.close()
+    else {
+      const to = boxTransform(out.getBoundingClientRect(), lightboxTrigger.getBoundingClientRect())
+      out
+        .animate(
+          [
+            { transform: 'none', transformOrigin: '0 0' },
+            { transform: to, transformOrigin: '0 0' },
+          ],
+          { duration: CLOSE_MS, easing: EASE },
+        )
+        .finished.then(() => {
+          if (history.state?.media == null) lightbox.close()
+        })
+    }
+    return
+  }
+  const key = keyFromPath(location.pathname)
+  if (active && active.key === key) return
+  if (active) closeExperiment({ navigate: false, animate: true })
+  if (key) openExperiment(key, { push: false })
+  restoreScroll(event.state?.scrollY)
+}
+
+// ---------- Project sidebar (scroll state) ----------
+
+function setupSidebar() {
+  const found = []
+  for (const index of document.querySelectorAll('[data-index]')) {
+    const items = []
+    for (const link of index.querySelectorAll('a[href^="#"]')) {
+      const el = document.getElementById(link.getAttribute('href').slice(1))
+      if (el) items.push({ link, el })
+    }
+    if (items.length > 1) found.push(items) // a single item needs no sidebar
+  }
+  groups = found
+  if (!groups.length) return
+
+  window.addEventListener('scroll', scheduleCurrent, { passive: true })
+  window.addEventListener('resize', () => {
+    measureClearance()
+    scheduleCurrent()
+  })
+  scheduleCurrent()
+}
+
+function measureClearance() {
+  const header = document.querySelector('header:not(.showcase__bar)')
+  const sticky = !!header && /sticky|fixed/.test(getComputedStyle(header).position)
+  clearance = (sticky ? header.getBoundingClientRect().height : 0) + 24
+  document.documentElement.style.setProperty('--showcase-clearance', `${clearance}px`)
+}
+
+function scheduleCurrent() {
+  if (!scrollFrame) scrollFrame = requestAnimationFrame(updateCurrent)
+}
+
+// The section whose top is nearest above the clearance line is current.
+function updateCurrent() {
+  scrollFrame = 0
+  const line = clearance + 2
+  const atEnd =
+    window.scrollY > 0 && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2
+  for (const items of groups) {
+    let current = items[0]
+    if (atEnd) {
+      current = items.at(-1)
+    } else {
+      let best = -Infinity
+      for (const item of items) {
+        const top = item.el.getBoundingClientRect().top
+        if (top <= line && top > best) {
+          best = top
+          current = item
+        }
+      }
+    }
+    for (const item of items) {
+      if (item === current) item.link.setAttribute('aria-current', 'location')
+      else item.link.removeAttribute('aria-current')
+    }
+  }
+}
+
+// ---------- Public API ----------
+
+export function setup() {
+  if (booted) return
+  booted = true
+
+  const key = keyFromPath(location.pathname)
+  baseTitle = key ? document.body?.dataset.baseTitle || 'Playground' : document.title
+
+  document.addEventListener('click', onClick) // delegated: dynamically added triggers work
+  document.addEventListener(
+    'pointerdown',
+    () => {
+      lastInput = 'pointer'
+    },
+    true,
+  )
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      if (!event.metaKey && !event.ctrlKey && !event.altKey) lastInput = 'keyboard'
+      if (event.key === 'Escape' && active && stage.open && !event.defaultPrevented) {
+        event.preventDefault()
+        closeExperiment()
+      }
+    },
+    true,
+  )
+  document.addEventListener('keydown', cycle)
+  window.addEventListener('popstate', onPopState)
+
+  measureClearance()
+  setupSidebar()
+
+  // Direct load of a deep link: open full viewport at once, no motion, no history entry.
+  if (key) openExperiment(key, { push: false })
+}
+
+// Opens Little Guy Studio in this tab from a hero or owner button.
+export function openStudio(originElement = null) {
+  const origin = originElement?.closest?.('[data-window]') ?? originElement
+  return openExperiment('studio', { origin, trigger: originElement, push: true })
+}

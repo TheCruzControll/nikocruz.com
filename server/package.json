@@ -1,0 +1,14 @@
+{
+  "name": "hillside-character-generator",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.11.3",
+    "prettier": "3.10.3",
+    "vitest": "4.1.12",
+    "wrangler": "4.173.1"
+  }
+}

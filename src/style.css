@@ -1,0 +1,1164 @@
+@font-face {
+  font-family: Body;
+  src: url('./assets/meadow-sans.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --paper: #f8f8f4;
+  --pad: 4.45vw;
+  --ink: #161714;
+  --bar: clamp(72px, 10.4svh, 118px);
+  scroll-behavior: smooth;
+}
+/* Moving keyboard focus must bring the new control into view immediately.
+   Ordinary section links keep their smooth pointer navigation. */
+:root:has(:focus-visible) {
+  scroll-behavior: auto;
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+p {
+  margin: 0;
+}
+body {
+  -webkit-tap-highlight-color: transparent;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    470 clamp(15px, 1.23vw, 26px)/1.45 Body,
+    Arial,
+    sans-serif;
+  letter-spacing: -0.023em;
+}
+::selection {
+  color: #191d14;
+  background: #ffcc68;
+}
+button,
+a {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+button {
+  padding: 0;
+  background: none;
+  border: none;
+}
+a {
+  text-decoration: none;
+}
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid #a14318;
+  outline-offset: 6px;
+}
+svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  vertical-align: middle;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+[hidden] {
+  display: none !important;
+}
+.skip {
+  position: fixed;
+  left: 8px;
+  top: -100px;
+  padding: 0.7em 1em;
+  background: white;
+  z-index: 5;
+}
+.skip:focus {
+  top: 8px;
+}
+
+.sr {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: var(--bar);
+  margin-bottom: calc(-1 * var(--bar));
+  padding-inline: var(--pad);
+  background: var(--paper);
+}
+header::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  inset: 100% 0 auto;
+  height: clamp(8px, 1.5svh, 16px);
+  background: linear-gradient(var(--paper), transparent);
+}
+header a,
+nav,
+footer,
+footer div {
+  display: flex;
+  align-items: center;
+}
+.mark {
+  font-weight: 650;
+  letter-spacing: -0.041em;
+  font-size: 1.26em;
+  gap: 0.5em;
+}
+.mark img {
+  width: 1.58em;
+  height: 1.58em;
+  transition: transform 200ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .mark:hover img {
+    transform: rotate(90deg);
+  }
+}
+nav a {
+  /* Reserve the widths of the three links across the font swap. */
+  min-width: max(44px, 2.8em);
+  justify-content: center;
+}
+nav a[href='#work'] {
+  min-width: max(44px, 2.36em);
+}
+nav a[href='#contact'] {
+  min-width: max(44px, 3.7em);
+}
+nav,
+footer div {
+  gap: 2.1vw;
+}
+header a,
+footer a {
+  min-height: 44px;
+  gap: 0.27em;
+}
+nav a[aria-current='location'] {
+  color: #395826;
+  text-decoration: underline;
+  text-decoration-thickness: 0.11em;
+  text-underline-offset: 0.23em;
+}
+nav a:hover,
+footer a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.21em;
+}
+#top {
+  height: 100svh;
+  min-height: 420px;
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  background-color: var(--paper);
+}
+/* On a keyboard jump, indicate the destination at the start of the section.
+   Its first interactive child still gets its own outline on the next Tab. */
+main > section:focus-visible {
+  outline: none;
+  box-shadow: inset 0 3px #a14318;
+}
+#top:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: calc(var(--bar) + 8px) var(--pad) auto;
+  height: 2px;
+  background: #a14318;
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  main > section:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+}
+#art,
+#art picture,
+#art img,
+#art canvas {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#art {
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+}
+#art img {
+  width: 100%;
+  /* The poster was captured with the full-width composition. Cap its
+     scale at the same letter height as the live landscape canvas. */
+  max-width: var(--poster-width, 200.8svh);
+  margin-inline: auto;
+  top: var(--poster-center, 42.5%);
+  height: auto;
+  transform: translateY(-42.5%);
+}
+#art canvas {
+  visibility: hidden;
+}
+#art.live canvas {
+  visibility: visible;
+}
+#art.live picture {
+  visibility: hidden;
+}
+.intro p {
+  position: absolute;
+  /* The resting baseline follows the width of the wordmark until the
+     available height caps it. WebGL measures this same line on resize. */
+  top: min(74.7%, 58% + 9.154vw);
+  left: 50%;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+}
+.profession {
+  position: relative;
+  display: block;
+  min-height: 48px;
+  padding: 0.1em 0.13em 0;
+  font:
+    italic 440 clamp(38px, min(4.7vw, 7.6svh), 95px)/1.12 Display,
+    serif;
+  letter-spacing: -0.047em;
+  word-spacing: 0.065em;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  transition: color 160ms var(--ease-out);
+}
+.profession:disabled {
+  cursor: default;
+  font-kerning: none;
+  font-variant-ligatures: none;
+  opacity: 1;
+  -webkit-text-fill-color: var(--ink);
+}
+.profession > span {
+  white-space: pre;
+  display: inline-block;
+  transform-origin: 50% 83%;
+  pointer-events: none;
+}
+.profession:focus-visible {
+  outline-offset: 4px;
+  border-radius: 0.12em;
+}
+.profession:enabled:active,
+.profession.sending {
+  color: #3c721e;
+  scale: none;
+  /* Immediate ink on press. Only fade back after the seeds land. */
+  transition: none;
+}
+#wind {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  position: relative;
+  border-radius: 50%;
+  margin-left: -0.52em;
+  margin-right: -0.4em;
+}
+/* Keep the links in their final positions while the controls initialize.
+   A static visit or reduced-motion preference needs no reservation. */
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  #wind[hidden] {
+    display: grid !important;
+    visibility: hidden;
+  }
+}
+#wind::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  background: transparent;
+  border-radius: 50%;
+  border: 1px solid #15181038;
+  z-index: -1;
+  transition: background-color 160ms var(--ease-out);
+}
+#wind:hover::after,
+#wind[aria-pressed='true']::after {
+  background: var(--ink);
+}
+#wind:hover,
+#wind[aria-pressed='true'] {
+  color: var(--paper);
+}
+#wind svg {
+  stroke-width: 2.6;
+}
+#wind .play,
+#wind[aria-pressed='true'] .pause {
+  display: none;
+}
+#wind[aria-pressed='true'] .play {
+  display: block;
+  fill: currentColor;
+}
+@media (height < 510px) {
+  .intro p {
+    top: min(72%, 59.7% + 9.154vw);
+  }
+}
+@media (max-aspect-ratio: 4/5) {
+  :root {
+    --stacked: 1;
+    --pad: 5.25vw;
+  }
+  #top {
+    height: min(100svh, 157vw);
+    min-height: clamp(388px, 100svh, 516px);
+  }
+  #art img {
+    top: var(--poster-center, 44.4%);
+    transform: translateY(-44.4%);
+  }
+  .intro p {
+    top: min(78%, 57.1% + 31.875vw, 100% - 111px);
+  }
+  .profession {
+    font-size: clamp(33px, 9.25vw, 65px);
+  }
+}
+@media (max-aspect-ratio: 4/5) and (max-height: 510px) {
+  .intro p {
+    top: 77%;
+  }
+}
+@media (max-width: 860px) {
+  :root {
+    --bar: 70px;
+  }
+  header {
+    font-size: 14px;
+  }
+  nav {
+    gap: 3.35vw;
+  }
+  .mark {
+    font-size: 17px;
+  }
+}
+@media (max-width: 470px) {
+  :root {
+    --bar: 64px;
+  }
+  .mark {
+    gap: 0.23em;
+    font-size: 16px;
+  }
+  .mark img {
+    width: 1.4em;
+    height: 1.4em;
+  }
+  nav {
+    gap: 3.1vw;
+  }
+  #wind {
+    margin: 0 -10px 0 -7px;
+  }
+  #wind::after {
+    inset: 7px;
+  }
+  #wind svg {
+    width: 15px;
+  }
+}
+@media (max-width: 374px) {
+  .mark {
+    min-width: 44px;
+  }
+  .mark span {
+    display: none;
+  }
+  .mark img {
+    width: 28px;
+    height: 28px;
+  }
+}
+@media (max-width: 435px) {
+  header {
+    font-size: clamp(14px, 3.9vw, 16px);
+  }
+  nav {
+    gap: clamp(12px, 4.6vw, 20px);
+  }
+  #wind {
+    margin-left: 0;
+  }
+}
+@media (max-width: 340px) {
+  nav {
+    gap: 11px;
+  }
+}
+@media (max-height: 510px) and (min-aspect-ratio: 1/1) {
+  :root {
+    --bar: 52px;
+  }
+  #top {
+    min-height: 320px;
+  }
+  .profession {
+    font-size: clamp(24px, 7.4svh, 34px);
+  }
+}
+@font-face {
+  font-family: Display;
+  src: url('./assets/meadow-serif.woff2') format('woff2');
+  font-style: italic;
+  font-weight: 400 500;
+  font-display: swap;
+}
+.address a span {
+  display: inline-block;
+  pointer-events: none;
+  transform-origin: 50% 85%;
+}
+#art:focus-visible {
+  outline: none;
+}
+#art:focus-visible::after {
+  content: '';
+  position: absolute;
+  left: var(--key-x);
+  top: var(--key-y);
+  width: var(--key-width);
+  height: var(--key-height);
+  transform: translate(-50%, -50%);
+  outline: 2px solid #a14318;
+  border-radius: 29% / 26%;
+  box-shadow: 0 0 0 4px var(--paper);
+  pointer-events: none;
+}
+.name-key {
+  display: none;
+  position: absolute;
+  bottom: calc(var(--name-bottom) - 1.8em);
+  left: 50%;
+  transform: translateX(-50%);
+  color: #365322;
+  white-space: nowrap;
+  font:
+    italic 440 clamp(15px, 1.5vw, 21px)/1.1 Display,
+    serif;
+  pointer-events: none;
+}
+#art[role='button']:focus-visible:not([data-sowing]) ~ .name-key {
+  display: block;
+}
+@media (max-height: 510px) and (min-aspect-ratio: 4/5) {
+  .name-key {
+    bottom: 0.82em;
+    left: var(--pad);
+    transform: none;
+    font-size: 13px;
+  }
+}
+.hotspot {
+  position: absolute;
+  cursor: grab;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  transform: translate(-50%, -50%);
+  border-radius: 45%;
+}
+.hotspot:active {
+  cursor: grabbing;
+  scale: none;
+}
+#top:not(:has(.profession:focus-visible)) #art[data-sowing]::before {
+  content: attr(data-sowing);
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  bottom: calc(var(--name-bottom) - 1.4em);
+  left: 50%;
+  transform: translateX(-50%);
+  color: #365322;
+  font:
+    italic 440 clamp(15px, 1.5vw, 21px)/1.05 Display,
+    serif;
+}
+
+#about,
+#work {
+  display: grid;
+  grid-template-columns: 24% auto;
+  gap: 2rem;
+  margin: 0 var(--pad);
+  border-top: 1px solid #1a371f38;
+}
+#about {
+  position: relative;
+  padding: clamp(56px, 7vw, 155px) 0;
+}
+#work {
+  padding: clamp(30px, 3.85vw, 71px) 0 clamp(36px, 4.95vw, 88px);
+  align-items: center;
+}
+#about h2,
+#work h2 {
+  font-size: 1em;
+  font-weight: 550;
+}
+#about h2 {
+  padding-top: 0.35em;
+}
+.bio {
+  max-width: 50em;
+}
+.bio p {
+  font-size: clamp(18px, 1.56vw, 31px);
+  max-width: 31em;
+  line-height: 1.4;
+  letter-spacing: -0.024em;
+  text-wrap: pretty;
+}
+.bio p:first-child {
+  max-width: 17.6em;
+  font-size: clamp(32px, 3.55vw, 75px);
+  font-weight: 480;
+  line-height: 1.09;
+  letter-spacing: -0.038em;
+  word-spacing: 0.026em;
+  text-wrap: balance;
+  margin-bottom: 0.84em;
+}
+.bio em,
+.salute {
+  font-family: Display, serif;
+  font-style: italic;
+  font-weight: 415;
+}
+.bio em {
+  font-size: 1.1em;
+}
+.bio p + p {
+  margin-top: 0.93em;
+}
+.bio a {
+  display: inline-block;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.12em;
+}
+#work p {
+  display: flex;
+  gap: 0.42em;
+  align-items: center;
+  color: #354132;
+  font:
+    italic 430 clamp(22px, 2.05vw, 36px)/1.1 Display,
+    serif;
+  letter-spacing: -0.038em;
+}
+header a,
+footer a,
+.bio a,
+.address a,
+#wind,
+#copy {
+  transition:
+    color 160ms var(--ease-out),
+    scale 100ms var(--ease-out);
+}
+:is(header, footer, .bio, .address) a:active,
+button:active {
+  scale: 0.97;
+  transition-duration: 160ms;
+}
+:is(header, .bio, .address) a:hover {
+  color: #b63909;
+}
+#contact {
+  position: relative;
+  isolation: isolate;
+}
+#contact::before {
+  content: '';
+  display: block;
+  margin-inline: var(--pad);
+  border-top: 1px solid #1a371f38;
+}
+.clearing {
+  position: relative;
+  height: clamp(550px, calc(100svh - var(--bar) - 1px), 1120px);
+  overflow: clip;
+  isolation: isolate;
+}
+.clearing picture,
+.clearing picture img,
+#border {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+/* A lazy image can start a full screen before it is visible. Save the
+   second poster for the trip to Contact, with a static path for no JS. */
+@media (scripting: enabled) {
+  #contact:not(:target) .clearing:not(.prepared) picture {
+    display: none;
+  }
+}
+.clearing::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 12%;
+  z-index: -1;
+  background: linear-gradient(transparent, #172910);
+}
+#border {
+  touch-action: pan-y pinch-zoom;
+  opacity: 0;
+  pointer-events: none;
+  cursor: crosshair;
+}
+.clearing.live #border {
+  opacity: 1;
+  pointer-events: auto;
+}
+.clearing.live picture {
+  visibility: hidden;
+}
+.contact-type {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  top: 34%;
+  width: 100%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+.contact-type :is(h2, a, button) {
+  pointer-events: auto;
+}
+.brush-note {
+  position: absolute;
+  top: calc(100% + clamp(12px, 3.8svh, 42px));
+  font:
+    italic 440 clamp(16px, 1.48vw, 24px)/1.1 Display,
+    serif;
+  letter-spacing: -0.02em;
+  color: #394628;
+  white-space: nowrap;
+  opacity: 0;
+  transform: rotate(-4deg);
+  text-shadow:
+    0 0 5px var(--paper),
+    0 0 7px var(--paper);
+  transition: opacity 160ms var(--ease-out);
+}
+.brush-note svg {
+  width: 2.7em;
+  height: 0.94em;
+  stroke-width: 1.6;
+  margin: 0 0 -0.22em 0.32em;
+}
+.clearing.live:not(.brushed):not(:has(#border:focus-visible)) .brush-note {
+  opacity: 1;
+}
+@media (max-height: 510px) {
+  .brush-note {
+    font-size: 14px;
+    top: calc(100% + 3px);
+  }
+}
+.salute {
+  cursor: text;
+  font-size: clamp(68px, min(10.3vw, 16.8svh), 176px);
+  line-height: 0.99;
+  letter-spacing: -0.056em;
+  word-spacing: 0.09em;
+  font-weight: 430;
+  padding-right: 0.08em;
+}
+.address {
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 1.2vw, 21px);
+  margin-top: clamp(3px, 1.2vh, 20px);
+}
+.address a {
+  letter-spacing: -0.042em;
+  font-size: clamp(23px, 2.3vw, 41px);
+  font-weight: 490;
+  display: inline-block;
+  line-height: max(44px, 1.32em);
+  white-space: nowrap;
+  position: relative;
+  min-height: 44px;
+  text-decoration: none;
+}
+.address a::after {
+  display: inline-block;
+  content: '';
+  width: 0.87em;
+  height: 0.87em;
+  vertical-align: -0.095em;
+  margin-left: 0.31em;
+  background-color: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='1.7' y='4.4' width='20.6' height='15.2' rx='2'/%3E%3Cpath d='m2.6 6 8 6.4q1.4 1 2.8 0l8-6.4'/%3E%3C/svg%3E")
+    center/contain no-repeat;
+  transition: transform 160ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .address a:hover::after {
+    transform: translateY(-2px) rotate(-9deg);
+  }
+}
+#copy {
+  display: flex;
+  align-items: center;
+  gap: 0.28em;
+  min-height: 44px;
+  font-size: clamp(14px, 1.1vw, 19px);
+  font-weight: 520;
+}
+#copy::before {
+  content: '';
+  height: 1.48em;
+  border-left: 1px solid #171c193a;
+  margin-right: 0.52em;
+}
+#copy svg {
+  width: 1.3em;
+  height: 1.3em;
+}
+#copy span {
+  /* Reserve the longest response before the first press. */
+  min-inline-size: 4.2em;
+  text-align: left;
+}
+#copy:is(:hover, :focus-visible) {
+  color: #b63b06;
+}
+#copy.copied {
+  color: #416522;
+}
+/* Keep focus on the meadow instruction, clear of the link row. */
+.field-key {
+  display: none;
+}
+.clearing:has(#border:focus-visible) + .field-key {
+  display: block;
+  position: absolute;
+  z-index: 1;
+  bottom: calc(65px + max(env(safe-area-inset-bottom), clamp(12px, 3.7svh, 52px)));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 94%;
+  pointer-events: none;
+  background: var(--paper);
+  color: #224314;
+  font:
+    italic 450 clamp(17px, 1.56vw, 24px)/1.15 Display,
+    serif;
+  letter-spacing: -0.02em;
+  padding: 0.32em 0.6em;
+  border-radius: 0.3em;
+  outline: 2px solid var(--paper);
+  outline-offset: 3px;
+}
+@supports selector(:has(*)) {
+  #border:focus-visible {
+    outline: none;
+  }
+}
+#contact::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 23%;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    rgba(8, 36, 15, 0),
+    rgba(8, 35, 15, 0.29) 27%,
+    rgba(9, 36, 17, 0.82) 61%,
+    #092613 100%
+  );
+}
+footer {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 0 var(--pad) max(env(safe-area-inset-bottom), clamp(12px, 3.7svh, 52px));
+  color: #fff;
+  justify-content: space-between;
+  padding-top: 12px;
+  pointer-events: auto;
+  z-index: 1;
+}
+footer a:focus-visible {
+  outline-color: white;
+}
+footer a:hover {
+  color: #fff6bc;
+}
+footer a {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  font-weight: 565;
+}
+@media (max-width: 760px) {
+  #about {
+    display: block;
+  }
+  #about h2 {
+    margin-bottom: 2.3em;
+  }
+  #work {
+    grid-template-columns: 24% auto;
+    gap: clamp(12px, 4vw, 30px);
+  }
+  .bio p:first-child {
+    font-size: clamp(31px, 7.3vw, 42px);
+  }
+  .bio p {
+    font-size: clamp(17px, 4vw, 22px);
+  }
+
+  .clearing {
+    height: clamp(504px, calc(100svh - var(--bar) - 1px), 868px);
+  }
+  .contact-type {
+    top: clamp(143px, 28%, 54vw);
+  }
+  .salute {
+    font-size: clamp(62px, 17vw, 104px);
+  }
+  .address a {
+    font-size: clamp(19px, 5.35vw, 28px);
+  }
+  footer div {
+    gap: 16px;
+  }
+}
+@media (max-height: 510px) and (min-aspect-ratio: 1/1) {
+  .clearing {
+    height: max(264px, 100svh - var(--bar) - 1px);
+  }
+  .salute {
+    font-size: clamp(52px, 15svh, 70px);
+  }
+  .contact-type {
+    top: 29%;
+  }
+  .address {
+    margin-top: 0;
+  }
+  .address a {
+    font-size: 19px;
+  }
+  footer {
+    padding-bottom: 4px;
+    font-size: 14px;
+  }
+  #contact::after {
+    height: 28%;
+  }
+}
+@media (max-width: 360px) {
+  footer {
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    scroll-behavior: auto;
+  }
+  *,
+  *::after,
+  *::before {
+    transition: none !important;
+    animation: none !important;
+  }
+  :is(header, footer, .bio, .address) a:active,
+  button:active {
+    scale: 1;
+  }
+}
+.seedling {
+  width: 1.18em;
+  height: 1.18em;
+  margin-top: -0.14em;
+  transform-origin: 50% 94%;
+  transition: transform 200ms var(--ease-out);
+}
+.seedling .bud path {
+  stroke: #98541a55;
+  stroke-width: 0.8;
+}
+.seedling .bud {
+  transform-origin: 17px 7px;
+  transform: scale(0.04);
+  opacity: 0;
+  transition:
+    transform 200ms var(--ease-out),
+    opacity 160ms var(--ease-out);
+}
+.seedling.grown .bud {
+  transform: scale(1);
+  opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  #work:hover .seedling {
+    transform: rotate(-11deg) scale(1.15);
+  }
+}
+.invite {
+  display: none;
+  position: absolute;
+  cursor: pointer;
+  color: #383e29;
+  font:
+    italic 450 clamp(17px, 1.38vw, 26px)/1 Display,
+    serif;
+  letter-spacing: -0.023em;
+  white-space: nowrap;
+  opacity: 1;
+  transform: translate(-64%, -100%) rotate(6deg);
+  text-shadow:
+    0 0 5px var(--paper),
+    0 0 7px var(--paper);
+}
+.invite svg {
+  display: block;
+  height: 1.5em;
+  width: 2em;
+  margin: 0.08em 0.3em 0 auto;
+  transform: scaleX(-1);
+  stroke-width: 1.8;
+}
+.invite.spent,
+#art:has(+ .hotspot:focus-visible) .invite {
+  opacity: 0;
+  pointer-events: none;
+}
+#art[role='button']:not(:focus-visible) .invite:not([hidden]) {
+  display: block;
+}
+.tap-only {
+  display: none;
+}
+@media (pointer: coarse), (max-width: 680px) {
+  .mouse-only {
+    display: none;
+  }
+  .tap-only {
+    display: inline;
+  }
+  .invite {
+    font-size: 16px;
+  }
+}
+@media (max-height: 460px) {
+  .invite {
+    font-size: 14px;
+  }
+  .invite svg {
+    height: 1.18em;
+  }
+}
+@media (max-width: 760px) and (max-aspect-ratio: 4/5) {
+  #about {
+    padding: 26px 0 44px;
+  }
+  #about h2 {
+    margin: 0 0 1.23em;
+    padding-top: 0;
+  }
+}
+/* An orange poppy grows from the About rule. */
+.poppy {
+  position: absolute;
+  left: 1.5%;
+  bottom: 0;
+  width: clamp(98px, 10vw, 179px);
+  color: #ff5c15;
+  transform-origin: center bottom;
+}
+.poppy svg {
+  display: block;
+  width: 100%;
+  stroke: none;
+  overflow: hidden;
+}
+.poppy .stalk {
+  transform-origin: 63px 198px;
+  transition: transform 160ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  #about:has(.bio a[href='#top']:is(:hover, :focus-visible)) .poppy .stalk,
+  .poppy:hover .stalk {
+    transform: rotate(-8deg);
+  }
+}
+@media (max-width: 760px) {
+  #about {
+    padding-bottom: 64px;
+  }
+  .poppy {
+    left: auto;
+    right: 2%;
+    width: 51px;
+  }
+}
+
+#about,
+#work,
+#contact,
+main :is(a, button, [tabindex]) {
+  scroll-margin-top: var(--bar);
+}
+
+/* A fine blade follows the baseline. Keep the whole title a single hit
+   target, including the invitation, without changing its type metrics. */
+.profession:enabled::before {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  left: 2%;
+  width: 103%;
+  height: 0.52em;
+  bottom: -0.17em;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 466 36' preserveAspectRatio='none'%3E%3Cpath fill='%23517830' d='M1 28Q97 23 197 27T373 26Q414 24 438 17Q406 28 365 29C203 35 199 26 1 28'/%3E%3Cpath fill='%2377963b' d='M415 24Q420 10 441 3Q432 20 415 24'/%3E%3Cpath fill='%234b7225' d='M426 21Q441 10 465 15Q447 26 426 21'/%3E%3C/svg%3E")
+    center / 100% 100% no-repeat;
+  transform-origin: 4% 60%;
+  transition: transform 210ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .profession:enabled:hover::before {
+    transform: translateY(0.045em) scaleX(1.025);
+  }
+}
+.profession:enabled:active::before {
+  transform: scaleX(0.97) translateY(-0.03em);
+  transition-duration: 75ms;
+}
+.profession:enabled:focus-visible::before {
+  width: 96%;
+  transform: none;
+}
+.profession::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  font:
+    italic 450 clamp(17px, 1.56vw, 23px)/1.2 Display,
+    serif;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  color: #3b5324;
+  pointer-events: none;
+  opacity: 0;
+}
+/* A caption attached to the type, within the same hit target. The
+   sprouting seeds and the type are both active from the first frame. */
+.profession:enabled:not(:focus-visible)::after {
+  content: 'Scatter seeds';
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  width: max-content;
+  inset-inline: 0;
+  margin-inline: auto;
+  /* Keep the gap below the leaf inside the button when aiming from the title. */
+  --gap: clamp(20px, min(2.35vw, 3.5svh), 42px);
+  border-block: solid transparent;
+  border-block-width: var(--gap) 0.24em;
+  /* The inner corners stay circular as the transparent top border grows. */
+  border-radius: 1.2em / calc(1.2em + var(--gap)) calc(1.2em + var(--gap)) 1.44em 1.44em;
+  padding: 0.56em 0.99em 0.56em 2.73em;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 28'%3E%3Cpath d='M14.3 25Q11 19 7.3 17M16 24.6Q18.4 15.2 24 12M15.5 19Q16 12 14 8' fill='none' stroke='%23567836' stroke-linecap='round' stroke-width='1.5'/%3E%3Cpath fill='%23d95516' d='M14 9Q8 5 10.5 2.4C14 0 15 5 14 9M23 12Q24 4 28.4 5C32 6.9 28 11 23 12'/%3E%3Cpath fill='%23ed8b16' d='M8.7 17.9Q0 17 1.5 13C3.4 10 7.5 13.1 8.7 17.9'/%3E%3C/svg%3E")
+    0.81em center / 1.67em auto no-repeat #e8efde;
+  background-clip: padding-box;
+  font:
+    540 clamp(14px, min(1.15vw, 2svh), 20px)/1.25 Body,
+    sans-serif;
+  color: #365025;
+  letter-spacing: -0.023em;
+  transform: none;
+  opacity: 1;
+  pointer-events: auto;
+  transition: transform 180ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .profession:enabled:hover:not(:focus-visible)::after {
+    transform: translateY(-2px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .profession:enabled:active:not(:focus-visible)::after {
+    transform: scale(0.96);
+    transition-duration: 75ms;
+  }
+}
+@media (max-height: 510px) {
+  .profession:enabled:not(:focus-visible)::after {
+    --gap: 14px;
+    padding-block: 0.49em;
+  }
+}
+.profession:focus-visible::after {
+  content: 'Press Enter to grow flowers';
+  top: calc(100% + clamp(13px, 2.8svh, 32px));
+  left: 50%;
+  width: max-content;
+  padding: 0;
+  right: auto;
+  transform: translateX(-50%);
+  opacity: 1;
+  transition: none;
+}
+.profession[data-burst]:focus-visible::after {
+  content: attr(data-burst);
+}
+@media (forced-colors: active) {
+  .profession:enabled::before {
+    background: none;
+    border-bottom: 1px solid ButtonText;
+    width: 95%;
+  }
+  #art:focus-visible::after {
+    outline-color: Highlight;
+  }
+  .address a::after {
+    background-color: LinkText;
+    forced-color-adjust: none;
+  }
+}
