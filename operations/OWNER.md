@@ -8,6 +8,8 @@ Return to [Owner Mode](https://nikocruz.com/edit) and use **Sign in with a passk
 
 ## Edit and publish
 
+While signed in, use **Edit** in the header to open the current page. On smaller screens use the pencil icon. The public page checks the time left on the session and never requests the owner draft.
+
 - Open **Cast** and choose **+** to add a resident from a starting figure. Give them a name and drag them into place. Switch between desktop and phone to position each layout independently. **Place → Remove resident** removes the selected figure and its animations from the draft. Use Undo to bring them back. The cast can have up to 12 residents, separate from Studio guests.
 - Use **Style** for clothes and features and **Talk** for speech bubbles. Adjust personality and reactions in **Place**.
 - Open **Motion** to change the sequence, speed and rest time. Combine up to six takes. Choose **Create animation**, pick a base performance and use **Close-up** to see the pose. Scrub the timeline and add keyframes between the endpoints. Set joint angles or lift, then play the loop. **Back to sequence** lets you choose another take or reopen a saved animation.
@@ -20,7 +22,9 @@ Return to [Owner Mode](https://nikocruz.com/edit) and use **Sign in with a passk
 
 ## Visitors
 
-[Ask about Niko](visitor-chat.md) answers common questions using the published portfolio and case studies. It supports a limited set of visual changes with Undo and Reset. The transcript and changes live only in the open page and disappear on reload. This is separate from the existing Studio guest workflow.
+Use **Pages → Chat** to pick a sample question and edit its answer. Changes apply across the site after **Publish**. Reset an answer to return to the default in [site/chat.md](../site/chat.md). Edit the email address in **Pages → Copy** on the contact page. Keep `{email}` in the chat answer to follow that address. Changing About or a case study never silently rewrites an answer.
+
+[Ask about Niko](visitor-chat.md) uses the published answers and project cards. It supports a limited set of visual changes with Undo and Reset. The transcript and changes live only in the open page and disappear on reload. This is separate from the existing Studio guest workflow.
 
 Visitors can opt into hosted help for unmatched questions. The visitor prompt goes to a configured provider, which can only select known topics and changes. The app saves no transcript. Hosted help and Studio generation share a rolling allowance of up to 100 one-cent reservations in 30 days. Timeouts also count. Set the limit lower or disable hosted AI in **Settings**. Local answers and visual changes work independently.
 

@@ -12,6 +12,19 @@ Three related features have different scopes.
 
 Combine the first two. Keep a visible Undo action near the conversation.
 
+## Where the answers come from
+
+[site/chat.md](../site/chat.md) contains the default questions, answers and source links. In **Pages → Chat**, a published answer overrides its matching entry. An exact request for a named public project can also use the first sentence of its published card. Links to a case study point readers to the supporting material. Chat never presents the chapter text as a quotation from Niko.
+
+The [local interpreter](../src/visit/guide.mjs) identifies the topic, character and requested changes. It answers common requests without a network call. When a visitor enables AI and the local interpreter has no match, the [classifier](../server/generate.mjs) receives just that prompt. It returns identifiers from the same fixed lists. The app supplies the wording and links. The model receives no browser, search, file, owner or publishing tools.
+
+| Visitor request | What the browser can do |
+| --- | --- |
+| Change the page | Try a different sky, typeface or text size. |
+| Change the hill | Grow grass and flowers, adjust wind, or add swallows and butterflies. |
+| Change a resident | Change outfit color or speed. Make a human character wave or dance. |
+| Undo or reset | Undo a request or restore the published page. Reload also clears the conversation. |
+
 ## Design vocabulary, in order of importance
 
 | Term | Meaning and what to ask for |
@@ -34,7 +47,7 @@ Combine the first two. Keep a visible Undo action near the conversation.
 
 ## Implementation brief
 
-Add a free, optional chat to the public portfolio. Give it two jobs. Help visitors learn about Niko from his published work, and let them art-direct a temporary version of the page. Keep the hillside visible. Start with a few specific prompts that demonstrate both possibilities.
+Add a free, optional chat to the public portfolio. Give it two jobs. Help visitors learn about Niko from his published work, and let them art-direct a temporary version of the page. Use a [docked right sidebar](chat-sidebar.md) on wide screens. On phones, give chat the screen with Back and View changes. Start with a few specific prompts that demonstrate both possibilities.
 
 Answer questions about Niko’s work history, interests, process and individual projects with concise, verifiable answers and links. Be candid about missing or private information. Never impersonate Niko or make commitments on his behalf.
 

@@ -1,3 +1,4 @@
+import greeting from '../../site/generated/greeting.html?raw'
 import { roster } from './roster.mjs'
 import { view } from '../edition.mjs'
 import { lines as defaults, speak } from './talk.mjs'
@@ -26,18 +27,14 @@ export function dialogue(people, dimensions) {
     if (item.dialogue) lines[id] = item.dialogue.map((s) => [s])
   const home = document.querySelector('#top')
   const layer = document.createElement('div')
-  layer.className = 'neighbors'
-  layer.innerHTML = `<section id="greeting" class="speech" aria-label="On the hill" hidden>
-    <button type="button" class="speak"><span class="line" aria-live="polite" aria-atomic="true"></span><span class="hint"></span></button>
-    <button class="dismiss" aria-label="Close message"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"/></svg></button>
-    <svg class="tail" viewBox="0 0 32 24" aria-hidden="true"><path d="M2 0 H31 Q24 15 2 22 Q12 11 2 0Z"/></svg>
-  </section>`
+  layer.className = 'neighbors portfolio-ui'
+  layer.innerHTML = greeting
   home.append(layer)
   const speech = layer.querySelector('.speech'),
     close = layer.querySelector('.dismiss')
   const action = layer.querySelector('.speak'),
     line = layer.querySelector('.line'),
-    hint = layer.querySelector('.hint')
+    hint = layer.querySelector('.hint span')
 
   const pages = new Map()
   const mobile = matchMedia('(pointer:coarse)')

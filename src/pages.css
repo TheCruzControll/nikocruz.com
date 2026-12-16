@@ -713,60 +713,85 @@ figure {
     mask-image: linear-gradient(to right, transparent 48%, black 75%);
   }
 }
-#ask-niko {
+.main-head .page-tools {
   position: absolute;
   right: var(--pad);
   top: 50%;
   transform: translateY(-50%);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.main-head:has(#wind:not([hidden])) .page-tools {
+  margin-right: 52px;
+}
+#ask-niko,
+#owner-edit {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
+  transition-property: background-color, color, border-color;
   min-height: 40px;
   padding: 6px 14px;
   font:
     550 15px Body,
     sans-serif;
   letter-spacing: -0.02em;
+  border-radius: 40px;
+}
+#ask-niko {
   color: var(--ink);
   background: var(--paper);
   border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
-  border-radius: 40px;
-  cursor: pointer;
+  box-shadow: none;
 }
-.main-head:has(#wind:not([hidden])) #ask-niko {
-  margin-right: 52px;
-}
+#owner-edit,
 #ask-niko:hover,
 #ask-niko[aria-expanded='true'] {
   color: var(--paper);
   background: var(--ink);
 }
+#owner-edit:hover {
+  background: color-mix(in srgb, var(--ink) 84%, var(--paper));
+}
 @media (max-width: 1050px) {
-  #ask-niko span {
+  #ask-niko span,
+  #owner-edit span {
     display: none;
   }
-  #ask-niko {
+  #ask-niko,
+  #owner-edit {
     width: 40px;
     padding: 0;
   }
 }
 @media (max-width: 760px) {
-  #ask-niko {
+  .main-head .page-tools {
     position: static;
     transform: none;
+    gap: 0;
+    flex: none;
+  }
+  .main-head:has(#wind:not([hidden])) .page-tools {
+    margin-right: 0;
+  }
+  #ask-niko,
+  #owner-edit {
     min-height: 40px;
     width: 34px;
-    flex: none;
     border: 0;
     background: transparent;
+    color: var(--ink);
   }
-  .main-head:has(#wind:not([hidden])) #ask-niko {
-    margin-right: 0;
+  #owner-edit svg {
+    width: 18px;
+    height: 18px;
   }
   .main-head:has(#ask-niko) nav {
     gap: clamp(8px, 2.75vw, 23px);
     font-size: clamp(12px, 3.45vw, 16px);
+    padding-inline: 4px;
   }
   .main-head:has(#ask-niko) #wind {
     margin: 0;
@@ -779,10 +804,9 @@ figure {
   .main-head:has(#ask-niko) .mark {
     min-width: 28px;
   }
-  .main-head:has(#ask-niko) nav {
-    padding-inline: 4px;
-  }
-  #ask-niko:hover {
+  #ask-niko:hover,
+  #owner-edit:hover,
+  #ask-niko[aria-expanded='true'] {
     background: transparent;
     color: var(--ink);
   }
@@ -798,5 +822,18 @@ figure {
   .main-head:has(#ask-niko) #wind,
   #ask-niko {
     width: 32px;
+  }
+}
+@media (max-width: 440px) {
+  .main-head:has(#owner-edit) {
+    padding-inline: 2%;
+  }
+  .main-head:has(#owner-edit) nav {
+    padding-inline: 1px;
+    gap: clamp(6px, 2vw, 9px);
+    font-size: clamp(11.5px, 3.25vw, 14px);
+  }
+  .main-head:has(#owner-edit) :is(#ask-niko, #owner-edit, #wind) {
+    width: clamp(28px, 8.7vw, 34px);
   }
 }

@@ -53,6 +53,8 @@ export class Editions {
     )
       return this.image(data.id)
     const session = await this.access.session(origin, token)
+    if (action === 'session')
+      return ok({ remainingMs: session ? Math.max(0, session.until - Date.now()) : 0 })
     if (!session)
       return {
         status: 401,

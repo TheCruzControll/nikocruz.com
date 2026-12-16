@@ -1,6 +1,8 @@
 {
   "compilerOptions": {
     "strict": true,
+    "jsx": "react-jsx",
+    "paths": { "@/*": ["./site/*"] },
     "allowJs": true,
     "resolveJsonModule": true,
     "target": "ES2022",
@@ -11,5 +13,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src"]
+  "include": ["src", "site/**/*.tsx", "site/lib/**/*.ts"]
 }

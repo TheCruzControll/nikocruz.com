@@ -27,3 +27,5 @@ dist/
 *.pem
 *.key
 coverage/
+!/components.json
+/site/generated/

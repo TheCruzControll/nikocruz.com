@@ -12,6 +12,7 @@ import {
 } from './ui.mjs'
 import { tabs, picker } from './inspect.mjs'
 import { builtIns, linkOK, settings } from './schema.mjs'
+import { answers } from '../visit/replies.mjs'
 import { projects } from './cards.mjs'
 import { request, signIn, upload } from './api.mjs'
 const format = (time) =>
@@ -28,7 +29,7 @@ export function pages(panel, s, book, render) {
   make('h2', panel, 'Page')
   const cards = !!api.document.querySelector('.items,.pairing')
   if (!cards && s.content === 'Cards') s.content = 'Copy'
-  tabs(panel, ['Copy', ...(cards ? ['Cards'] : []), 'Type', 'Show'], s.content, (v) => {
+  tabs(panel, ['Copy', ...(cards ? ['Cards'] : []), 'Type', 'Show', 'Chat'], s.content, (v) => {
     s.content = v
     render()
   })
@@ -52,6 +53,34 @@ export function pages(panel, s, book, render) {
       )
       field.dataset.field = id
     }
+  } else if (s.content === 'Chat') {
+    make('p', panel, 'These replies apply across the site. Publish to make them live.')
+    const list = Object.keys(answers)
+    const options = Object.fromEntries(list.map((id) => [id, answers[id].question]))
+    const id = s.topic || 'bio'
+    select(panel, 'Question', options, id, (v) => {
+      s.topic = v
+      render()
+    })
+    const key = 'chat.' + id
+    const { answer, label, href } = answers[id]
+    textField(
+      panel,
+      'Answer',
+      book.doc.text[key] ?? answer,
+      (v) => book.change((d) => (d.text[key] = v), key),
+      'area',
+      360,
+      undefined,
+      () => book.change((d) => delete d.text[key], '', true),
+    )
+    if (label) {
+      const a = make('a', panel, label)
+      a.href = href
+      a.target = '_blank'
+      a.rel = 'noopener noreferrer'
+    }
+    if (id === 'contact') make('p', panel, '{email} uses your public email address.')
   } else if (s.content === 'Type') {
     const env = book.doc.landscape
     const section = group(panel, 'Site appearance')

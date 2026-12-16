@@ -57,12 +57,15 @@ async function boot() {
   }
 }
 function start(remote) {
+  const requested = new URLSearchParams(location.search).get('page')
+  // Only the editor's own page choices can become iframe destinations.
+  if ([...route.options].some((option) => option.value === requested)) route.value = requested
   const s = {
     remote,
     device: compact.matches ? 'phone' : 'desktop',
     editing: true,
     api: null,
-    tab: 'Cast',
+    tab: route.value === '/' ? 'Cast' : 'Pages',
     actor: 'Fashion',
     part: 'Place',
     land: 'Light',
@@ -247,6 +250,7 @@ function start(remote) {
   new ResizeObserver(resize).observe($('#canvas'))
   function navigate() {
     s.api = null
+    $('.brand').href = route.value
     frame.src = route.value
     resize()
   }

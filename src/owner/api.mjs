@@ -14,6 +14,11 @@ export async function request(action, body) {
   )
   const data = await reply.json()
   if (!reply.ok) throw Object.assign(new Error(data.error), data, { status: reply.status })
+  if ((action === 'finish' || action === 'logout') && 'BroadcastChannel' in window) {
+    const channel = new BroadcastChannel('owner-session')
+    channel.postMessage('refresh')
+    channel.close()
+  }
   return data
 }
 export async function signIn(enroll, invite) {

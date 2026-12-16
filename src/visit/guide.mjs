@@ -3,18 +3,34 @@
 export const topics = [
   'bio',
   'work',
+  'experience',
   'interests',
   'cats',
+  'runner',
+  'dj',
+  'training',
   'denim',
-  'studio',
-  'animation',
   'characters',
-  'grass',
+  'studio',
+  'wardrobe',
+  'animation',
+  'behavior',
+  'builderai',
+  'persist',
   'design',
+  'inspiration',
+  'grass',
+  'letters',
   'testing',
   'projects',
   'contact',
+  'help',
+  'sources',
   'unknown',
+  'tools',
+  'current',
+  'fashion',
+  'tech',
 ]
 export const changes = [
   'sunset',
@@ -57,7 +73,7 @@ export function validIntent(o) {
   )
 }
 export function interpret(input, last = 'none') {
-  const t = input.toLowerCase().trim()
+  const t = input.toLowerCase().replaceAll('’', "'").trim()
   const test = (r) => r.test(t)
   if (
     test(
@@ -77,7 +93,10 @@ export function interpret(input, last = 'none') {
     }).find(([, r]) => test(r))?.[0] || (test(/\b(he|she|him|her|it|them)\b/) ? last : 'none')
   const actions = []
   const command =
-    !test(/^(what|who|where|when|why|how|does|did|which|is|are|tell me about)\b/) &&
+    !test(/\b(don't|do not|never|without)\b/) &&
+    !test(
+      /^(what|who|where|when|why|how|does|did|which|is|are|tell me about|do you know|explain)\b/,
+    ) &&
     (test(
       /\b(change|make|put|dress|set|paint|turn|move|add|remove|switch|try|show|give|slow|speed|bring|hide|stop|bigger|smaller|undo|reset|more|less|faster|slower|please)\b/,
     ) ||
@@ -92,7 +111,7 @@ export function interpret(input, last = 'none') {
     else if (test(/lavender|lilac|purple sky/)) actions.push('lavender')
     else if (test(/blue|azure/)) actions.push('blue')
     if (test(/flowers?|poppies|blossoms?|bloom/)) actions.push('flowers')
-    if (test(/wind|breez|calm/))
+    if (test(/\bwind\b|breez|\bcalm\b/))
       actions.push(test(/calm|stop|no wind|less|still/) ? 'still' : 'breeze')
     if (test(/butterfl/)) actions.push('butterflies')
     if (test(/birds?|swallows?/)) actions.push('birds')
@@ -113,21 +132,45 @@ export function interpret(input, last = 'none') {
   }
   const topic =
     Object.entries({
+      sources:
+        /where.*(answers?|text|information|responses?|facts|info|data).*(from|come)|sources? for your|what (markdown|sources)|how (does|do).*(bot|you|chat).*(know|answer|work)/,
+      tools:
+        /tools? (do|can|have|are) (you|i|available)|your tools|^what tools\??$|^tools?\??$|what.*(can|could).*(change|edit)|available commands/,
+      help: /^help\b|what can (you|i|this|the bot) (do|ask|try)|how (do i|to) use (chat|this bot)/,
       contact: /contact|reach (out|him|niko)|e-?mail|hire|in touch/,
+      experience:
+        /at each company|(?:what|which|how|when|team|role|project|position|title|product|length).*(?:at |join|leave|during|for )(?:postman|meta|blend)\b|(?:postman|meta|blend).*(?:role|team|project|position|tenure)/,
+      current:
+        /where (does|is).*(work|employed)|current (job|role|company)|works? (now|today|currently)|where do you work/,
+      work: /where.*worked|career|job history|companies|employers?|work experience|work history|professional background|experience|worked|postman|\bmeta\b|\bblend\b|employment|\bjob\b/,
+      persist:
+        /persist|how long.*(character|visit|stay)|shared hill|share (a|my) (guest|character)/,
+      letters: /grass letters|name.*(made of|in) grass|early homepage/,
+      testing: /tested|performance test|frame rate|fps|benchmark|how fast.*site/,
+      grass: /grass|shader|blades/,
+      behavior: /butterfl|personality|utility theory|how.*(react|decide)/,
+      builderai:
+        /openai|anthropic|\bai\b.*(make|create|build|dress|character|studio)|generat.*character|character.*(prompt|ai\b)/,
+      wardrobe: /how.*(outfit|clothes|shoes|shirt|dress|hair)|wardrobe|change.*outfit/,
+      inspiration: /east bay|inspir.*(site|hill|home|design)|why (the|these|those) hills/,
+      animation: /animations?|animate|how.*(move|walk|jump|land|pick up)/,
       cats: /\bcats?\b|yuzu|boh boh|pets/,
-      denim: /denim|clothes|fashion|wear|jacket|outfit/,
-      grass: /grass letters|blades|shader|grass (move|work|bend)/,
-      testing: /tested|performance|frame rate|fps|optimized/,
+      runner: /\brunner\b|why.*running|who.*running/,
+      dj: /\bdj\b|djing|with (the |a )?record/,
+      training: /muay thai|boxing gloves|fighter|kickboxing/,
+      tech: /laptop|on (the |a )?computer|programmer/,
+      fashion: /fashion|into (art|design)/,
+      denim: /denim|jacket/,
+      characters:
+        /who.*(characters|figures|little (guys|people)|people on the hill)|meet the cast|who.*on the hill/,
       studio:
         /little gu(y|ys)|studio|make (my|a) character|build a (visitor|character)|character builder|guest/,
-      animation: /animations?|animate|characters|runner|figures|who.*(dj|fighter|laptop)/,
       design:
-        /inspir|creative process|design|built this|build this|website|hillside|homepage|tech stack|technology|three\.?js|made this|make this site|how.*portfolio/,
+        /tools?.*(build|built|niko|use)|site built|built this|build this|website|hillside|homepage|tech stack|technology|three\.?js|made this|make this site|how.*portfolio/,
       interests:
-        /outside|interest|running|hobb|for fun|muay|music|dj|likes? to|passions?|free time|into\b/,
-      projects: /projects?|showcase|what.*built|what.*made|portfolio|playground/,
-      work: /experience|career|worked|work\b|postman|meta|blend|employment|job|companies|professional background/,
-      bio: /who (is|are|s)|about (you|niko|him)|background|introduce|what does (niko|he) do|^hello|^hi\b/,
+        /outside (of )?work|interest|running|hobb|passions?|free time|what.*(into|like to do)/,
+      projects: /projects?|showcase|what.*(built|made)|portfolio|playground/,
+      bio: /who('s| is) (niko|he)|about (you|niko|him)\b|introduce niko|what does (niko|he) do|^hello\b|^hi\b/,
     }).find(([, r]) => test(r))?.[0] || 'unknown'
   return { topic, target, changes: actions.slice(0, 5) }
 }

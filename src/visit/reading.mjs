@@ -1,68 +1,50 @@
-import { stories } from '../../site/stories.mjs'
+import { topics } from './guide.mjs'
 
-// Use the same case-study paragraphs and stable chapter IDs as the public
-// pages. Free-text answers about a project can quote the exact source.
-const keywords = {
-  studio: [
-    /maintenance crew|why.*(studio|little guy)|original idea/,
-    /proportions|figure references|character design|inspir.*(figure|character|studio)/,
-    /jacket|earring|denim|outfit|clothes/,
-    /why.*runner|why.*dj|why.*fighter|silhouettes/,
-    /phone.*(builder|studio)|studio.*(mobile|phone)|wardrobe/,
-    /wireframe|sketch.*(builder|studio)|four screens/,
-    /utility theory|behavio[u]?r|butterfl|personalit(y|ies)|how.*(react|decide)/,
-    /openai|anthropic|\bai\b|generate|prompts?|\bllm/,
-    /persist|how long.*(character|visit|stay)|shared hill/,
-    /how many.*(guest|visit|people|characters)|capacity|three spots/,
-  ],
-  home: [
-    /east bay|window|horizon|inspir.*(site|hill|home|design)/,
-    /doorway|horizon experiment/,
-    /koi|pond|earlier homepage|original home|grass letters/,
-    /plant(ing|ed)? a flower|flowers.*contact/,
-    /shader|blades of grass|touch.*grass|bending/,
-    /typography|layout|grid/,
-    /open grass|flower density/,
-    /greeting|speech bubble/,
-    /lightbox|full.screen|expand/,
-    /speed test|framerate|frame rate|benchmark|webkit|performance test/,
-  ],
-}
-const common = new Set(
-  'what where when why which who did does how your about niko work into tell more project that with page have from website this they their these please make build built used'.split(
-    ' ',
-  ),
-)
-const tokens = (t) =>
-  new Set(
-    t
-      .toLowerCase()
-      .match(/[a-z]{4,}/g)
-      ?.filter((w) => !common.has(w)) || [],
-  )
-export function passage(input, doc, context) {
-  const t = input.toLowerCase()
-  const query = tokens(t)
-  let best = 1.99,
-    answer
-  for (const [key, chapters] of Object.entries(stories)) {
-    const slug = key === 'studio' ? 'little-guy-studio' : 'nikocruz'
-    chapters.forEach(([heading, paragraph], index) => {
-      const root = 'projects-' + slug + '.chapter' + index
-      const title = doc.text?.[root + '.title'] || heading
-      const text = doc.text?.[root + '.body'] || paragraph.replace(/<[^>]+>/g, '')
-      const terms = tokens(title + ' ' + text)
-      let score = keywords[key][index].test(t) ? 4 : 0
-      for (const word of query) if (terms.has(word)) score++
-      if (context === key) score += 0.2
-      if (score <= best) return
-      best = score
-      answer = [
-        'Niko writes, “' + text.slice(0, 520) + (text.length > 520 ? '…' : '') + '”',
-        title,
-        '/projects/' + slug + '#chapter-' + (index + 1),
-      ]
-    })
+// Only these plain-text fields and a local source link enter the guide. Never
+// index project prose, captions, editorial notes or private editor drafts.
+export function readAnswers(markdown) {
+  const answers = {}
+  for (const section of markdown.replaceAll('\r\n', '\n').split(/^## /m).slice(1)) {
+    const [id, question, answer, source, ...extra] = section.trim().split(/\n\s*\n/)
+    const link = source?.match(/^\[([^\]]+)\]\((\/(?!\/)[a-z0-9/#-]*)\)$/)
+    if (
+      !topics.includes(id) ||
+      answers[id] ||
+      !question ||
+      !answer ||
+      extra.length ||
+      answer.length > 360 ||
+      (source && !link)
+    )
+      throw Error('Check the chat answer for ' + id)
+    answers[id] = { question, answer, label: link?.[1], href: link?.[2] }
   }
-  return answer
+  for (const id of topics) if (!answers[id]) throw Error('Missing chat answer for ' + id)
+  return answers
+}
+
+export function answerFor(answers, topic, doc) {
+  const key = Object.hasOwn(answers, topic) ? topic : 'unknown'
+  const { answer, label, href } = answers[key]
+  const text = doc.text?.['chat.' + key]?.trim() || answer
+  return [text.replaceAll('{email}', () => doc.text?.email || 'hi@nikocruz.com'), label, href]
+}
+
+// A titled project the owner has explicitly added can answer a question by
+// name. A generic word inside a case study cannot win a match.
+export function publishedProject(input, doc) {
+  const explicit = input
+    .toLowerCase()
+    .trim()
+    .replace(/^(?:tell me about|what is|what’s|what's|show me|describe)\s+/, '')
+    .replace(/[?.!]+$/, '')
+  for (const rows of Object.values(doc.lists || {})) {
+    for (const { title, description, link, hidden } of rows) {
+      if (hidden || !title || !description) continue
+      const name = title.trim().toLowerCase()
+      if (name !== explicit) continue
+      const first = description.trim().split(/(?<=[.!?])\s+/)[0]
+      return [first.length > 180 ? first.slice(0, 177) + '…' : first, title, link || '/projects']
+    }
+  }
 }

@@ -39,6 +39,8 @@ async function open(width, height, route, settings = {}) {
     const req = r.request(),
       url = new URL(req.url())
     if (url.origin !== base.origin) return r.abort()
+    if (url.pathname === '/api/owner/session' && req.method() === 'GET')
+      return r.fulfill({ json: { remainingMs: 0 } })
     if (url.pathname === '/api/hill' && req.method() === 'GET') {
       const now = Date.now(),
         full = mode === 'full',

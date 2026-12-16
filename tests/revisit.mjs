@@ -116,7 +116,7 @@ try {
     await p.click('[data-part=head][data-pick=Yuzu]')
     await p.click('[data-tab=tops]')
     await p.click('[data-part=outfit][data-pick=Runner]')
-    await p.click('[data-size]')
+    await p.click('.studio [data-size]')
     await p.selectOption('[name=name]', 'Nori')
     await p.click('[data-save]')
     await p.waitForSelector('[data-guy=Guest][aria-expanded=true]')

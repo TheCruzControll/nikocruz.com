@@ -1,3 +1,6 @@
+import toolsMarkup from '../site/generated/tools.html?raw'
+import { watchOwner } from './owner/edit-link.mjs'
+
 // The public page receives a single immutable release. Only the same-origin editor
 // parent provides a working draft, and it is never written to guest Studio storage.
 /** @typedef {{landscape?:Record<string,any>,flowers?:{kind:number,x:number,depth:number,size:number}[]}} Edition */
@@ -12,15 +15,12 @@ export function startEdition() {
   )
     editor = parent.nikoEditor
   const release = document.getElementById('edition')
-  if (!editor && window === parent && document.querySelector('.main-head')) {
-    const link = document.createElement('button')
-    link.type = 'button'
-    link.id = 'ask-niko'
-    link.setAttribute('aria-label', 'Ask about Niko')
-    link.setAttribute('aria-expanded', 'false')
-    link.innerHTML =
-      '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M21 11.3a8.7 8.7 0 0 1-9 8.4 9.6 9.6 0 0 1-4.2-1L3 20l1.35-4.5A8.1 8.1 0 0 1 3 11.3a9 8.4 0 0 1 18 0Z" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8 11.5h.15m3.8 0h.15m3.8 0h.15" stroke="currentColor" stroke-linecap="round" stroke-width="2"/></svg><span>Ask</span>'
-    document.querySelector('.main-head').append(link)
+  const header = document.querySelector('.main-head')
+  if (!editor && window === parent && header) {
+    header.insertAdjacentHTML('beforeend', toolsMarkup)
+    const tools = header.querySelector('.page-tools')
+    if (!document.body.classList.contains('page-404')) watchOwner(tools)
+    const link = tools.querySelector('#ask-niko')
     link.onclick = async () => {
       link.disabled = true
       try {

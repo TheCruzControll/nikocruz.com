@@ -315,7 +315,7 @@ export async function handle(request, env, send = fetch) {
     if (!local && url.origin !== (env.OWNER_ORIGIN || env.ORIGIN))
       return answer(fail('denied', 403))
     const action = picture ? 'image' : path.slice('/api/owner/'.length)
-    const readOnly = ['state', 'image', 'operations'].includes(action)
+    const readOnly = ['session', 'state', 'image', 'operations'].includes(action)
     if (method !== (readOnly ? 'GET' : 'POST')) return answer(fail('method', 405))
     const site = request.headers.get('sec-fetch-site')
     if (
@@ -329,6 +329,8 @@ export async function handle(request, env, send = fetch) {
         ?.split(/; */)
         .find((p) => p.startsWith(cookieName(url.origin) + '='))
         ?.split('=')[1] || ''
+    // Public pages check only session lifetime. Anonymous visitors need no storage read.
+    if (action === 'session' && token.length !== 72) return answer(ok({ remainingMs: 0 }))
     const data = picture
       ? { id: path.slice('/api/pictures/'.length) }
       : readOnly

@@ -48,7 +48,7 @@ export class Passkeys {
     const digest = await hash(token)
     return this.sql
       .exec(
-        'SELECT digest,credential FROM logins WHERE digest=? AND origin=? AND until>?',
+        'SELECT digest,credential,until FROM logins WHERE digest=? AND origin=? AND until>?',
         digest,
         origin,
         Date.now(),

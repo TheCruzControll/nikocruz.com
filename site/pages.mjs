@@ -1,3 +1,4 @@
+import { tsImport } from 'tsx/esm/api'
 import { projects } from '../src/owner/cards.mjs'
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -157,3 +158,11 @@ ${frame ? '' : (section === 'index' ? '<a href="#introduction" class="skip">Skip
 }
 
 writeFileSync('edit.html', fragment('edit'))
+
+// Render the shadcn controls once. The browser loads only static markup and
+// each feature's existing handlers, with the chat still split out on demand.
+const { templates } = await tsImport('./ui.tsx', import.meta.url)
+mkdirSync('site/generated', { recursive: true })
+for (const [name, html] of Object.entries(templates)) {
+  writeFileSync('site/generated/' + name + '.html', html)
+}

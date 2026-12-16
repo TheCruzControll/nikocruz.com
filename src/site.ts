@@ -1,5 +1,6 @@
 import { startEdition } from './edition.mjs'
 
+import './ui.css'
 import './showcase.css'
 import { setup } from './showcase.mjs'
 import { kineticType } from './kinetic'

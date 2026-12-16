@@ -1,6 +1,9 @@
+import chatMarkup from '../../site/generated/chat.html?raw'
+import questionMarkup from '../../site/generated/question.html?raw'
+import guideMarkup from '../../site/generated/guide.html?raw'
 import './chat.css'
 import { interpret, validIntent } from './guide.mjs'
-import { passage } from './reading.mjs'
+import { publishedProject } from './reading.mjs'
 import { reply } from './replies.mjs'
 import { roster } from '../guys/roster.mjs'
 import { starter, names } from '../guys/kit.mjs'
@@ -101,68 +104,164 @@ function paint(view, doc) {
   view.visiting = true
   view.refresh?.(old)
 }
+// Only build-time UI markup passes through this template. Visitor text and
+// published answers are assigned to text nodes below.
+function template(markup) {
+  const t = document.createElement('template')
+  t.innerHTML = markup
+  return t.content.firstElementChild
+}
+// Desktop keeps the page interactive. On a phone the conversation becomes
+// its own screen, with a same-document history entry for the Back gesture.
+function navigation(button, container, input, onClose) {
+  const narrow = matchMedia('(max-width: 959px)')
+  const root = document.documentElement
+  const back = container.querySelector('.ask-close')
+  const page = document.querySelectorAll('body > :is(.skip, .main-head, main)')
+  const viewport = window.visualViewport
+  const entry = () => history.state?.visitorChat === performance.timeOrigin
+  let savedY,
+    pushed = false
+
+  function fitKeyboard() {
+    if (!viewport || root.dataset.chat !== 'full' || viewport.scale !== 1) return
+    container.style.height = viewport.height + 'px'
+    container.style.top = viewport.offsetTop + 'px'
+  }
+  function layout() {
+    const full = !container.hidden && narrow.matches
+    if (container.hidden) delete root.dataset.chat
+    else root.dataset.chat = full ? 'full' : 'side'
+    back.setAttribute('aria-label', full ? 'Back to page' : 'Close chat')
+    if (full && savedY === undefined) {
+      savedY = window.scrollY
+      for (const el of page) el.inert = true
+      if (!entry()) history.pushState({ ...history.state, visitorChat: performance.timeOrigin }, '')
+      pushed = true
+      back.focus({ preventScroll: true })
+      fitKeyboard()
+    } else if (!full && savedY !== undefined) {
+      for (const el of page) el.inert = false
+      container.style.removeProperty('height')
+      container.style.removeProperty('top')
+      window.scrollTo({ top: savedY, behavior: 'instant' })
+      savedY = undefined
+    }
+  }
+  function open() {
+    container.hidden = false
+    button.setAttribute('aria-expanded', 'true')
+    layout()
+    if (!narrow.matches) input.focus({ preventScroll: true })
+  }
+  function close(restoreFocus = true) {
+    if (container.hidden) return
+    onClose()
+    container.hidden = true
+    button.setAttribute('aria-expanded', 'false')
+    layout()
+    if (restoreFocus) button.focus({ preventScroll: true })
+    if (pushed && entry()) history.back()
+    pushed = false
+  }
+  window.addEventListener('popstate', () => {
+    if (entry() && container.hidden) open()
+    else if (!entry() && pushed) close()
+  })
+  viewport?.addEventListener('resize', fitKeyboard)
+  viewport?.addEventListener('scroll', fitKeyboard)
+  narrow.addEventListener('change', layout)
+  button.onclick = () => (container.hidden ? open() : close())
+  back.onclick = container.querySelector('.view-page').onclick = () => close()
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing) close()
+  })
+  document.addEventListener('showcase', (e) => {
+    if (e.detail) close(false)
+  })
+  open()
+}
+
 export function openChat(button, view) {
   const base = structuredClone({ landscape: {}, flowers: [], residents: {}, ...view.doc })
-  const history = []
+  const edits = []
   const hill = !!document.querySelector('#art')
-  const container = document.createElement('section')
+  const shell = template(chatMarkup)
+  const container = shell.querySelector('#visitor-chat')
+  const entries = { guide: template(guideMarkup), question: template(questionMarkup) }
   const style = document.createElement('style')
   style.id = 'visit-styles'
   document.head.append(style)
-  container.id = 'visitor-chat'
-  container.setAttribute('aria-label', 'Portfolio guide')
   button.setAttribute('aria-controls', container.id)
-  container.innerHTML = `<div class="ask-head"><img src="/bloom.svg" alt="" width="25" height="25"><strong>Ask about Niko</strong><button class="ask-close" aria-label="Close chat">×</button></div>
-    <div class="ask-scroll">
-      <p class="intro">Curious about Niko’s work? You can also change the look of this page. It resets when you reload.</p>
-      <div class="ideas"></div>
-      <div class="conversation" role="log" aria-live="polite" aria-relevant="additions"></div>
-    </div>
-    <div class="visit-actions" hidden><button>Undo</button><button>Reset page</button></div>
-    <form><input type="text" placeholder="Ask or change something…" aria-label="Your question or change" maxlength="260" autocomplete="off" required><button aria-label="Send question">↑</button></form>
-    <label class="online"><input type="checkbox"> Ask AI for help with more questions</label>
-    <small hidden>Unmatched questions go to OpenAI or Anthropic. Avoid personal details.</small>`
-  document.body.append(container)
+  document.body.append(shell)
   const $ = (selector) => container.querySelector(selector)
-  const input = $('form input'),
+  const input = $('textarea'),
     send = $('form button'),
     actions = $('.visit-actions'),
     log = $('.conversation'),
     scroll = $('.ask-scroll')
   const online = $('.online input')
+  const status = $('.ask-status')
+  const latest = $('.latest')
   let last = 'none',
     pending,
     context = ''
   online.onchange = () => ($('small').hidden = !online.checked)
-  function toggle(open) {
-    container.hidden = !open
-    button.setAttribute('aria-expanded', String(open))
-    if (open) input.focus({ preventScroll: true })
-    else {
-      pending?.abort()
-      button.focus({ preventScroll: true })
+  let following = true,
+    lastTop = 0
+  function bottom() {
+    following = true
+    scroll.scrollTop = scroll.scrollHeight
+    lastTop = scroll.scrollTop
+    latest.hidden = true
+  }
+  scroll.onscroll = () => {
+    if (!scroll.clientHeight) return
+    // A footer appearing or a keyboard opening can shrink the viewport
+    // before ResizeObserver runs. Only an upward scroll opts out of following.
+    if (scroll.scrollTop < lastTop) following = false
+    if (scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 36) following = true
+    lastTop = scroll.scrollTop
+    latest.hidden = following
+  }
+  latest.onclick = () => {
+    bottom()
+    scroll.focus({ preventScroll: true })
+  }
+  new ResizeObserver(() => {
+    if (following) bottom()
+  }).observe(scroll)
+  function composer() {
+    send.disabled = !pending && !input.value.trim()
+    input.style.height = 'auto'
+    input.style.height = input.scrollHeight + 2 + 'px'
+  }
+  input.oninput = composer
+  input.onkeydown = (event) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault()
+      if (!pending) input.form.requestSubmit()
     }
   }
   function say(text, from = 'guide', source, url) {
-    const line = document.createElement('p')
-    line.className = from
-    line.textContent = text
+    const line = entries[from].cloneNode(true)
+    line.querySelector('p').textContent = text
+    const a = line.querySelector('a')
     if (url) {
-      const a = document.createElement('a')
-      a.textContent = source + ' ↗'
+      a.querySelector('span').textContent = source
       a.href = url
-      line.append(a)
-    }
+      a.hidden = false
+    } else a?.remove()
     log.append(line)
     if (log.childElementCount > 40) log.firstChild.remove()
-    scroll.scrollTop = scroll.scrollHeight
+    if (following || from === 'question') bottom()
   }
   function reset(all) {
     pending?.abort()
-    const doc = all ? base : history.pop()
-    if (all) history.length = 0
+    const doc = all ? base : edits.pop()
+    if (all) edits.length = 0
     if (doc) paint(view, structuredClone(doc))
-    actions.hidden = !history.length
+    actions.hidden = !edits.length
     say(all ? 'Back to Niko’s version.' : doc ? 'Undone.' : 'There’s nothing to undo yet.')
   }
   actions.firstElementChild.onclick = () => reset(false)
@@ -170,52 +269,43 @@ export function openChat(button, view) {
   async function ask(text) {
     if (pending || !text) return
     input.value = ''
+    composer()
     $('.ideas').hidden = true
     say(text, 'question')
     const match = interpret(text, last)
     if (match.refuse)
       return say(
-        'I can only share public information and make temporary visual changes.',
+        'I can only share public information or change this page temporarily.',
         'guide',
         'Contact Niko',
         '/contact',
       )
     if (match.target !== 'none') last = match.target
-    const card = Object.values(base.lists || {})
-      .flat()
-      .find(
-        (row) => !row.hidden && row.title && text.toLowerCase().includes(row.title.toLowerCase()),
-      )
-    if (card?.description && !match.changes.length)
-      return say(card.description, 'guide', card.title, card.link || '/projects')
     if (!match.changes.length) {
-      const article = passage(text, base, context)
-      if (article) {
-        context = article[2].includes('studio') ? 'studio' : 'home'
-        return say(article[0], 'guide', article[1], article[2])
-      }
-      if (match.topic === 'studio') context = 'studio'
-      if (match.topic === 'design') context = 'home'
-      if (
-        context &&
-        /^(what about|how did|tell me more|why|how was|more|and how)/i.test(text) &&
-        match.topic === 'unknown'
-      ) {
-        const item = passage(
-          context === 'studio' ? 'Why make the studio?' : 'East Bay',
-          base,
-          context,
-        )
-        if (item) return say(item[0], 'guide', item[1], item[2])
-      }
+      const card = publishedProject(text, base)
+      if (card) return say(card[0], 'guide', card[1], card[2])
+      if (/^(tell me more|more|how does it work|why)[?.!]*$/i.test(text))
+        match.topic =
+          {
+            studio: 'wardrobe',
+            design: 'inspiration',
+            characters: 'animation',
+            bio: 'interests',
+            runner: 'interests',
+            cats: 'characters',
+            projects: 'studio',
+          }[context] || 'unknown'
     }
     const controller = (pending = new AbortController())
-    send.textContent = '■'
+    send.disabled = false
+    send.dataset.busy = 'true'
     send.setAttribute('aria-label', 'Stop')
     let intent = match
     try {
       if (online.checked && match.topic === 'unknown' && !match.changes.length) {
         try {
+          status.textContent = 'Looking that up…'
+          bottom()
           const { signal } = controller
           const info = await (await fetch('/api/hill', { signal })).json()
           if (info.providers?.length) {
@@ -240,6 +330,7 @@ export function openChat(button, view) {
       if (changes.includes('reset') || changes.includes('undo'))
         return reset(changes.includes('reset'))
       if (!changes.length) {
+        context = topic
         const [answer, source, href] = reply(topic, base)
         return say(answer, 'guide', source, href)
       }
@@ -251,9 +342,10 @@ export function openChat(button, view) {
         const label = applyChange(doc, target, key, hill)
         if (!label) continue
         if (!applied.length) {
-          history.push({ landscape: {}, flowers: [], residents: {}, ...previous })
-          if (history.length > 15) history.shift()
+          edits.push({ landscape: {}, flowers: [], residents: {}, ...previous })
+          if (edits.length > 15) edits.shift()
           actions.hidden = false
+          if (following) bottom()
         }
         applied.push(label)
         paint(view, structuredClone(doc))
@@ -268,21 +360,21 @@ export function openChat(button, view) {
           '/',
         )
     } finally {
+      status.textContent = ''
       pending = null
-      send.textContent = '↑'
+      composer()
+      delete send.dataset.busy
       send.setAttribute('aria-label', 'Send question')
     }
   }
-  for (const example of [
-    'Where has Niko worked?',
-    hill ? 'Who are the cats?' : 'What is Little Guy Studio?',
-    hill ? 'Make it sunset' : 'Try a lavender sky',
-    hill ? 'Make the DJ wave' : 'Use serif type',
-  ]) {
-    const chip = document.createElement('button')
-    chip.textContent = example
-    chip.onclick = () => ask(example)
-    $('.ideas').append(chip)
+  for (const chip of container.querySelectorAll('.ideas button')) {
+    const scope = chip.dataset.scene
+    if (scope && scope !== (hill ? 'hill' : 'page')) chip.remove()
+    else
+      chip.onclick = () => {
+        if (document.documentElement.dataset.chat === 'side') input.focus({ preventScroll: true })
+        ask(chip.textContent.trim())
+      }
   }
   send.onclick = (e) => {
     if (pending) {
@@ -294,16 +386,5 @@ export function openChat(button, view) {
     e.preventDefault()
     ask(input.value.trim())
   }
-  button.onclick = () => toggle(container.hidden)
-  $('.ask-close').onclick = () => toggle(false)
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !container.hidden) toggle(false)
-  })
-  document.addEventListener('showcase', (e) => {
-    if (e.detail) {
-      container.hidden = true
-      button.setAttribute('aria-expanded', 'false')
-    }
-  })
-  toggle(true)
+  navigation(button, container, input, () => pending?.abort())
 }

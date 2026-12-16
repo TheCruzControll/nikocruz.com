@@ -26,12 +26,12 @@ export const stories = {
         [
           'mump',
           'A short orange figure in a bear hood',
-          'The hood gave me a bigger silhouette to play with.',
+          'The hood takes up half the height of the character.',
         ],
         [
           'denim',
           'An early character in shades with a shoulder bag',
-          'The first wardrobe test. I liked the bag, but I missed the eyes.',
+          'An early outfit test with sunglasses and a shoulder bag.',
         ],
       ],
       'trio',
@@ -40,7 +40,11 @@ export const stories = {
       'I actually wear that jacket',
       'I put the little guy in my raw denim, right down to the turned cuffs and the keys. I tried changing just the eyelids, then shortened the body and put the wide eyes back. For the greeting I turned his eyes toward you and took out the earrings. I don’t have any.',
       [
-        ['tall', 'Tall denim figure with round eyes', 'The longer legs left less room for the face.'],
+        [
+          'tall',
+          'Tall denim figure with round eyes',
+          'The longer legs left less room for the face.',
+        ],
         [
           'squint',
           'The same figure with lowered eyelids',
@@ -56,12 +60,12 @@ export const stories = {
     ],
     [
       'Seven ways to say hi',
-      'Running, DJing and Muay Thai each gave me a silhouette. My computer science side needed a laptop. Boh Boh and Yuzu already knew how they wanted to pose. I gave the runner the whole ridge and let everyone else make much smaller movements.',
+      'I run, DJ and train Muay Thai, so there’s a little guy for each of those. The one on the laptop is me at work. The cats are mine too. Boh Boh is the calico and Yuzu is the tabby.',
       [
         [
           'cast',
           'Seven figures in a Blender lineup including the laptop and both cats',
-          'The cast in one render. A head nod, a glance across the screen and the occasional paw wash are enough at this scale.',
+          'All seven characters in Blender, before putting them on the hill.',
         ],
       ],
     ],

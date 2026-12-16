@@ -97,6 +97,30 @@ test('anonymous and guest cookies have no owner permissions, even with a forged 
   }
   expect(await (await req('/edition')).json()).toBe(null)
 })
+test('the public edit control receives only the lifetime of a verified owner session', async () => {
+  const { req, auth, studio } = setup()
+  const status = async (headers) => {
+    const response = await req('session', undefined, headers)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toContain('private, no-store')
+    return response.json()
+  }
+  expect(await status()).toEqual({ remainingMs: 0 })
+  await auth()
+  expect(await status({ Cookie: '' })).toEqual({ remainingMs: 0 })
+  const live = await status()
+  expect(Object.keys(live)).toEqual(['remainingMs'])
+  expect(live.remainingMs).toBeGreaterThan(0)
+  expect(live.remainingMs).toBeLessThanOrEqual(50000)
+  expect((await req('session', undefined, { 'Sec-Fetch-Site': 'cross-site' })).status).toBe(403)
+  await req('logout', {})
+  expect(await status()).toEqual({ remainingMs: 0 })
+  await auth()
+  await runInDurableObject(studio, (_, state) =>
+    state.storage.sql.exec('UPDATE logins SET until=0').toArray(),
+  )
+  expect(await status()).toEqual({ remainingMs: 0 })
+})
 test('registration grants are scoped, assertions are one-use and expire', async () => {
   const { studio } = setup()
   await runInDurableObject(studio, async (instance, state) => {

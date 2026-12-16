@@ -26,6 +26,7 @@ Run `npm run gallery` to audition the figures locally. The [gallery guide](opera
 ## How it fits together
 
 - `site/pages.mjs` renders the page shells, navigation, project index and stories at build time. Vite bundles the generated entries to `dist`. Only that directory contains public site files.
+- `site/ui.tsx` renders shadcn/ui components for the header, [chat sidebar](operations/chat-sidebar.md) and character speech at build time. The generated fragments are loaded without a client React runtime. The Edit link reads only the lifetime of the verified owner session.
 - `src/valley.ts` coordinates the hillside, grass, wildlife and pointer input. `src/guys/scene.mjs` places the residents and guests, and `src/guys/behavior.mjs` scores encounters and drives articulated movement. The story behind the scenery is in [Making nikocruz.com](https://nikocruz.com/projects/nikocruz).
 - `src/showcase.mjs` owns expansion, navigation history and focus. Studio loads its editor on hover, focus or open. The 3D preview and Grass Letters start only when opened. `src/guys/kit.mjs` defines the versioned choices used by the editor, renderer and server.
 - The packed character buffers and part catalog are checked in. Building the site requires no Blender installation. `operations/pack.mjs` can repack a compatible artist export. The original working scenes and private references stay outside this repository. To include the separate skirt, boot cuffs and hairstyles, run Blender with the collection open in background mode. The script adds parts in memory and writes a separate GLB.
@@ -43,6 +44,8 @@ node operations/pack.mjs wardrobe.glb
 npm test
 # With npm run preview running in another terminal
 npm run pages
+BASE=http://127.0.0.1:8787 node tests/visitor.mjs
+node tests/owner.mjs
 node tests/interaction.mjs
 node tests/studio-layout.mjs
 node tests/catalog.mjs
