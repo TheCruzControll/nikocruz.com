@@ -848,6 +848,11 @@ figure {
   gap: 8px;
   align-items: center;
 }
+@media (scripting: none) {
+  .main-head .page-tools {
+    display: none;
+  }
+}
 @media (min-width: 761px) {
   .main-head .page-tools {
     margin-right: 52px;

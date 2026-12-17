@@ -137,6 +137,7 @@ function main(path) {
   const lab = path.startsWith('playground')
   return intro(lab ? 'playground' : 'projects') + selection(lab)
 }
+const { templates } = await tsImport('./ui.tsx', import.meta.url)
 for (const file of files) {
   const path = file.slice(0, -5)
   const section = path.split('/')[0]
@@ -151,7 +152,7 @@ for (const file of files) {
   })
   const nav = `<header class="main-head"><a class="mark" aria-label="Niko Cruz, home" href="/"><img src="/bloom.svg" width="44" height="44" alt=""><span>Niko Cruz</span></a>
  <nav aria-label="Main">${links.join('')}</nav>
- ${['index', 'contact'].includes(section) ? fragment('wind') : ''}</header>`
+ ${['index', 'contact'].includes(section) ? fragment('wind') : ''}${templates.tools}</header>`
   // Opt in before external styles load so a fast Back can capture both pages.
   const transition = frame ? '' : '<style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>'
   const content = `<!doctype html>
@@ -178,9 +179,6 @@ ${frame ? '' : (section === 'index' ? '<a href="#introduction" class="skip">Skip
 
 writeFileSync('edit.html', fragment('edit'))
 
-// Render the shadcn controls once. The browser loads only static markup and
-// each feature's existing handlers, with the chat still split out on demand.
-const { templates } = await tsImport('./ui.tsx', import.meta.url)
 mkdirSync('site/generated', { recursive: true })
 for (const [name, html] of Object.entries(templates)) {
   writeFileSync('site/generated/' + name + '.html', html)

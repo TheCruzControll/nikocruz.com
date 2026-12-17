@@ -559,6 +559,34 @@ function recordPageChange() {
 }
 
 describe('page transitions', () => {
+  it('keeps the phone navigation in place while the Ask controls initialize', async () => {
+    const { page, errors, close } = await session(PHONE)
+    const scripts = Promise.withResolvers()
+    try {
+      await page.route('**/*', async (route) => {
+        if (route.request().resourceType() === 'script') await scripts.promise
+        await route.fallback()
+      })
+      await page.goto(BASE.origin + '/projects', { waitUntil: 'commit' })
+      await page.locator('.page-tools[inert] #ask-niko').waitFor()
+      await page.evaluate(() => document.fonts.load('14px Body'))
+      const bounds = () => page.locator('.main-head nav a, #ask-niko').evaluateAll((elements) =>
+        elements.map((el) => el.getBoundingClientRect().x),
+      )
+      const before = await bounds()
+      scripts.resolve()
+      await page.locator('.page-tools:not([inert]) #ask-niko').waitFor()
+      assert.deepEqual(await bounds(), before)
+      assert.equal(before.length, 5)
+      await page.locator('#ask-niko').tap()
+      await page.locator('#visitor-chat textarea').waitFor()
+      clean(errors)
+    } finally {
+      scripts.resolve()
+      await close()
+    }
+  })
+
   for (const vp of [DESKTOP, PHONE]) {
     it(`${label(vp)}: navigation moves the underline and respects keyboard, pause and reduced motion`, async () => {
       const { page, errors, close } = await session(vp, { init: [recordPageChange] })

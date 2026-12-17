@@ -1,4 +1,3 @@
-import toolsMarkup from '../site/generated/tools.html?raw'
 import { watchOwner } from './owner/edit-link.mjs'
 
 // The public page receives a single immutable release. Only the same-origin editor
@@ -15,10 +14,10 @@ export function startEdition() {
   )
     editor = parent.nikoEditor
   const release = document.getElementById('edition')
-  const header = document.querySelector('.main-head')
-  if (!editor && window === parent && header) {
-    header.insertAdjacentHTML('beforeend', toolsMarkup)
-    const tools = header.querySelector('.page-tools')
+  const tools = document.querySelector('.main-head .page-tools')
+  if (window !== parent) tools?.remove()
+  else if (tools) {
+    tools.inert = false
     if (!document.body.classList.contains('page-404')) watchOwner(tools)
     const link = tools.querySelector('#ask-niko')
     const chat = () => import('./visit/chat.mjs')

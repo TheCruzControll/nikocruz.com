@@ -28,7 +28,7 @@ import { Message, MessageGroup } from '@/components/ui/message'
 
 function Tools() {
   return (
-    <div className="page-tools portfolio-ui">
+    <div className="page-tools portfolio-ui" inert>
       <Button
         type="button"
         variant="outline"
