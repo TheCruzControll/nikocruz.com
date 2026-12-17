@@ -454,6 +454,7 @@
   padding: var(--gap);
   outline-offset: -4px;
 }
+.studio [data-carry] { display: none; }
 .tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(102px, 46%), 1fr));
@@ -605,6 +606,18 @@
   .workbench .feedback ul { max-height: clamp(65px, 100dvh - 680px, 144px); }
 }
 .feedback ul:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.studio .feedback:not([hidden]):has(> button) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 0;
+}
+.feedback > button {
+  min-width: 50px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .feedback summary { cursor: pointer; font-weight: 650; }
 .feedback ul {
   overflow-y: auto;
@@ -791,6 +804,26 @@
   .parts {
     padding: 14px;
   }
+  .studio .parts .carry-heading { margin: 0; }
+  .carry-heading > span { display: none; }
+  .studio [data-carry] {
+    display: flex;
+    width: 100%;
+    min-height: 44px;
+    border-radius: 6px;
+    gap: 5px;
+    font-size: 14px;
+    font-weight: 680;
+    text-align: left;
+  }
+  .studio [data-carry] span {
+    margin-left: auto;
+    font-weight: 550;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .studio [data-carry] svg { width: 16px; height: 16px; }
+  .workbench:has(.feedback:not([hidden])) [data-part=prop] canvas { max-height: 38px; }
   .surface {
     padding: 10px 12px 0;
   }
@@ -888,6 +921,10 @@
   .studio [data-size] span { display: none; }
 }
 @media (max-width: 370px), (max-height: 450px) {
+  .studio .parts h3 { margin: 8px 0 5px; font-size: 14px; line-height: 1.2; }
+  .studio[data-step='editor'] .surface { padding-top: 0; }
+  .studio[data-step='editor'] .rotate { margin-bottom: 2px; }
+  .studio .parts:has([data-carry]) { padding-block: 5px; }
   .studio {
     font-size: 14px;
   }
@@ -898,7 +935,8 @@
   }
   .identity {
     gap: 6px;
-    min-height: 51px;
+    min-height: 44px;
+    padding-block: 0;
   }
   .identity select {
     font-size: 20px;
@@ -920,9 +958,6 @@
   }
   .parts {
     padding: 9px;
-  }
-  .parts h3 {
-    margin: 12px 0 8px;
   }
   .tabstrip button {
     min-height: 44px;
@@ -1013,7 +1048,7 @@
   font-size: 14px;
   padding: 0 8px;
 }
-.studio .replay.scenarios button[aria-pressed=true] {
+.studio .replay button[aria-pressed=true] {
   color: white;
   background: #305243;
 }
@@ -1041,9 +1076,15 @@
 }
 @media (max-width: 370px), (max-height: 450px) {
   .studio .tiles[aria-label="Accessories"] { grid-template-columns: repeat(3,minmax(0,1fr)); }
-  .studio [data-part=hat] { padding-bottom: 3px; }
-  .studio [data-part=hat] canvas { max-height: 32px; margin: -2px 0 1px; }
-  .studio [data-part=hat] span { margin-top: -2px; }
+  .studio [data-carry] { min-height: 38px; }
+  /* A single-line change notice still leaves two rows and the shared slider. */
+  .workbench:has(.feedback:not([hidden])) .parts:has([data-carry]) { padding-block: 2px; }
+  .workbench:has(.feedback:not([hidden])) [data-carry] { min-height: 24px; }
+  .workbench:has(.feedback:not([hidden])) [data-part=prop] canvas { max-height: 29px; }
+  .studio :is([data-part=hat],[data-part=prop]) { padding-bottom: 3px; }
+  .studio :is([data-part=hat],[data-part=prop]) canvas { max-height: 32px; margin: -2px 0 1px; }
+  .studio :is([data-part=hat],[data-part=prop]) span { margin-top: -2px; }
+  .studio :is([data-part=hat],[data-part=prop]) svg { width: 16px; height: 16px; top: 3px; right: 3px; }
   .studio .parts:has([name=fit]) { scroll-padding-block: 4px; }
   .studio .scale:has(.fit-range:not(:empty)) {
     grid-template-columns: 91px 1fr 3ch;
@@ -1063,7 +1104,6 @@
   .studio [data-part=outfit] canvas { aspect-ratio: 2.2; }
   .studio [data-part=outfit] span { padding-inline: 6px; }
   .studio .parts { padding-bottom: 18px; }
-  .studio [data-part=prop] canvas { aspect-ratio: 2; }
   .studio [name=subtype] { width: 100%; max-width: none; }
   .studio .quirk:has([name=subtype]) { align-items: stretch; flex-direction: column; }
 }
@@ -1116,4 +1156,18 @@
 }
 @keyframes studio-note {
   from { transform: translateY(4px); opacity: 0; }
+}
+
+@media (pointer: coarse) {
+  .studio .tools button { width: 44px; min-height: 44px; }
+  .studio .rotate button { width: 40px; min-height: 40px; }
+  .studio .rotate [data-size] { width: auto; }
+}
+@media (max-width: 370px) and (orientation: portrait) and (pointer: coarse) {
+  /* Keep the narrow preview at its old height by tucking it slightly under the toolbars. */
+  .studio[data-step='editor'] .sculpt .turntable { margin-block: -12px -10px; }
+  .studio[data-step='editor'] :is(.surface, .rotate) { position: relative; z-index: 1; }
+}
+@media (max-height: 450px) and (orientation: landscape) {
+  .studio [data-part=outfit] canvas { aspect-ratio: 1.75; }
 }

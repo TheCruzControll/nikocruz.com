@@ -102,7 +102,7 @@ const editorTab = key => ({
 const select = (k, values=options[k]) =>
   `<select name="${k}" aria-label="${label(k)}">${values.map((v) => `<option>${v}</option>`).join('')}</select>`
 const slider = (k) =>
-  `<label class="scale">${label(k)}<input type="range" name="${k}" min="${ranges[k][0]}" max="${ranges[k][1]}"><output data-output="${k}"></output>${k==='fit'?'<span class="fit-range" aria-hidden="true"></span>':''}</label>`
+  `<label class="scale"><span>${label(k)}</span><input type="range" name="${k}" min="${ranges[k][0]}" max="${ranges[k][1]}"><output data-output="${k}"></output>${k==='fit'?'<span class="fit-range" aria-hidden="true"></span>':''}</label>`
 const display = (k, v) =>
   k === 'head'
     ? catalog.find((row) => row[0] === v)?.[1] ?? 'Villager'
@@ -138,7 +138,7 @@ const panels = {
   shoes: grid('shoes'),
   accessories:
     grid('hat') + slider('fit') + '<h3>Carry</h3>' + grid('prop') + '<h3>Details</h3>' + grid('detail'),
-  pose: `<div class="replay" data-moves hidden role="group" aria-label="Try a move"><h3>Preview a move</h3>${Object.entries(reactions).map(([key,label])=>`<button data-gesture="${key}">${label}</button>`).join('')}</div><h3>Saved pose</h3>`+
+  pose: `<div class="replay" data-moves hidden role="group" aria-label="Try a move"><h3>Preview a move</h3>${Object.entries(reactions).map(([key,label])=>`<button data-gesture="${key}" aria-pressed="false">${label}</button>`).join('')}</div><h3>Saved pose</h3>`+
     grid('pose') + slider('tilt'),
   personality: `<label class="quirk">Personality <select data-temperament aria-label="Personality"><option value="" disabled>Custom</option>${Object.keys(personalities).map(k=>`<option>${k}</option>`).join('')}</select></label><label class="quirk">Quirk ${select('quirk')}</label>${traits.map(slider).join('')}<div class="replay"><button data-replay>${icon('reset')} Replay butterfly</button><span role="status" data-reaction></span></div>`,
 }
@@ -170,7 +170,8 @@ function appearance(tab, r) {
     case 'tops':return gallery('outfit')+dye('color',fabrics,'Fabric')
     case 'bottoms':return gallery('bottoms')
     case 'shoes':return gallery('shoes')
-    case 'accessories':return gallery('hat')+slider('fit')+gallery('prop','Carry')
+    case 'accessories':return gallery('hat')+slider('fit')+
+      '<h3 class="carry-heading"><span>Carry</span><button data-carry>Carry <span></span>'+icon('down')+'</button></h3>'+gallery('prop')
     case 'personality':return '<label class="quirk">Personality <select data-temperament aria-label="Personality">'+
       looks.personality.map(k=>'<option>'+k+'</option>').join('')+'</select></label>'+
       '<label class="quirk">Hobby '+select('hobby',looks.hobby)+'</label>'+
@@ -347,17 +348,28 @@ export function mount(host, { home, close, resume }) {
       b.setAttribute('aria-pressed', String(r[b.dataset.part] === b.dataset.pick))
     const moves = $('[data-moves]')
     if (moves) moves.hidden = !view.canPreview(r)
+    const reaction = parts.querySelector('[data-reaction]')
+    if (reaction) {
+      reaction.textContent = ''
+      for (const b of all('[data-replay][aria-pressed=true]')) b.setAttribute('aria-pressed','false')
+    }
     view.update(r)
     const isModern = r.version === 3
     const fit = parts.querySelector('[name=fit]')
     if(fit){
       const row=fit.closest('label')
       if(isModern){
-        const after=parts.querySelector(r.hat==='None'?'[data-part=prop]':'[data-part=hat]').parentElement
+        // A recipe saves one Fit value for worn and carried items.
+        const worn = r.hat !== 'None' || r.detail === 'Flower'
+        const held = !['None','Gloves'].includes(r.prop)
+        const carry = held && (!worn || inspectedPart === 'prop')
+        const after=parts.querySelector(carry?'[data-part=prop]':'[data-part=hat]').parentElement
         if(after.nextElementSibling!==row)after.after(row)
+        row.hidden = !worn && !held
+        row.querySelector('span').textContent = worn && held ? 'Fit both' : 'Fit'
+        row.querySelector('.fit-range').textContent = carry ? 'Closer · Further' : 'Lower · Higher'
+        parts.querySelector('[data-carry] span').textContent = r.prop
       }
-      row.hidden = isModern && r.hat==='None' && ['Gloves','None'].includes(r.prop) && r.detail!=='Flower'
-      row.querySelector('.fit-range').textContent = isModern ? r.hat==='None' ? 'Closer · Further' : 'Lower · Higher' : ''
     }
     const panel = isModern && inspectedPart ? inspectedPart : tab
     view.focus(root.dataset.step==='editor'?panel:'')
@@ -388,6 +400,26 @@ export function mount(host, { home, close, resume }) {
       )
     r = value
     remember(updateTiles)
+    return true
+  }
+  function replaceLook(value, message) {
+    persist.checked = false
+    if (!edit(value)) {
+      availability()
+      return
+    }
+    parts.scrollTop = 0
+    const feedback = $('.feedback')
+    if (!feedback.hidden) return
+    status(message)
+    const undo = document.createElement('button')
+    undo.textContent = 'Undo'
+    undo.onclick = () => {
+      history(prev, next)
+      $('[data-redo]').focus({ preventScroll: true })
+    }
+    feedback.append(undo)
+    historyNotice = true
   }
   function remember(tiles = true) {
     revision++
@@ -396,6 +428,10 @@ export function mount(host, { home, close, resume }) {
     paint(tiles)
   }
   function revealSelection(key) {
+    if (key === 'fit') {
+      parts.querySelector('[name=fit]')?.closest('label').scrollIntoView({ block: 'nearest', behavior: 'instant' })
+      return
+    }
     const selected = parts.querySelector('.tiles [data-part="' + key + '"][aria-pressed=true]')
     const fit = selected?.parentElement.nextElementSibling
     if (fit?.matches('.scale:not([hidden])') && fit.querySelector('[name=fit]'))
@@ -415,6 +451,8 @@ export function mount(host, { home, close, resume }) {
     parts.scrollTop = 0
     const before=to.at(-1)
     const changes=Object.keys(r).filter(k=>r[k]!==before[k])
+    if(changes.length===1 && tab==='accessories' && ['hat','prop'].includes(changes[0]))
+      inspectedPart=changes[0]
     prior=changes.slice(0,8)
     group = null
     remember()
@@ -435,7 +473,9 @@ export function mount(host, { home, close, resume }) {
     for(const b of all('[data-replay]'))b.setAttribute('aria-pressed',String(event===b.dataset.replay))
     if (!caption) return status(description)
     caption.textContent = description
-    caption.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+    const group=caption.closest('.scenarios')
+    const visible=group && group.offsetHeight<=parts.clientHeight ? group : caption
+    visible.scrollIntoView({ block: 'nearest', behavior: 'instant' })
   }
   function showTab(key, focus = false, inspect = '') {
     if (historyNotice && key !== tab) status()
@@ -690,18 +730,28 @@ export function mount(host, { home, close, resume }) {
     showTab(tabs[(at + tabs.length) % tabs.length], true)
   }
   parts.onclick = (e) => {
+    if(e.target.closest('[data-carry]')){
+      if (historyNotice) status()
+      inspectedPart=selection='prop'
+      paint()
+      const item=parts.querySelector('[data-part=prop][aria-pressed=true]')
+      item.focus({preventScroll:true})
+      parts.querySelector('.carry-heading').scrollIntoView({block:'start',behavior:'instant'})
+      revealSelection('prop')
+      return
+    }
     const b = e.target.closest('[data-part]')
     const template=e.target.closest('[data-template]')
     if(template){
-      persist.checked=false
-      edit({...residents[template.dataset.template]})
+      const look=residents[template.dataset.template]
+      replaceLook({...look}, 'Started from ' + look.name + '.')
       return
     }
     if (b) {
       const {part,pick}=b.dataset
       selection=part
       inspectedPart=['tail','hat','prop'].includes(part)?part:''
-      if(r.version===3 && pick===r[part])view.focus(inspectedPart||tab)
+      if(r.version===3 && pick===r[part])paint()
       if(part==='head'&&r.version===3){
         const value=changeSpecies(r,pick)
         const changes=Object.keys(value).filter(k=>k!=='head'&&value[k]!==r[k])
@@ -711,21 +761,15 @@ export function mount(host, { home, close, resume }) {
       if (b.isConnected) revealSelection(part)
     }
     if(e.target.closest('[data-modern]')){
-      persist.checked=false
-      edit({...newDraft(),name:r.name})
-      status('Started a new villager. Undo brings back your classic draft.')
+      replaceLook({...newDraft(),name:r.name}, 'Started a new villager.')
       return
     }
     if (e.target.closest('[data-village]')) {
-      persist.checked = false
-      const previous = r.name
-      edit({ ...villageLook })
-      status('Replaced ' + previous + ' with Classic Niko. Undo to restore.')
-      availability()
+      replaceLook({ ...villageLook }, 'Replaced ' + r.name + ' with Classic Niko.')
       view.gesture('wave')
     }
     const move = e.target.closest('[data-gesture]')
-    if (move) view.gesture(move.dataset.gesture)
+    if (move) view.gesture(move.dataset.gesture, { control: move })
     const demo=e.target.closest('[data-replay]')
     if(demo)replay(demo.dataset.replay||'butterfly')
   }
@@ -736,7 +780,6 @@ export function mount(host, { home, close, resume }) {
       if(el.name!=='fit')inspectedPart=''
       edit({ ...r, [el.name]: +el.value }, el)
     }
-    if ($('[data-reaction]')) $('[data-reaction]').textContent = ''
   }
   parts.onchange = (e) => {
     group = null
@@ -756,9 +799,7 @@ export function mount(host, { home, close, resume }) {
   $('[data-undo]').onclick = () => history(prev, next)
   $('[data-redo]').onclick = () => history(next, prev)
   $('[data-reset]').onclick = () => {
-    persist.checked = false
-    edit(r.version===3 ? newDraft() : starter(0))
-    availability()
+    replaceLook(r.version===3 ? newDraft() : starter(0), 'Reset to the starting look.')
   }
   $('[data-shuffle]').onclick = () => {
     if(r.version===3) {
@@ -768,8 +809,7 @@ export function mount(host, { home, close, resume }) {
         const choices=looks[k].filter(v=>fits(value.head,k,v))
         if(choices.length)value[k]=pick(choices)
       }
-      persist.checked=false
-      edit({...value,...disposition(pick(looks.personality))})
+      replaceLook({...value,...disposition(pick(looks.personality))}, 'Shuffled the whole look.')
       return
     }
     const value = starter(0)
@@ -791,8 +831,7 @@ export function mount(host, { home, close, resume }) {
     ])
       value[k] = pick(options[k])
     for (const k of traits) value[k] = Math.round(Math.random() * 100)
-    persist.checked = false
-    edit(value)
+    replaceLook(value, 'Shuffled the whole look.')
   }
   for (const b of all('[data-turn]')) b.onclick = () => view.turn((+b.dataset.turn * Math.PI) / 4)
   for (const b of all('[data-zoom]'))

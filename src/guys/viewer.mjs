@@ -10,6 +10,14 @@ import { cadence } from './interests.mjs'
 import { guestSize, residentUnit } from './positions.mjs'
 
 const clamp = T.MathUtils.clamp
+// Hold a planted step, the top of a jump, or the expressive part of a gesture.
+const stillAt = { wave: .42, joy: .24, surprise: .22, walk: .48, dance: .41, doze: .58 }
+const reactions = {
+  ball: { watch: 'watches the ball roll by', peek: 'peeks at the passing ball' },
+  butterfly: { watch: 'watches the butterfly drift by', peek: 'peeks at the butterfly', study: 'takes a closer look at the butterfly' },
+  neighbor: { watch: 'watches the neighbor wave', peek: 'opens one eye to say hello', doze: 'nods off mid-greeting' },
+  music: { peek: 'opens one eye when the music starts', rest: 'rests while the record plays', listen: 'keeps time with the record' },
+}
 export function viewer(stage, dragEdit) {
   const canvas = stage.querySelector('canvas')
   const fallback = stage.querySelector('.portrait')
@@ -115,6 +123,10 @@ export function viewer(stage, dragEdit) {
         y=chin*.75
         height=Math.max(1.16,chin*1.045,1.62/ratio)/zoom
       }
+      if(panel==='prop' && recipe.prop!=='None'){
+        y=chin*.54
+        height=Math.max(.94,chin*.82,1.7/ratio)/zoom
+      }
       if(panel==='shoes'||panel==='bottoms'){
         const shoes = panel === 'shoes'
         y=shoes ? .19 : chin*.395
@@ -192,7 +204,7 @@ export function viewer(stage, dragEdit) {
   function paint(now) {
     scheduled = 0
     if (closed || !render || !recipe || canvas.hidden || needsClassicMeshes()) return
-    if (dirty || !act) refresh()
+    if (dirty || !act || paused) refresh()
     if(act?.event){
       const t=paused?(act.event==='ball'?(.51+.49*act.delay/act.time):.46):clamp((now-act.start)/act.time,0,1)
       base.position.x=act.event==='neighbor'?-.74:0
@@ -202,7 +214,7 @@ export function viewer(stage, dragEdit) {
         else stop()
       }
     }else if (act) {
-      const age = Math.max(0,(now - act.start) / act.time)
+      const age = paused ? stillAt[act.action] : Math.max(0,(now - act.start) / act.time)
       const t = clamp(age, 0, 1)
       const lift = perform(model.userData.rig, act.action, t, age * 15.7)
       shade.scale.x = 1.31 - 0.41 * lift
@@ -219,8 +231,8 @@ export function viewer(stage, dragEdit) {
         (-24 + 44 * t) +
         'deg)'
       cue.style.opacity = String(Math.min(t * 10, (1 - t) * 7, 1))
-      if (t < 1 && !paused) queue()
-      else stop()
+      if (t === 1) stop()
+      else if (!paused) queue()
     } else if (canPerform(model.userData.rig) && (!paused || recipe.version === 3)) {
       // A reduced-motion preview holds one quiet frame of the same rest
       // pose, including hand placement on a prop and the shoulder turn.
@@ -240,6 +252,7 @@ export function viewer(stage, dragEdit) {
   }
   function stop() {
     if (!act) return
+    act.control?.setAttribute('aria-pressed', 'false')
     act = null
     preview.clear()
     cue.hidden = true
@@ -279,12 +292,14 @@ export function viewer(stage, dragEdit) {
     }
     queue()
   }
-  function gesture(action,event) {
+  function gesture(action, { event, control } = {}) {
+    const active = control && act?.control === control
     stop()
-    if (!paused && !canvas.hidden) {
+    if (!active && (!paused || control) && !canvas.hidden) {
       dirty = true
       const time = supportsVillageMoves(recipe) && seconds[action] ? seconds[action]*1000 : action === 'jump' ? 1350 : 1880
-      act = { start: performance.now(), time, action }
+      act = { start: performance.now(), time, action, control }
+      control?.setAttribute('aria-pressed', 'true')
       if (event) cue.src = event === 'butterfly' ? '/visitor.svg' : '/swallow.svg'
       cue.hidden = !event
       queue()
@@ -298,8 +313,8 @@ export function viewer(stage, dragEdit) {
       dirty=true
       act={event,action,start:performance.now(),delay,time:delay+seconds[action]*1000}
       queue()
-    }else gesture(action,event)
-    const line = event === 'ball' && action === 'watch' ? 'watches the ball roll by' : response[action]
+    }else gesture(action,{ event })
+    const line = reactions[event]?.[action] ?? response[action]
     return recipe.name + ' ' + line + '.'
   }
   function turn(delta) {
@@ -315,7 +330,7 @@ export function viewer(stage, dragEdit) {
   }
   canvas.onpointerdown = (e) => {
     if (e.button !== 0 || !e.isPrimary || !model) return
-    stop()
+    if (!paused || !act?.control) stop()
     const box = canvas.getBoundingClientRect()
     const x = (e.clientX - box.left - box.width / 2) / box.height,
       y = (e.clientY - box.top) / box.height
@@ -421,7 +436,7 @@ export function viewer(stage, dragEdit) {
     },
     size(on) {
       hillSize = on
-      stop()
+      if (!act?.control) stop()
       dirty = true
       queue()
     },

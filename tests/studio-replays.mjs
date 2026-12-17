@@ -26,7 +26,6 @@ try{
     await p.goto(new URL('playground/little-guy-studio',site).href)
     await p.locator('.turntable canvas[data-ready]').waitFor()
     await p.click('[data-create=manual]')
-    await p.click('[data-tab=personality]')
     const current=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('little-guy-draft')))
     const before=await current()
     const snap=async id=>{
@@ -35,6 +34,48 @@ try{
       assert.deepEqual(errors,[])
       assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
     }
+    await p.click('[data-tab=pose]')
+    const canvas = p.locator('.turntable canvas')
+    // Wait for the queued WebGL frame, then compare the visible pixels.
+    // The compositor can round an unchanged channel by one level out of 255.
+    const snapshotPose = async () => {
+      await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))))
+      const png = await canvas.screenshot()
+      return p.evaluateHandle(async data => {
+        const image = new Image()
+        image.src = 'data:image/png;base64,' + data
+        await image.decode()
+        const {width,height} = image
+        const ctx = new OffscreenCanvas(width,height).getContext('2d')
+        ctx.drawImage(image,0,0)
+        return ctx.getImageData(0,0,width,height)
+      },png.toString('base64'))
+    }
+    const samePose = (a,b) => a.evaluate((first,second) =>
+      first.width===second.width && first.height===second.height &&
+      first.data.every((v,i)=>Math.abs(v-second.data[i])<=1), b)
+    const idle = await snapshotPose()
+    const poses = [idle]
+    assert.equal(await p.locator('[data-gesture]').count(),6)
+    for (const move of await p.locator('[data-gesture]').all()) {
+      const label = await move.innerText()
+      await move.click()
+      assert.equal(await move.getAttribute('aria-pressed'),'true')
+      const frame = await snapshotPose()
+      for (const previous of poses)
+        assert.ok(!await samePose(previous,frame),label+' needs its own still preview')
+      poses.push(frame)
+      await snap(label)
+      assert.ok(await samePose(frame,await snapshotPose()),label+' moved under reduced motion')
+    }
+    await p.click('[data-turn="1"]')
+    assert.ok(!await samePose(poses.at(-1),await snapshotPose()),'The held preview can be turned')
+    await p.click('[data-turn="-1"]')
+    assert.ok(await samePose(poses.at(-1),await snapshotPose()),'The same gesture stays on display')
+    await p.click('[data-gesture][aria-pressed=true]')
+    assert.ok(await samePose(idle,await snapshotPose()),'Tapping again returns to the saved pose')
+    assert.deepEqual(await current(),before)
+    await p.click('[data-tab=personality]')
     for(const event of ['ball','butterfly','neighbor','music']){
       await p.click('[data-replay="'+event+'"]')
       const result=await p.innerText('[data-reaction]')
@@ -58,6 +99,17 @@ try{
       await p.click('.studio [data-size]')
       assert.deepEqual(await current(),before)
     }
+    await p.selectOption('[data-temperament]','Snooty')
+    const captions = new Set()
+    for(const event of ['neighbor','music','butterfly','ball']){
+      await p.click('[data-replay="'+event+'"]')
+      captions.add(await p.innerText('[data-reaction]'))
+    }
+    assert.equal(captions.size,4,'Repeated gestures should still describe each encounter')
+    await p.click('.parts details summary')
+    await p.locator('[name=curiosity]').press('ArrowDown')
+    assert.equal(await p.locator('[data-replay][aria-pressed=true]').count(),0)
+    assert.equal(await p.innerText('[data-reaction]'),'')
     await p.selectOption('[data-temperament]','Peppy')
     assert.match(await p.innerText('[data-reaction]'),/joy/)
     await p.selectOption('[name=hobby]','Fitness')
