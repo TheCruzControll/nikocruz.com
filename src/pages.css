@@ -726,6 +726,11 @@ figure {
     top: 28%;
   }
 }
+@media (min-width: 761px) and (max-width: 1070px) {
+  .plates.trio {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @media (max-width: 520px) {
   .plates:is(.trio, .double) {
     grid-template-columns: 1fr;
