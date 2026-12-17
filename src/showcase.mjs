@@ -472,9 +472,11 @@ function ensureLightbox() {
   close.addEventListener('click', leave)
   lightbox.addEventListener('focusout', event => {
     if (event.relatedTarget) return
+    const previous = event.target
     requestAnimationFrame(() => {
-      if (lightbox.open && document.activeElement === document.body && !lightbox.hasAttribute('data-closing'))
-        close.focus({ preventScroll: true })
+      if (!lightbox.open || lightbox.hasAttribute('data-closing') || document.activeElement !== document.body) return
+      const target = previous.tabIndex >= 0 && previous.isConnected ? previous : close
+      target.focus({ preventScroll: true })
     })
   })
   lightbox.addEventListener('click', (event) => {
