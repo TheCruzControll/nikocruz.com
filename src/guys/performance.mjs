@@ -1,3 +1,4 @@
+import { restAt, villagePose, seconds } from './village-motion.mjs'
 import { poseAt } from './roster.mjs'
 import { clips, sample, loop, retarget, transition } from './motion.mjs'
 import { idle, fitHem } from './behavior.mjs'
@@ -70,6 +71,11 @@ export function performSequence(actor, elapsed, preview) {
 function pose(actor, move, t) {
   const { role: name, rig } = actor
   if (move === 'quiet') return
+  if (rig.modern) {
+    if(move==='original')return restAt(rig,t,actor.index)
+    const action=({wave:'wave',groove:'dance',walk:'walk',groom:'doze',stretch:'joy',run:'follow',agree:'wave'})[move] || 'rest'
+    return villagePose(rig,action,(t/seconds[action])%1)
+  }
   if (move === 'original') {
     if (name === 'Runner') move = 'run'
     else if (name === 'Muay Thai' && !rig.elbows.length) move = 'idle'

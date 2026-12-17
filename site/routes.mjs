@@ -10,4 +10,5 @@ export const files = [
   'playground/grass-letters',
   'projects/little-guy-studio',
   'projects/nikocruz',
+  'projects/performance-coach',
 ].map((p) => p + '.html')

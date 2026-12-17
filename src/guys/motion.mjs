@@ -1,6 +1,7 @@
 // Motion is baked in figure space in operations/motion.py. A single sample
 // buffer per figure can feed different joints at different weights.
 import clips from './motions.json' with { type: 'json' }
+import { Quaternion, Vector3 } from 'three'
 export { clips }
 export const channels = 21
 const { PI, abs, min, max } = Math
@@ -53,28 +54,91 @@ export function retarget(rig, m, arms = 1, legs = 1) {
     rig.feet[j].rotation.x = (m[k + 6] - m[k + 3] - m[k + 5]) * legs
   }
 }
-// Freeze only the outgoing pose at a transition. A moving target (the next
-// clip, contact solution or spring) is evaluated normally, including on re-grab.
+// Keep two samples of the moving upper body. Hands and gaze can coast into
+// a new action without extrapolating the feet, grip anchor or root position.
+function remember(a, dt) {
+  const rig = a.rig
+  if (!rig?.modern || !a.joints || !dt) return
+  const history = a.motionHistory ??= new Map(
+    [rig.hinge, rig.torso, ...rig.arms, ...rig.forearms, ...rig.ears, rig.tail]
+      .filter(Boolean).map(o => [o, {last:o.quaternion.clone(), previous:o.quaternion.clone()}]),
+  )
+  for (const [o, q] of history) {
+    q.previous.copy(q.last)
+    q.last.copy(o.quaternion)
+  }
+  a.motionInterval = dt
+}
 export function transition(a, seconds = 0.22) {
   if (!a.joints) return
   a.fade = {
     seconds,
     age: 0,
-    from: a.joints.map((o) => [o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]),
+    from: a.joints.map(o => {
+      const past = a.motionHistory?.get(o)
+      // A seated glance is layered on the refreshed sitting pose. Read
+      // the angle actually displayed before that refresh.
+      const seated = a.perch?.settled && !a.play
+      const q = (seated && past ? past.last : o.quaternion).clone()
+      const coasting = !a.play && (!a.perch || seated) && past && abs(past.last.dot(q)) > .99999
+      return [o, o.position.clone(), q, o.scale.clone(), coasting ? past.previous.clone() : null]
+    }),
+    interval: a.motionInterval,
+    facing: a.rig?.modern && !a.play && !a.perch && a.model?.quaternion.clone(),
+    footing: a.rig?.footing?.slice(),
   }
 }
+const sole = new Vector3()
+const outgoing = new Quaternion()
 export function blend(a, dt) {
+  if (a.fade) mix(a, dt)
+  remember(a, dt)
+}
+function mix(a, dt) {
   const fade = a.fade
-  if (!fade) return
+  // Budget more time for turning away from a walk than for a small nod.
+  if (!fade.age && fade.facing) {
+    const turn = fade.facing.angleTo(a.model.quaternion)
+    fade.seconds = max(fade.seconds, min(.52, .13 + .14 * turn))
+  }
   const t = min(1, (fade.age += dt) / fade.seconds)
   if (t >= 1) {
     a.fade = null
     return
   }
   const weight = 1 - t * t * (3 - 2 * t)
-  for (const [obj, p, q, s] of fade.from) {
+  for (const [obj, p, q, s, previous] of fade.from) {
     obj.position.lerp(p, weight)
-    obj.quaternion.slerp(q, weight)
+    if (previous) {
+      // Decay the departing angular velocity to zero. Bound the overshoot
+      // for a fast gesture interrupted by a tap.
+      const speed = previous.angleTo(q) / fade.interval
+      const lead = fade.age * (1-t)**2 * min(1, 3.5 / max(speed,.001))
+      outgoing.copy(q).slerp(previous, -lead/fade.interval)
+      obj.quaternion.slerp(outgoing, weight)
+    } else obj.quaternion.slerp(q, weight)
     obj.scale.lerp(s, weight)
+  }
+  // Blending two valid collar positions follows a chord across the neck.
+  // Derive the sockets from the blended joints instead.
+  a.rig?.alignSpine?.()
+  a.rig?.holdFlower?.()
+  if (a.rig?.modern && !a.perch && !a.play && a.base) {
+    // Halfway between two bent legs, the interpolated knee is often
+    // straighter than either endpoint. Lift just enough to clear the
+    // meadow after the turn and camera tilt, leaving airborne poses alone.
+    let floor = 0
+    for (const [j,foot] of a.rig.feet.entries()) {
+      // Finish the outgoing diagonal step before flattening both support
+      // heights. Otherwise a low foot pushes the whole figure up at once.
+      if (a.rig.footing) {
+        a.rig.footing[j] += ((fade.footing?.[j] ?? 0) - a.rig.footing[j]) * weight
+      }
+      sole.set(0, -.158, 0)
+      for (let joint=foot; joint && joint!==a.base; joint=joint.parent)
+        sole.multiply(joint.scale).applyQuaternion(joint.quaternion).add(joint.position)
+      floor = min(floor, sole.y-(a.rig.footing?.[j]??0))
+    }
+    a.body.position.y -= floor
   }
 }

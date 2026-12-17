@@ -1,4 +1,9 @@
+import { expression } from './village-motion.mjs'
+import { suspend, descend, landPose } from './carry.mjs'
+import { track } from './encounter-pose.mjs'
 import { transition } from './motion.mjs'
+import { depthAt, groundAt } from './ground.mjs'
+import { carryDepth } from './positions.mjs'
 import { MathUtils } from 'three'
 import { paused, covered, onPause } from '../motion'
 import { hold, smooth, fitHem } from './behavior.mjs'
@@ -18,6 +23,7 @@ export function restPose(a) {
     ...r.feet,
     ...r.arms,
     ...r.elbows,
+    ...(r.forearms||[]),
     ...r.wrists,
     ...r.ears,
     ...(r.tail ? [r.tail] : []),
@@ -33,11 +39,13 @@ export function restPose(a) {
     obj.scale.clone(),
   ])
   return () => {
+    r.footing?.fill(0)
     for (const [obj, p, q, s] of transforms) {
       obj.position.copy(p)
       obj.rotation.copy(q)
       obj.scale.copy(s)
     }
+    if (r.village) expression(r)
     for (const obj of r.rest) if (obj) obj.visible = true
     for (const obj of r.standing) obj.visible = false
   }
@@ -45,6 +53,7 @@ export function restPose(a) {
 function dangle(a, p, dt) {
   const r = a.rig,
     time = p.age
+  if(r.modern)return suspend(r,p,dt,a.size,a.index)
   const speed =
     a.name === 'Yuzu'
       ? 0.25
@@ -76,7 +85,7 @@ function dangle(a, p, dt) {
     if (r.ears[j]) r.ears[j].rotation.z = sign * (0.23 + 0.11 * wave) * weight
     if (r.tail) r.tail.rotation.x = 0.52 * weight * sin(phase * 0.6 - 0.82)
     r.legs[j].rotation.set(
-      -0.27 * weight * wave,
+      -.27 * weight * wave,
       0,
       weight * (sign * (0.155 + 0.126 * wave) - p.tilt * 0.44),
     )
@@ -84,15 +93,31 @@ function dangle(a, p, dt) {
     r.feet[j].rotation.x = weight * (0.22 + 0.17 * wave * sign)
     if (r.sitting && r.rest.length) r.rest.at(j - 2).rotation.z = sign * weight * (0.18 + 0.13 * wave)
   }
+  r.holdFlower?.()
   fitHem(r)
 }
-function recover(a, p) {
+function recover(a, p, dt) {
   const r = a.rig,
     sit = p.kind === 'sit',
     stumble = p.kind === 'stumble',
     cat = p.kind === 'paws'
+  if(r.modern){
+    const done=landPose(r,p)
+    const friend=p.helper
+    if(friend){
+      // Find the helper's face once the impact has passed. If either
+      // resident moves on, leave the recovery itself uninterrupted.
+      const seen=friend.response?.patient===a
+      p.attention=damp(p.attention??0,seen?1:0,15,dt)
+      const look=hold(p.age,.34,sit?1.51:.95,.202)*p.attention
+      const dx=(friend.base.position.x-a.base.position.x)/a.size
+      const dy=(friend.base.position.y-a.base.position.y+friend.size*(friend.rig.hinge.position.y+.47))/a.size
+      track(r,dx,r.hinge.position.y+.47-dy,look)
+    }
+    return done
+  }
   const t = p.age
-  const recoil = hold(t, 0, cat ? 0.36 : 0.44, 0.127)
+  const recoil = hold(t, 0, cat ? 0.32 : 0.44, 0.127)
   const down = sit ? hold(t, 0.02, 1.72, 0.28) : 0
   const wobble = stumble ? sin(t * 13) * hold(t, 0, 0.92, 0.21) * 0.22 : 0
   const compress = recoil * (cat ? 0.19 : stumble ? 0.23 : 0.14)
@@ -120,9 +145,9 @@ function recover(a, p) {
   }
   for (const eye of r.eyes)
     eye.scale.y = eye.userData.s * (1 - 0.96 * hold(t, 0.035, cat ? 0.32 : 0.25, 0.081))
-  return t > (sit ? 1.78 : stumble ? 0.97 : 0.48)
+  return t > (sit ? 1.78 : stumble ? 0.97 : .48)
 }
-export function pickups(people, getDims, talk, seat, follow, queue, interrupt) {
+export function pickups(people, getDims, talk, seat, follow, queue, yard, interrupt) {
   const host = document.querySelector('#top')
   const note = document.createElement('span')
   note.className = 'placement-note'
@@ -133,34 +158,50 @@ export function pickups(people, getDims, talk, seat, follow, queue, interrupt) {
     seat(a, a.u, a.d)
     a.base.rotation.z = 0
   }
-  function space(a) {
+  function space(a,u,depth) {
     const d = getDims()
     const pad = (a.box.width * 0.5) / d.width
-    const u = a.u,
-      depth = a.d
-    // Try a clear patch at the same depth first. Only shift a blocked release.
-    for (let row = 0; row < 5; row++)
-      for (let i = 0; i < 13; i++) {
-        const candidate = u + Math.ceil(i / 2) * (i % 2 ? 1 : -1) * pad * 0.63
+    const start = groundAt(d,u,depth)*d.scale
+    let spot = {u,depth}
+    let nearest = Infinity
+    // Search around the intended footprint in screen space. A whole
+    // depth row on the crest can be farther than half a character.
+    // Prefer a small downhill correction over carrying the figure away.
+    const step = Math.min(a.box.width,a.box.height)*.076
+    for (let row = 0; row <= 32; row++){
+      const dy = Math.ceil(row / 2) * (row % 2 ? -1 : 1) * step
+      for (let i = 0; i <= 52; i++) {
+        const dx = Math.ceil(i / 2) * (i % 2 ? 1 : -1) * step
+        if(Math.abs(dx)*1.6>=nearest)break
+        const candidate = u + dx/d.width
         if (candidate < pad || candidate > 1 - pad) continue
-        const v = clamp(depth + (row % 2 ? 1 : -1) * Math.ceil(row / 2) * 0.22, 0.025, 0.87)
-        const bottom = (1 - d.sky(candidate) * (1 - v)) * d.height
+        const v = clamp(depthAt(d,candidate,(start+dy)/d.scale), 0.025, 0.87)
+        const bottom = d.height-groundAt(d,candidate,v)*d.scale
+        // Falling farther is less surprising than sliding sideways.
+        const distance = Math.hypot(dx*1.6, d.height-bottom-start)
+        if (distance >= nearest || yard.blocked(a,candidate,v)) continue
         let ok = true
         for (const b of people.values()) {
           if (b === a || !b.box || b.obscured || b.play?.state === 'held') continue
           const dx = abs(b.box.x - candidate * d.width)
           const dy = abs(b.box.y + b.box.height * 0.5 - bottom + a.box.height * 0.5)
-          if (dx < (a.box.width + b.box.width) * 0.44 && dy < (a.box.height + b.box.height) * 0.43) {
+          // The corners of a rectangular hit target are mostly air. Allow
+          // staggered rows to share those corners without covering a face.
+          const width = (a.box.width + b.box.width) * .44
+          const height = (a.box.height + b.box.height) * .43
+          if ((dx/width)**3 + (dy/height)**3 < 1) {
             ok = false
             break
           }
         }
         if (ok) {
-          a.u = candidate
-          a.d = v
-          return
+          spot = {u:candidate,depth:v}
+          if (!row && !i) return spot
+          nearest = distance
         }
       }
+    }
+    return spot
   }
   function restore(a) {
     if (!paused) transition(a, 0.32)
@@ -169,6 +210,7 @@ export function pickups(people, getDims, talk, seat, follow, queue, interrupt) {
     a.play = null
     a.cycle = null
     a.seedU = a.u
+    a.seedDepth = a.d
     a.offset = a.age = a.dst = 0
     a.duration = 1.45
     a.current = 'rest'
@@ -181,7 +223,11 @@ export function pickups(people, getDims, talk, seat, follow, queue, interrupt) {
   }
   function land(a, direct = false) {
     const p = a.play
-    space(a)
+    if (direct) {
+      const spot=space(a,a.u,a.d)
+      a.u=spot.u
+      a.d=spot.depth
+    }
     ground(a)
     if (!direct && !paused) transition(a, 0.103)
     a.neutral()
@@ -192,12 +238,17 @@ export function pickups(people, getDims, talk, seat, follow, queue, interrupt) {
     p.state = 'recover'
     p.age = 0
     p.kind = reaction(p.distance / a.height, a.rig.cat)
+    p.impact = clamp(p.distance / (a.height * .68), 0, 1)
     a.button.dataset.motion = p.state
     a.button.dataset.landing = p.kind
     const pos = a.base.position
     getDims().impact(pos.x, pos.y, clamp(0.48 + p.distance / a.height, 0.46, 1.24), Math.sign(p.vx) || 1)
+    if(p.kind==='sit'||p.kind==='stumble')p.helper=yard.tumble(a)
     for (const b of people.values()) {
-      if (a !== b && abs(b.u - a.u) < 0.22 && !b.play) b.notice = { u: a.u, age: 0 }
+      if (a !== b && abs(b.u - a.u) < 0.22 && !b.play && !b.response && !b.perch &&
+          !b.encounter && !b.catching && !talk.holds(b) && b.directionSettings.react!==false) {
+        b.notice = { u: a.u, age: 0 }
+      }
     }
     follow(a)
   }
@@ -209,16 +260,18 @@ export function pickups(people, getDims, talk, seat, follow, queue, interrupt) {
     const gy = p.gripX * sin(turn) + p.gripY * cos(turn)
     const x = clamp(p.x - gx, margin - dims.w / 2, dims.w / 2 - margin)
     a.u = x / dims.w + 0.5
-    const summit = dims.h * dims.sky(a.u)
     const y = clamp(p.y - gy, 0.09, dims.h - 0.41 * a.height)
-    // When dragged below the contour, the new depth is also the landing surface.
-    a.d = clamp(max(p.depth, 1 - y / summit), 0.023, 0.89)
+    // A horizontal drag keeps the landing shadow on the same row.
+    // Pulling downhill can lower it, lifting the grip leaves it behind.
+    a.d = clamp(depthAt(dims,a.u,min(p.floor,y)), 0.023, 0.89)
     ground(a)
     p.bottom = max(y, a.base.position.y)
-    const lift = paused ? 0 : p.bottom - a.base.position.y
+    const lift = p.bottom - a.base.position.y
     a.body.position.y = lift / a.size
     a.body.rotation.z = turn
-    a.body.position.z = lift > 0 ? 3.6 / (a.size * 0.26) : 0
+    // The board can cover a face even when the feet touch the ground.
+    // Keep the shadow on the hill and carry just the figure in front.
+    a.body.position.z = (carryDepth - a.base.position.z) / a.base.scale.z
     a.dark.scale.x = 1 - 0.53 * clamp(lift / a.height, 0, 1)
     follow(a)
   }
@@ -236,7 +289,7 @@ export function pickups(people, getDims, talk, seat, follow, queue, interrupt) {
     hand.lifted = true
     clearTimeout(hand.timer)
     if (document.activeElement === a.button) a.button.blur()
-    talk.hush()
+    talk.hush(a)
     interrupt(a)
     const old = a.play
     const pos = a.base.position
@@ -253,7 +306,7 @@ export function pickups(people, getDims, talk, seat, follow, queue, interrupt) {
       head: old?.head || 0,
       vx: 0,
       vy: 0,
-      depth: clamp(1 - pos.y / (getDims().sky(a.u) * getDims().h), 0.023, 0.89),
+      floor: pos.y,
       bottom: altitude,
       distance: 0,
     })
@@ -299,14 +352,44 @@ export function pickups(people, getDims, talk, seat, follow, queue, interrupt) {
     if (!hand.lifted) return
     a.ignoreClick = performance.now() + 420
     const p = a.play
+    if (!cancel && !covered) {
+      // The release can arrive at a new point without a final pointermove.
+      const [x,y] = coordinates(e)
+      p.x = x
+      p.y = y
+      place(a,p)
+      if (yard.receive(a,p)) {
+        a.play = null
+        a.cycle = null
+        queue()
+        return
+      }
+    }
     if (cancel || paused || covered) {
       land(a, true)
       return
     }
+    if(a.rig.modern)transition(a,.216)
     p.state = 'falling'
     a.button.dataset.motion = p.state
     p.vx = clamp(p.vx * 0.22, -3 * a.size, 3 * a.size)
     p.vy = clamp(p.vy * 0.18, -4 * a.size, 2.25 * a.size)
+    p.landing=a.base.position.y
+    // Choose clear grass before descending, including when released over
+    // another resident. Keep the throw's momentum on unobstructed paths.
+    const d=getDims(), g=a.height*6.9
+    const flight=(p.vy+Math.sqrt(p.vy*p.vy+2*g*max(0,p.bottom-p.landing)))/g
+    const pad=a.box.width*.5/d.width
+    const endU=clamp(a.u+flight*p.vx/d.w,pad,1-pad)
+    const endDepth=clamp(depthAt(d,endU,p.landing),.025,.87)
+    const spot=space(a,endU,endDepth)
+    if(spot.u!==endU||abs(spot.depth-endDepth)>1e-6){
+      const target=groundAt(d,spot.u,spot.depth)
+      p.landing=target
+      const time=max(.32,Math.sqrt(2*max(0,p.bottom-target)/g),abs(spot.u-a.u)*d.w/a.height*.5)
+      p.divert={from:a.u,to:spot.u,time}
+      p.vy=(target-p.bottom)/time+.5*g*time
+    }
     p.peak = p.bottom
     p.age = 0
     queue()
@@ -330,7 +413,7 @@ export function pickups(people, getDims, talk, seat, follow, queue, interrupt) {
         last: e.timeStamp,
       })
       button.setPointerCapture(e.pointerId)
-      if (a.play?.state === 'falling') lift(hand)
+      if (a.play?.state === 'falling' || a.perch?.drop) lift(hand)
       else hand.timer = setTimeout(() => lift(hand), hand.touch ? 310 : 205)
     }
     button.addEventListener('pointermove', move)
@@ -364,9 +447,10 @@ export function pickups(people, getDims, talk, seat, follow, queue, interrupt) {
       const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
       if (!dir || covered || current) return
       e.preventDefault()
+      talk.hush(a)
       interrupt(a)
       a.u = clamp(a.u + dir[0] * (e.shiftKey ? 0.013 : 0.057), 0.057, 0.943)
-      a.d = clamp(a.d + dir[1] * (e.shiftKey ? 0.035 : 0.135), 0.025, 0.85)
+      a.d = clamp(depthAt(getDims(),a.u,a.base.position.y) + dir[1] * (e.shiftKey ? 0.035 : 0.135), 0.025, 0.85)
       a.moved = true
       land(a, true)
       talk.position()
@@ -385,7 +469,7 @@ export function pickups(people, getDims, talk, seat, follow, queue, interrupt) {
     p.age += dt
     if (p.state === 'recover') {
       a.neutral()
-      if (recover(a, p)) restore(a)
+      if (recover(a, p, dt)) restore(a)
       return true
     }
     if (p.state === 'held') {
@@ -403,19 +487,28 @@ export function pickups(people, getDims, talk, seat, follow, queue, interrupt) {
     p.bottom += p.vy * dt - 0.5 * g * dt * dt
     p.vy -= g * dt
     p.peak = max(p.peak, p.bottom)
-    a.u = clamp(a.u + (dt * p.vx) / dims.w, pad, 1 - pad)
+    a.u = p.divert
+      ? MathUtils.lerp(p.divert.from,p.divert.to,smooth(p.age/p.divert.time))
+      : clamp(a.u + (dt * p.vx) / dims.w, pad, 1 - pad)
+    a.d=clamp(depthAt(dims,a.u,p.landing),.023,.89)
     ground(a)
     const lift = p.bottom - a.base.position.y
-    if (lift <= 0) {
+    if (p.divert ? p.age>=p.divert.time : lift<=0) {
       p.distance = max(0, p.peak - a.base.position.y)
       land(a)
     } else {
       spring(p, 0, dt)
+      if(a.rig.modern){
+        a.neutral()
+        descend(a.rig,lift/a.height)
+      }
       a.body.position.y = lift / a.size
-      a.body.rotation.z = p.tilt * clamp(lift / a.height, 0, 1)
+      a.body.position.z = (carryDepth - a.base.position.z) / a.base.scale.z
+      a.body.rotation.z = p.tilt * smooth(lift / (a.height*.44))
       a.dark.scale.x = 1 - 0.53 * clamp(lift / a.height, 0, 1)
-      for (const [j, arm] of a.rig.arms.entries())
+      if(!a.rig.modern)for (const [j, arm] of a.rig.arms.entries())
         arm.rotation.z = damp(arm.rotation.z, (j ? 1 : -1) * (a.rig.cat ? 0.2 : 1.13), 12, dt)
+      a.rig.holdFlower?.()
       follow(a)
     }
     return true

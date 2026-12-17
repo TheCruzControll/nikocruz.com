@@ -2,11 +2,12 @@ import chatMarkup from '../../site/generated/chat.html?raw'
 import questionMarkup from '../../site/generated/question.html?raw'
 import guideMarkup from '../../site/generated/guide.html?raw'
 import './chat.css'
-import { interpret, validIntent } from './guide.mjs'
+import { interpret, propActions } from './guide.mjs'
+import { canAnswer, followUps, validReply } from './conversation.mjs'
 import { publishedProject } from './reading.mjs'
-import { reply } from './replies.mjs'
+import { answers, reply } from './replies.mjs'
 import { roster } from '../guys/roster.mjs'
-import { starter, names } from '../guys/kit.mjs'
+import { residentLook } from '../guys/kit.mjs'
 
 const skies = {
   sunset: ['#ffce99', '#fc9776', '#79442c', 115, '#a37e38'],
@@ -51,7 +52,6 @@ function applyChange(doc, target, key, hill) {
         kind: i % 7,
         x: 0.04 + 0.07 * i,
         depth: 0.23 + ((i * 0.17) % 0.62),
-        size: 1.3,
       })
   } else if (key === 'birds' || key === 'butterflies') env[key] = 3
   else if (key === 'breeze' || key === 'still') env.wind = key === 'still' ? 0 : 210
@@ -60,7 +60,7 @@ function applyChange(doc, target, key, hill) {
     if (!actor) return
     const spec = (doc.residents[actor.id] ??= {})
     if (outfit[key]) {
-      spec.look ??= starter(names.indexOf(actor.role))
+      spec.look ??= residentLook(actor.role)
       spec.look.color = outfit[key]
       return actor.name + ' in ' + key
     }
@@ -68,13 +68,22 @@ function applyChange(doc, target, key, hill) {
       spec.speed = key === 'faster' ? 180 : 55
       return actor.name + ' at ' + spec.speed + '% speed'
     }
-    if ((key === 'wave' || key === 'dance') && !['Boh Boh', 'Yuzu'].includes(actor.role)) {
+    if ((key === 'wave' || key === 'dance') && !['Boh Boh', 'Yuzu', 'Mitzi'].includes(actor.role)) {
       spec.sequence = [key === 'wave' ? 'wave' : 'groove']
       return actor.name + (key === 'wave' ? ' waving' : ' dancing')
     }
     return
   }
   return explain[key]
+}
+function visitProp(view, key, target) {
+  if (!view.encounters?.visit) return { error: 'Try that on the hill once the neighbors arrive.' }
+  if (target === 'none' || key === 'playRecord' || key === 'stopRecord')
+    return view.encounters.visit(key)
+  const cast = roster(view.doc)
+  const person = cast.find((a) => a.id === target) || cast.find((a) => a.role === target)
+  if (!person) return { error: target + ' isn’t on the hill.' }
+  return view.encounters.visit(key, person.id)
 }
 function paint(view, doc) {
   const { paper, sky, ink, typeSize, font } = doc.landscape
@@ -200,13 +209,14 @@ export function openChat(button, view) {
     actions = $('.visit-actions'),
     log = $('.conversation'),
     scroll = $('.ask-scroll')
-  const online = $('.online input')
+  const suggestions = $('.follow-ups')
+  const clear = $('.ask-clear')
   const status = $('.ask-status')
   const latest = $('.latest')
   let last = 'none',
+    previousProp = '',
     pending,
     context = ''
-  online.onchange = () => ($('small').hidden = !online.checked)
   let following = true,
     lastTop = 0
   function bottom() {
@@ -244,6 +254,8 @@ export function openChat(button, view) {
     }
   }
   function say(text, from = 'guide', source, url) {
+    suggestions.hidden = true
+    clear.hidden = false
     const line = entries[from].cloneNode(true)
     line.querySelector('p').textContent = text
     const a = line.querySelector('a')
@@ -256,13 +268,44 @@ export function openChat(button, view) {
     if (log.childElementCount > 40) log.firstChild.remove()
     if (following || from === 'question') bottom()
   }
+  function suggest(topic, previous) {
+    suggestions.replaceChildren()
+    for (const id of followUps(topic, previous)) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.textContent = answers[id].question
+      button.onclick = () => {
+        if (document.documentElement.dataset.chat === 'side') input.focus({ preventScroll: true })
+        else scroll.focus({ preventScroll: true })
+        ask(button.textContent)
+      }
+      suggestions.append(button)
+    }
+    suggestions.hidden = false
+    if (following) bottom()
+  }
+  clear.onclick = () => {
+    pending?.abort()
+    log.replaceChildren()
+    clear.hidden = suggestions.hidden = true
+    $('.ideas').hidden = false
+    input.value = context = previousProp = ''
+    last = 'none'
+    composer()
+    scroll.scrollTop = 0
+    input.focus({ preventScroll: true })
+  }
   function reset(all) {
     pending?.abort()
-    const doc = all ? base : edits.pop()
-    if (all) edits.length = 0
-    if (doc) paint(view, structuredClone(doc))
+    const entries = all ? edits.splice(0).reverse() : edits.splice(-1)
+    for (const entry of entries) {
+      for (const undo of entry.reverse.slice().reverse()) undo()
+      previousProp = entry.previousProp
+    }
+    if (all) previousProp = ''
+    if (all || entries.length) paint(view, structuredClone(all ? base : entries[0].doc))
     actions.hidden = !edits.length
-    say(all ? 'Back to Niko’s version.' : doc ? 'Undone.' : 'There’s nothing to undo yet.')
+    say(all ? 'Back to Niko’s version.' : entries.length ? 'Undone.' : 'There’s nothing to undo yet.')
   }
   actions.firstElementChild.onclick = () => reset(false)
   actions.lastElementChild.onclick = () => reset(true)
@@ -272,52 +315,44 @@ export function openChat(button, view) {
     composer()
     $('.ideas').hidden = true
     say(text, 'question')
-    const match = interpret(text, last)
-    if (match.refuse)
-      return say(
-        'I can only share public information or change this page temporarily.',
-        'guide',
-        'Contact Niko',
-        '/contact',
-      )
+    const match = interpret(text, last, previousProp, context)
+    if (match.refuse) {
+      context = ''
+      if (match.reason) say(match.reason)
+      else say('I can only share public information or change this page temporarily.', 'guide', 'Contact Niko', '/contact')
+      return suggest('unknown')
+    }
     if (match.target !== 'none') last = match.target
     if (!match.changes.length) {
       const card = publishedProject(text, base)
-      if (card) return say(card[0], 'guide', card[1], card[2])
-      if (/^(tell me more|more|how does it work|why)[?.!]*$/i.test(text))
-        match.topic =
-          {
-            studio: 'wardrobe',
-            design: 'inspiration',
-            characters: 'animation',
-            bio: 'interests',
-            runner: 'interests',
-            cats: 'characters',
-            projects: 'studio',
-          }[context] || 'unknown'
+      if (card) {
+        context = ''
+        return say(card[0], 'guide', card[1], card[2])
+      }
     }
     const controller = (pending = new AbortController())
     send.disabled = false
     send.dataset.busy = 'true'
     send.setAttribute('aria-label', 'Stop')
-    let intent = match
     try {
-      if (online.checked && match.topic === 'unknown' && !match.changes.length) {
+      let response
+      const useAI = canAnswer(text, match, context)
+      if (useAI) {
         try {
           status.textContent = 'Looking that up…'
           bottom()
           const { signal } = controller
           const info = await (await fetch('/api/hill', { signal })).json()
-          if (info.providers?.length) {
+          if (info.providers?.length && !signal.aborted) {
             const res = await fetch('/api/ask', {
               method: 'POST',
               signal,
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ prompt: text }),
+              body: JSON.stringify({ prompt: text, previous: context || undefined }),
             })
             if (res.ok) {
-              const result = await res.json()
-              if (validIntent(result)) intent = result
+              const data = await res.json()
+              if (validReply(data, answers)) response = data
             }
           }
         } catch {
@@ -325,33 +360,52 @@ export function openChat(button, view) {
         }
       }
       if (controller.signal.aborted) return
-      const { target, topic, changes } = intent
-      if (target !== 'none') last = target
+      const { target, changes } = match
       if (changes.includes('reset') || changes.includes('undo'))
         return reset(changes.includes('reset'))
       if (!changes.length) {
-        context = topic
+        const previous = context
+        const topic = response?.topic ?? match.topic
+        context = ['unknown', 'help', 'tools', 'sources', 'contact'].includes(topic) ? '' : topic
         const [answer, source, href] = reply(topic, base)
-        return say(answer, 'guide', source, href)
+        const message = topic === 'unknown' && answer === 'I don’t know.'
+          ? 'I don’t know that from Niko’s public notes. I can tell you about his work, projects or interests.'
+          : response?.answer ?? answer
+        say(message, 'guide', source, href)
+        if (useAI && !response) {
+          const label = document.createElement('small')
+          label.className = 'from-notes'
+          label.textContent = 'From Niko’s notes'
+          log.lastElementChild.querySelector('p').after(label)
+        }
+        return suggest(topic, previous)
       }
-      const applied = []
-      const previous = structuredClone(view.doc)
+      const applied = [], issues = []
       const doc = structuredClone({ landscape: {}, flowers: [], residents: {}, ...view.doc })
+      const entry = { doc: structuredClone(doc), previousProp, reverse: [] }
       for (const key of new Set(changes)) {
         if (controller.signal.aborted) break
-        const label = applyChange(doc, target, key, hill)
+        const prop = propActions.has(key) ? visitProp(view, key, target) : null
+        if (prop?.error) {
+          issues.push(prop.error)
+          continue
+        }
+        const label = prop ? prop.label : applyChange(doc, target, key, hill)
         if (!label) continue
         if (!applied.length) {
-          edits.push({ landscape: {}, flowers: [], residents: {}, ...previous })
+          edits.push(entry)
           if (edits.length > 15) edits.shift()
           actions.hidden = false
           if (following) bottom()
         }
         applied.push(label)
-        paint(view, structuredClone(doc))
-        if (changes.length > 1) await new Promise((resolve) => setTimeout(resolve, 240))
+        if (prop) {
+          entry.reverse.push(prop.undo)
+          previousProp = key.endsWith('Record') ? 'record' : key
+        } else paint(view, structuredClone(doc))
       }
-      if (applied.length) say(applied.join(' · ') + '. Only on this page.')
+      if (applied.length || issues.length)
+        say([applied.length ? applied.join(' · ') + '. Only on this page.' : '', ...issues].filter(Boolean).join(' '))
       else if (!controller.signal.aborted)
         say(
           'Try a sunset or larger type. Character changes work on the hill.',

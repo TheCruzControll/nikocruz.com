@@ -43,6 +43,24 @@ test('interruption preserves the departing pose, follows a moving target and end
   assert.equal(joint.position.y, -2)
   assert.equal(actor.fade, null)
 })
+test('a moving head carries its momentum into a turn and ends on the new pose', () => {
+  const hinge=new Group(), model=new Group()
+  const actor={model,rig:{modern:true,hinge,arms:[],forearms:[],ears:[]},joints:[model,hinge]}
+  const dt=1/60
+  blend(actor,dt)
+  hinge.rotation.y=.04
+  blend(actor,dt)
+  transition(actor,.2)
+  for(let i=0;i<34;i++){
+    hinge.rotation.y=-.3
+    model.rotation.y=2.85
+    blend(actor,dt)
+    if(!i)assert.ok(hinge.rotation.y>.06 && hinge.rotation.y<.09)
+    if(i===13)assert.ok(actor.fade,'a half turn needs more time than a nod')
+  }
+  assert.equal(actor.fade,null)
+  assert.ok(Math.abs(hinge.rotation.y+.3)<1e-5)
+})
 test('gallery-only alternatives do not enter the public clip library', () => {
   assert.ok(['run', 'idle', 'walk', 'roundhouse'].every((name) => name in clips))
   for (const name of Object.keys(candidates)) assert.ok(!(name in clips))

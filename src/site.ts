@@ -112,11 +112,10 @@ const clearing = select('.clearing')
 if (clearing) contactPage(clearing)
 const host = select('#art')
 if (host && live) {
-  import('./valley')
-    .then(({ mount }) => mount(host))
-    .catch(() => {
-      host.classList.remove('live')
-      host.classList.add('no-cast')
-    })
+  // Fetch both in parallel so the grass can respond while the models load.
+  const hill = import('./valley').then(({ mount }) => mount(host))
+  Promise.all([hill, import('./guys/scene.mjs')])
+    .then(([addResidents, { meet }]) => addResidents(meet))
+    .catch(() => host.classList.add('no-cast'))
 }
 setup()

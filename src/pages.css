@@ -69,13 +69,14 @@ header.showcase__bar::after {
   }
 }
 .speak:focus-visible,
+.story-link:focus-visible,
 .dismiss:focus-visible {
   outline-offset: 1px;
 }
-#top .speak {
+#top :is(.speak, .story-link) {
   min-height: 56px;
 }
-#top .speak:active {
+#top :is(.speak, .story-link):active {
   scale: 1;
 }
 #top .dismiss {
@@ -84,7 +85,7 @@ header.showcase__bar::after {
 #top .speech .hint {
   font-size: max(12px, 0.81em);
 }
-#top .speech .open-maker .hint {
+#top .speech :is(.open-maker, .story-link) .hint {
   font-size: 0.94em;
 }
 .grid {
@@ -233,6 +234,7 @@ header.showcase__bar::after {
   text-underline-offset: 0.14em;
 }
 .page-404 .opening,
+.page-projects .opening:only-child,
 .page-about .opening {
   min-height: 100svh;
 }

@@ -1,10 +1,20 @@
-import { roster, original } from '../guys/roster.mjs'
+import { roster } from '../guys/roster.mjs'
 import { author } from './animation.mjs'
-import { ask, make, button, range, group, select, textField, toggle, reset } from './ui.mjs'
+import { ask, make, button, range, group, select, textField, toggle, reset, notify } from './ui.mjs'
 import {
   names,
   starter,
-  options,
+  villageLook,
+  residentLook,
+  partsFor,
+  fits,
+  changeSpecies,
+  disposition,
+  strands,
+  fabrics,
+  complexions,
+  coats,
+  irises,
   ranges,
   traits,
   skinTones,
@@ -14,11 +24,17 @@ import {
 } from '../guys/kit.mjs'
 import { desktop, portrait } from '../guys/positions.mjs'
 import { lines } from '../guys/talk.mjs'
-import { drawCatalog } from '../guys/catalog-art.mjs'
+import { drawCatalog, faceIcon } from '../guys/catalog-art.mjs'
 import { choicesFor, moves, poses, settings } from './schema.mjs'
 
 const label = (k) => k[0].toUpperCase() + k.slice(1)
 const map = (values) => Object.fromEntries(values.map((v) => [v, v]))
+const portraits = new Map()
+function portraitFor(role) {
+  if (names.includes(role)) return '/cast/' + role.replaceAll(' ', '') + '.webp'
+  if (!portraits.has(role)) portraits.set(role, faceIcon(residentLook(role)))
+  return portraits.get(role)
+}
 export function tabs(parent, options, current, pick, cls = 'tabs') {
   const row = make('div', parent, null, cls)
   for (const option of options) {
@@ -41,7 +57,7 @@ export function cast(panel, s, book, render) {
     btn.setAttribute('aria-pressed', String(id === person?.id))
     btn.title = txt
     const img = make('img', btn)
-    img.src = '/cast/' + role.replaceAll(' ', '') + '.webp'
+    img.src = portraitFor(role)
     img.alt = txt
   }
   if (members.length < 12)
@@ -81,7 +97,7 @@ export function cast(panel, s, book, render) {
         s.part = 'Place'
         book.change(
           (d) => {
-            ;(d.cast ??= structuredClone(original)).push({ id, role, name })
+            ;(d.cast ??= structuredClone(roster(d))).push({ id, role, name })
             d.residents[id] = {
               desktop: { x: 50, depth: 47 },
               phone: { x: 47, depth: 45 },
@@ -110,16 +126,26 @@ export function cast(panel, s, book, render) {
   s.actor = name
   const { device } = s
   const spec = book.doc.residents[name] || {}
-  const recipe = spec.look || starter(names.indexOf(role))
+  const original = residentLook(role)
+  const recipe = spec.look || original
+  const modern = recipe.version === 3
+  const parts = partsFor(recipe)
+  // Keep explicitly saved classic looks on their original catalog.
+  const baseline = modern || original.version === 2 ? original : starter(Math.max(0, names.indexOf(role)))
   const edit = (fn, key = '', rebuild = false) =>
     book.change((d) => fn((d.residents[name] ??= {})), key && name + key, rebuild)
   const look = (k, value, redraw = false) =>
     edit(
       (obj) => {
-        obj.look ??= starter(names.indexOf(role))
-        obj.look[k] = value
-        if (JSON.stringify(obj.look) === JSON.stringify(starter(names.indexOf(role))))
-          delete obj.look
+        const current = obj.look || original
+        if (modern && k === 'head') {
+          obj.look = changeSpecies(current, value)
+          const adjusted = Object.keys(obj.look).filter(key => key !== 'head' && current[key] !== obj.look[key])
+          if (adjusted.length) notify('Adjusted ' + adjusted.join(', ') + ' to fit. Undo restores the previous look.')
+        } else if (modern && k === 'personality') {
+          obj.look = { ...current, ...disposition(value) }
+        } else obj.look = { ...current, [k]: value }
+        if (JSON.stringify(obj.look) === JSON.stringify(original)) delete obj.look
       },
       redraw ? '' : k,
       redraw,
@@ -139,7 +165,7 @@ export function cast(panel, s, book, render) {
       if (typeof next === 'string')
         book.change(
           (d) => {
-            ;(d.cast ??= structuredClone(original)).find((c) => c.id === name).name = next.slice(
+            ;(d.cast ??= structuredClone(roster(d))).find((c) => c.id === name).name = next.slice(
               0,
               32,
             )
@@ -208,6 +234,10 @@ export function cast(panel, s, book, render) {
     toggle(behaviour, 'Respond to the hill', spec.react !== false, (v) =>
       edit((a) => (a.react = v)),
     )
+    if (modern) {
+      for (const k of ['personality', 'subtype', 'hobby'])
+        select(behaviour, label(k), map(parts[k]), recipe[k], (v) => look(k, v, k === 'personality'))
+    }
     for (const k of traits)
       range(
         behaviour,
@@ -215,9 +245,9 @@ export function cast(panel, s, book, render) {
         ranges[k],
         recipe[k],
         (v) => look(k, v),
-        () => look(k, starter(names.indexOf(role))[k], true),
+        () => look(k, baseline[k], true),
       )
-    select(behaviour, 'Quirk', map(options.quirk), recipe.quirk, (v) => look('quirk', v))
+    select(behaviour, 'Quirk', map(parts.quirk), recipe.quirk, (v) => look('quirk', v))
     button(
       panel,
       'Remove resident',
@@ -242,13 +272,21 @@ export function cast(panel, s, book, render) {
       'quiet',
     )
   } else if (s.part === 'Style') {
+    if (role === 'Fashion')
+      button(panel, 'Use classic Niko', () => edit((a) => {
+        a.look = { ...villageLook }
+      }, '', true), 'quiet')
     const sets = {
       Tops: ['outfit', 'color'],
       Bottoms: ['bottoms'],
       Shoes: ['shoes'],
-      Head: ['head', 'skin', 'headSize', 'cheeks'],
+      Head: modern && recipe.head !== 'Human'
+        ? ['head', 'fur', 'markings', 'ears', 'tail', 'headSize', 'cheeks']
+        : ['head', 'skin', 'headSize', 'cheeks'],
       Hair: ['style', 'hair'],
-      Face: ['expression', 'mouth', 'eyes', 'glance'],
+      Face: modern
+        ? ['eyeset', 'iris', 'brow', 'nose', 'expression', 'mouth', 'eyes', 'glance']
+        : ['expression', 'mouth', 'eyes', 'glance'],
       Body: ['body', 'stature'],
       Accessories: ['hat', 'fit', 'prop', 'detail'],
       Pose: ['pose', 'tilt'],
@@ -267,6 +305,8 @@ export function cast(panel, s, book, render) {
           hat: 'Headwear',
           detail: 'Details',
           hair: 'Hair color',
+          eyeset: 'Eye shape',
+          iris: 'Eye color',
         }[k] || label(k),
       )
       if (ranges[k]) {
@@ -276,13 +316,16 @@ export function cast(panel, s, book, render) {
           ranges[k],
           recipe[k],
           (v) => look(k, v),
-          () => look(k, starter(names.indexOf(role))[k], true),
+          () => look(k, baseline[k], true),
         )
         continue
       }
-      const palette = { hair: hairPalette, color: colors, skin: skinTones }[k]
+      const palette = modern
+        ? { hair: strands, color: fabrics, skin: complexions, fur: coats, iris: irises }[k]
+        : { hair: hairPalette, color: colors, skin: skinTones }[k]
       const grid = make('div', section, null, palette ? 'swatches' : 'tiles')
-      for (const value of options[k]) {
+      for (const value of parts[k]) {
+        if (modern && !fits(recipe.head, k, value)) continue
         const tile = button(grid, '', () => look(k, value, true))
         tile.dataset.part = k
         tile.dataset.pick = value
@@ -294,7 +337,7 @@ export function cast(panel, s, book, render) {
             palette[value] || 'conic-gradient(#d15234,#ebce83,#88b281,#6489bc,#d15234)'
         else {
           make('canvas', tile).setAttribute('aria-hidden', 'true')
-          make('span', tile, k === 'outfit' ? catalog[names.indexOf(value)][2] : value)
+          make('span', tile, !modern && k === 'outfit' ? catalog[names.indexOf(value)]?.[2] ?? value : value)
         }
       }
       drawCatalog(grid.querySelectorAll('canvas'), recipe)

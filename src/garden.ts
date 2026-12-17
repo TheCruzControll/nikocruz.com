@@ -11,7 +11,7 @@ export type Seed = {
   instant: boolean
   height?: number
 }
-export const limits = { name: 10, border: 18 }
+export const limits = { name: 40, border: 72 }
 export const seeds: Seed[] = []
 let serial = 0
 export const changes = new EventTarget()

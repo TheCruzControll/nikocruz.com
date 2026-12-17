@@ -3,8 +3,10 @@ import { cookieName } from './passkeys.mjs'
 import { page } from './pages.mjs'
 import { DurableObject } from 'cloudflare:workers'
 import { networkKey } from './identity.mjs'
-import { valid, modelFor, models } from '../src/guys/kit.mjs'
-import { generate, available, guideVisitor } from './generate.mjs'
+import { valid, modelFor } from '../src/guys/kit.mjs'
+import { localTurn, validContext } from '../src/guys/draft-tools.mjs'
+import { question, referenceNotes, directions, replySchema, checkedAnswer } from './answers.mjs'
+import { generate, available, automaticModel, structured } from './generate.mjs'
 const day = 86400000,
   minute = 60000
 const uuid = (x) =>
@@ -180,8 +182,8 @@ export class Hillside extends DurableObject {
         // Each attempt, including timeouts, reserves a full cent from a rolling $1 allowance.
         return (
           this.throttle('ai', who, net, now, [
-            ['person', who, 30000, 1],
-            ['network', net, 30000, 1],
+            // Let a visitor ask a follow-up while keeping the same daily and monthly caps.
+            ...(data?.chat ? [] : [['person', who, 30000, 1], ['network', net, 30000, 1]]),
             ['network', net, day, 3],
             ['', null, minute, 4],
             ['', null, day, 15],
@@ -384,38 +386,45 @@ export async function handle(request, env, send = fetch) {
     request.headers.get('Sec-Fetch-Site') === 'cross-site'
   )
     return answer(fail('denied', 403))
-  const data = await read(request)
+  const data = await read(request, ai ? 4096 : maxBytes)
   if (chat) {
-    if (
-      typeof data?.prompt !== 'string' ||
-      Object.keys(data).length !== 1 ||
-      !data.prompt.trim() ||
-      data.prompt.length > 260
-    )
-      return answer(await visit('bad'))
+    const turn = question(data)
+    if (!turn) return answer(await visit('bad'))
     const enabled = available(env, url.origin)
-    const model = models.find((m) => enabled.includes(m.provider))
+    const model = automaticModel(enabled)
     if (!model) return answer(fail('unavailable', 503))
     const reservation = await visit('ai', { chat: true })
     if (reservation.status !== 200) return answer(reservation)
-    const result = await guideVisitor(env, model, data.prompt, send)
-    return answer(result ? ok(result) : fail('unavailable', 503))
+    const notes = referenceNotes(turn, await book().published())
+    const input = JSON.stringify({ question: turn.prompt, previous: turn.previous, notes })
+    const result = await structured(env, model, 'low', input, send, directions, replySchema(notes), 'portfolio_answer', 1024)
+    const reply = checkedAnswer(result, notes)
+    return answer(reply ? ok(reply) : fail('unavailable', 503))
   }
   if (ai) {
-    const model = modelFor(data?.model, data?.effort)
+    const enabled = available(env, url.origin)
+    const automatic = data?.context && !Object.hasOwn(data, 'model') && !Object.hasOwn(data, 'effort')
+    const effort = automatic ? 'low' : data?.effort
+    const model = automatic ? automaticModel(enabled) : modelFor(data?.model, effort)
     if (
-      !model ||
-      Object.keys(data).length !== 3 ||
+      (!automatic && !model) ||
+      (Object.hasOwn(data, 'context')
+        ? Object.keys(data).length !== (automatic ? 2 : 4) || !validContext(data.context)
+        : Object.keys(data).length !== 3) ||
       typeof data.prompt !== 'string' ||
       !data.prompt.trim() ||
       data.prompt.length > 220
     )
       return answer(await visit('bad'))
-    if (!available(env, url.origin).includes(model.provider))
+    if(data.context){
+      const local=localTurn(data.prompt,data.context)
+      if(local.notice||local.history)return answer(await visit('bad'))
+    }
+    if (!model || !enabled.includes(model.provider))
       return answer(fail('unavailable', 503))
     const reservation = await visit('ai')
     if (reservation.status !== 200) return answer(reservation)
-    const result = await generate(env, model, data.effort, data.prompt.trim(), send)
+    const result = await generate(env, model, effort, data.prompt.trim(), send, data.context)
     return answer(result ? ok(result) : fail('unavailable', 503))
   }
   return answer(await visit(method, data))

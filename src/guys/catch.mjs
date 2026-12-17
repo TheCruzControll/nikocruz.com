@@ -5,12 +5,16 @@ import { shadow } from './pose.mjs'
 const { clamp, lerp } = T.MathUtils
 const { min, max, abs, sign, sin } = Math
 import { integrate, toss } from './physics.mjs'
-function stripe() {
+export function stripe() {
   const geo = new T.SphereGeometry(1, 24, 14)
   geo.clearGroups()
   for (let row = 0; row < 14; row++) {
     const start = row ? 72 + 144 * (row - 1) : 0
-    geo.addGroup(start, row === 0 || row === 13 ? 72 : 144, row === 5 || row === 6 ? 1 : 0)
+    // Consecutive latitude bands with one material share a draw call.
+    const index = row === 5 || row === 6 ? 1 : 0
+    const count = row === 0 || row === 13 ? 72 : 144
+    if (geo.groups.at(-1)?.materialIndex === index) geo.groups.at(-1).count += count
+    else geo.addGroup(start, count, index)
   }
   return new T.Mesh(
     geo,
@@ -33,14 +37,14 @@ export function playCatch(scene, people, dimensions, talk) {
     radius,
     flight,
     motion,
-    depth,
+    floor,
     pass = 0,
     round = 0
   function setStage(value) {
     stage = value
     host.dataset.ball = value
   }
-  const free = (a) => !!a && a.directionSettings?.react !== false && !a.play && people.has(a.name)
+  const free = (a) => !!a && a.directionSettings?.react !== false && !a.play && !a.perch && !a.encounter && people.has(a.name)
   const wants = (a) =>
     !a.guest || decide(a.guest.recipe, 'catch', { tired: a.fatigue, avoid: a.avoid }) === 'catch'
   function reset(wait = 13) {
@@ -126,7 +130,7 @@ export function playCatch(scene, people, dimensions, talk) {
     if (miss) end.x += sign(to.u - from.u) * min(to.size * 0.96, w * 0.068)
     flight = clamp(0.72 + abs(end.x - pos.x) / w, 0.81, 1.37)
     motion = toss(pos, end, flight, min(h * 0.168, 1.55 * max(from.size, to.size)))
-    depth = to.d
+    floor = to.base.position.y
     setStage('flight')
     age = 0
   }
@@ -136,7 +140,7 @@ export function playCatch(scene, people, dimensions, talk) {
     a.catching = false
     if (stage === 'wind' && a === from) {
       motion = { vx: sign(to.u - from.u) * 0.37, vy: 0, gravity: 6.5 }
-      depth = from.d
+      floor = from.base.position.y
       setStage('loose')
       age = 0
     } else if (stage === 'flight' && a === to) {
@@ -145,7 +149,7 @@ export function playCatch(scene, people, dimensions, talk) {
     } else if (stage === 'wind' && a === to) {
       // Thrower still has the ball and lets go after losing their partner.
       motion = { vx: 0, vy: 0, gravity: 6.5 }
-      depth = from.d
+      floor = from.base.position.y
       setStage('loose')
       age = 0
     }
@@ -166,7 +170,7 @@ export function playCatch(scene, people, dimensions, talk) {
       pos.copy(reach(from, to, stretch - 0.26 * absorb, wind, absorb))
       reach(to, from, stretch * 0.64)
       to.rig.hinge.rotation.y += sign(from.u - to.u) * 0.17 * hold(t, 0.02, 0.61, 0.15)
-      depth = from.d
+      floor = from.base.position.y
       if (t >= 1) launch()
     } else {
       const travel = stage === 'flight' ? min(dt, flight - (age - dt)) : dt
@@ -194,17 +198,16 @@ export function playCatch(scene, people, dimensions, talk) {
       }
       if (stage === 'loose') {
         const u = pos.x / d.w + 0.5
-        const ground = d.sky(u) * d.h * (1 - depth) + radius
+        const ground = min(floor,d.sky(u)*d.h)+radius
         if (pos.y < ground) {
           pos.y = ground
-          const slope = ((d.sky(u + 0.004) - d.sky(u - 0.004)) * d.h * (1 - depth)) / (0.008 * d.w)
           if (motion.vy < -0.61) {
             d.impact(pos.x, pos.y - radius, 0.59, sign(motion.vx))
             motion.vy *= -0.54
             motion.vx *= 0.66
           } else {
             motion.vy = 0
-            motion.vx = (motion.vx - motion.gravity * slope * dt) * Math.exp(-dt * 1.35)
+            motion.vx *= Math.exp(-dt * 1.35)
           }
         }
         for (const a of [from, to])
@@ -223,7 +226,7 @@ export function playCatch(scene, people, dimensions, talk) {
     }
     pos.z = -0.33
     ball.rotation.z -= dt * (motion?.vx || 1) * 1.97
-    const h = d.h * d.sky(pos.x / d.w + 0.5) * (1 - depth)
+    const h = min(floor,d.h*d.sky(pos.x/d.w+.5))
     shade.position.set(pos.x, h, -0.52)
     const s = ball.scale.x * (1.5 - 0.98 * clamp((pos.y - h) / 1.27, 0, 1))
     shade.scale.set(s, s * 0.88, s)

@@ -1,25 +1,33 @@
 import { topics } from './guide.mjs'
+import { profileTopics } from './profile.mjs'
 
-// Only these plain-text fields and a local source link enter the guide. Never
-// index project prose, captions, editorial notes or private editor drafts.
+const answerIDs = new Set([...topics, ...profileTopics])
+const repositories = new Set([
+  'https://github.com/TheCruzControll/DungeonMasters',
+  'https://github.com/TheCruzControll/boris-v2/tree/main',
+  'https://github.com/TheCruzControll/performance-coach#performance-coach',
+])
+
+// Answers are plain text with an optional site or approved repository link.
+// Never index project prose, captions, editorial notes or private drafts.
 export function readAnswers(markdown) {
   const answers = {}
   for (const section of markdown.replaceAll('\r\n', '\n').split(/^## /m).slice(1)) {
     const [id, question, answer, source, ...extra] = section.trim().split(/\n\s*\n/)
-    const link = source?.match(/^\[([^\]]+)\]\((\/(?!\/)[a-z0-9/#-]*)\)$/)
+    const link = source?.match(/^\[([^\]]+)\]\(([^)]+)\)$/)
     if (
-      !topics.includes(id) ||
+      !answerIDs.has(id) ||
       answers[id] ||
       !question ||
       !answer ||
       extra.length ||
       answer.length > 360 ||
-      (source && !link)
+      (source && (!link || (!/^\/(?!\/)[a-z0-9/#-]*$/.test(link[2]) && !repositories.has(link[2]))))
     )
       throw Error('Check the chat answer for ' + id)
     answers[id] = { question, answer, label: link?.[1], href: link?.[2] }
   }
-  for (const id of topics) if (!answers[id]) throw Error('Missing chat answer for ' + id)
+  for (const id of answerIDs) if (!answers[id]) throw Error('Missing chat answer for ' + id)
   return answers
 }
 

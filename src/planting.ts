@@ -100,7 +100,7 @@ export function meadow(weather: Weather, scene: T.Scene) {
       if (b.airborne) continue
       // Let the latest burst stand out. Earlier blossoms ease back to
       // the size of the wildflowers growing between the blades.
-      const target = 1 - Math.max(0, flowers.length - 4 - i) * 0.07
+      const target = Math.max(0.58, 1 - Math.max(0, flowers.length - 4 - i) * 0.07)
       if (b.age < 1 || b.emphasis !== target) {
         b.emphasis = T.MathUtils.damp(b.emphasis, target, 18, dt)
         if (Math.abs(b.emphasis - target) < 0.002) b.emphasis = target

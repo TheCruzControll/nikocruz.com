@@ -1,4 +1,6 @@
+import { skyline, layerAt } from './guys/ground.mjs'
 import { view } from './edition.mjs'
+import { bladeHeight, meadowUnit, wildflower } from './guys/positions.mjs'
 import * as T from 'three'
 import { generator } from './layout'
 import { wind, weatherUniforms, type Weather } from './field'
@@ -8,29 +10,6 @@ import { limits, plant } from './garden'
 const { sin, cos, max, min } = Math
 const { smoothstep, clamp, damp } = T.MathUtils
 export type Layout = { width: number; height: number; scale: number; stacked: boolean }
-type Bank = 'near' | 'far'
-
-function crest(u: number, bank: Bank, tall: boolean) {
-  const rough = 0.006 * sin(u * 25 + 1.43) + 0.003 * sin(44 * u + 0.15) + 0.0013 * sin(u * 92)
-  if (bank === 'near')
-    return max(
-      0.024,
-      0.277 +
-        0.068 * sin((u + 0.007) * 5.45) -
-        0.183 * smoothstep(u, 0.38, 0.89) +
-        rough -
-        (tall ? 0.038 : 0),
-    )
-  if (tall)
-    return 0.18 + 0.315 * smoothstep(u, 0.234, 1.12) + 0.011 * sin(u * 16 + 1.2) - rough * 0.62
-  return (
-    0.182 +
-    0.493 * smoothstep(u, 0.277, 1.074) +
-    0.016 * sin(u * 15 + 1.2) +
-    0.014 * sin(u * 24.1 + 0.76) -
-    rough * 0.52
-  )
-}
 
 const bladeVertex =
   wind +
@@ -42,19 +21,21 @@ varying vec3 tone;
 void main(){
  float t=position.y;
  vec3 p=foot.xyz;
- vec2 tip=p.xy+vec2(bend.y,.87)*foot.w;
- vec3 press=brush(tip);
+ vec2 tip=p.xy+vec2(bend.y,.87)*foot.w*bladeHeight;
+ vec3 press=brush(tip,1.5);
  float wave=gust(vec3(.77*tip,p.z));
- float a=bend.y + t*(bend.z+.6*wave + press.x*1.12);
+ float a=clamp(bend.y + t*(bend.z+.6*wave + press.x*1.32),-1.32,1.32);
  vec2 tangent=vec2(sin(a),cos(a));
  vec2 normal=vec2(tangent.y,-tangent.x);
- p.xy += tangent*t*foot.w*bladeHeight * (1.-.4*press.z*t);
+ p.xy += tangent*t*foot.w*bladeHeight * (1.-.32*press.z*t);
  p.xy += normal*position.x*bend.x*(1.-t*t);
  p.z += .027*t;
  float glint=sin(bend.w+t*1.7);
  float lit=t*t;
- tone=paint*(.48+.62*t+.095*glint*position.x)+vec3(.09,.077,.035)*lit;
- tone+=vec3(.18,.137,.033)*(max(-wave,.0)+press.z)*t;
+ tone=paint*(.931+.084*t+.014*glint*position.x)+vec3(.017,.021,.009)*lit;
+ tone+=vec3(.104,.084,.028)*max(-wave,.0)*t;
+ // The parted blades expose their darker roots and catch light on the tips.
+ tone+=press.z*(vec3(.16,.14,.05)*lit-.22*paint*(1.-t));
  gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
 }`
 const pigment = `
@@ -62,30 +43,34 @@ uniform vec3 tint;
 varying vec3 tone;
 void main(){
  float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))))-.5;
- gl_FragColor=vec4(tone*tint+grain*.039,1.);
+ gl_FragColor=vec4(tone*tint+grain*.014,1.);
 }`
 
-function hue(u: number, d: number, near: boolean) {
+function hue(u: number, d: number) {
   const undulation =
     sin(u * 12.8 + d * 4.2) * 0.63 + sin(18.6 * u + 7 * d) * 0.22 + sin(42 * u - d * 5) * 0.15
   const band = 0.5 + 0.5 * cos(d * 8.4 + 2 * undulation + 4 * u)
   const light = 0.53 + 0.19 * undulation + 0.28 * band
-  const sun = near ? 1.02 - 0.51 * d : 1.15 - 0.34 * d
+  const sun = 1.12 - 0.57 * d
   const amber = smoothstep(light, 0.65, 0.98) * (0.48 + 0.52 * sin(18 * u + d * 5))
   return [
-    ((near ? 0.172 : 0.248) + light * 0.444 + amber * 0.116) * sun,
+    (0.201 + light * 0.444 + amber * 0.116) * sun,
     (0.5 + light * 0.333 + amber * 0.038) * sun,
-    ((near ? 0.102 : 0.128) + light * 0.125 + 0.06 * (1 - d)) * sun,
+    (0.112 + light * 0.125 + 0.06 * (1 - d)) * sun,
   ]
 }
 
-function hillside(layout: Layout, bank: Bank, weather: Weather) {
+function hillside(layout: Layout, weather: Weather) {
   const { scale, width, height, stacked } = layout
   const w = width / scale,
     h = height / scale,
     bottom = 0
-  const near = bank === 'near'
-  const random = generator(near ? 944 : 3016)
+  const unit = meadowUnit({ tall: stacked, width, height, scale })
+  const turf = clamp(unit * 7.6, .51 * h, h)
+  // Tall phone screens add vertical space without making the legs longer.
+  // Size the blades along the path to the cast and keep their brushed area.
+  const pathHeight = min(1, (unit * 9.8) / turf)
+  const random = generator(944)
   const ground = new T.BufferGeometry()
   const v: number[] = [],
     t: number[] = [],
@@ -94,14 +79,14 @@ function hillside(layout: Layout, bank: Bank, weather: Weather) {
     rows = 24
   for (let i = 0; i <= columns; i++) {
     const u = i / columns
-    const q = crest(u, bank, stacked)
+    const q = skyline(u, stacked)
     for (let j = 0; j <= rows; j++) {
       const d = j / rows
       const k = v.length / 3,
         b = k - rows - 1
-      v.push((u - 0.5) * w, bottom + h * q * (1 - d), near ? -2.4 : -4.12)
-      const shade = hue(u, d, near)
-      t.push(shade[0] * 0.72, shade[1] * 0.79, shade[2] * 0.94)
+      v.push((u - 0.5) * w, bottom + h * q * (1 - d), -2.4)
+      const shade = hue(u, d)
+      t.push(shade[0] * 0.907, shade[1] * 0.917, shade[2] * 0.988)
       if (i && j) faces.push(b - 1, b, k, k, k - 1, b - 1)
     }
   }
@@ -118,7 +103,10 @@ function hillside(layout: Layout, bank: Bank, weather: Weather) {
       fragmentShader: pigment,
     }),
   )
-  const count = Math.floor((near ? 44000 : 55000) * clamp(width / 1130, 0.43, 1.35))
+  // Keep the same blade budget and colors per tuft. Near the crest the
+  // short blades need separate roots to keep coverage when brushed flat.
+  const count = Math.floor(51300 * clamp(width / 1130, 0.43, 1.35))
+  const scatter = generator(207)
   const feet = new Float32Array(4 * count),
     bends = new Float32Array(4 * count),
     colors = new Float32Array(3 * count)
@@ -126,40 +114,44 @@ function hillside(layout: Layout, bank: Bank, weather: Weather) {
   const px = 1 / scale
   let k = 0
   while (k < count) {
-    const u = near ? random() * 1.07 - 0.035 : random() * 0.65 + 0.382
-    const q = crest(u, bank, stacked)
+    const u = random() * 1.07 - 0.035
+    const q = skyline(u, stacked)
     const d = random() ** 1.22
     const baseY = bottom + q * h * (1 - d)
-    if (!near && q * (1 - d) < crest(u, 'near', stacked) - 0.025) continue
     const rootX = (u - 0.5) * w
-    const tone = hue(u, d, near)
+    const tone = hue(u, d)
     const clump =
       0.82 +
       0.13 * sin(15 * rootX + 9 * d) * cos(10 * rootX - 26 * d) +
       0.08 * sin(5 * rootX - 14 * d)
     const tilt =
       0.125 * sin(4.1 * rootX + d * 5) + 0.13 * sin(9.2 * rootX - 11.9 * d) + rand() * 0.23
-    const size = h * (near ? 0.023 + 0.091 * d ** 1.46 : 0.007 + 0.048 * d ** 1.88) * clump
+    const upper = 1 - smoothstep(d, .27, .72)
+    const bladeScale = pathHeight + (1 - pathHeight) * smoothstep(d, .75, .92)
+    const rise = stacked
+      ? .0096 + .024 * d ** 2 + .031 * d ** 9
+      : .0132 + .037 * d ** 2 + .021 * d ** 9
+    const size = turf * (rise + .012 * upper) * clump
     const length = size * (0.78 + random() * 0.76)
-    const weight = clump * (0.84 + 0.39 * random())
+    const weight = (1 + (clump - 1) * .55) * (0.965 + 0.076 * random())
     const tuft = 3 + random() * 4
     for (let j = 0; j < tuft && k < count; j++, k++) {
       const fan = rand()
-      const gold = random() < 0.064
+      const gold = random() < 0.032
       const a = k * 4,
         c = k * 3
-      feet[a] = rootX + fan * length * 0.42
-      feet[a + 1] = baseY + length * rand() * 0.38
-      feet[a + 2] = (near ? -2.19 : -3.98) + d * 1.18 + random() * 0.06
-      feet[a + 3] = length * (0.61 + random() * 0.63)
+      feet[a] = rootX + fan * length * .42 + (scatter() - .5) * length * 1.26 * upper
+      feet[a + 1] = min(q * h, baseY + length * rand() * (.38 + .85 * upper))
+      feet[a + 2] = layerAt(d) + random() * 0.06
+      feet[a + 3] = length * (0.61 + random() * 0.63) * bladeScale
       bends[a] =
-        (0.47 + random() * 0.81) *
-        max(0.48 * px, (near ? 0.00125 : 0.00102) * h * (1.03 + d * 0.51))
+        (0.47 + random() * 0.81) * (1 + .19 * upper) / bladeScale *
+        max(0.48 * px, 0.00209 * (.46 * h + .61 * turf) * (1.03 + d * 0.51))
       bends[a + 1] = tilt + fan * 0.52
       bends[a + 2] = fan * 0.75 + 0.54 * rand()
       bends[a + 3] = random() * 6.28
-      const v = weight * (0.9 + random() * 0.4)
-      colors[c] = (tone[0] + (gold ? 0.21 : 0.01)) * v
+      const v = weight * (0.993 + random() * 0.093)
+      colors[c] = (tone[0] + (gold ? 0.162 : 0.01)) * v
       colors[c + 1] = (tone[1] + (gold ? 0.078 : 0)) * v
       colors[c + 2] = (tone[2] + (gold ? 0.1 : 0)) * v
     }
@@ -191,20 +183,19 @@ function hillside(layout: Layout, bank: Bank, weather: Weather) {
   return [earth, grass]
 }
 
-function drift(layout: Layout, bank: Bank) {
+function drift(layout: Layout) {
   const { width, height, scale, stacked } = layout
-  const near = bank === 'near'
-  const rand = generator(near ? 721 : 336)
+  const rand = generator(721)
   const w = width / scale,
     h = height / scale
   const points: number[] = [],
     colors: number[] = [],
     sizes: number[] = []
-  const count = (near ? 31 : 27) * (stacked ? 0.57 : 1)
+  const count = 48 * (stacked ? 0.57 : 1)
   for (let j = 0; j < count; j++) {
-    const at = near ? rand() : 0.455 + rand() * 0.56
-    const rise = crest(at, bank, stacked)
-    const center = rise * (1 - rand() ** 1.34 * (near ? 0.89 : 0.71))
+    const at = rand()
+    const rise = skyline(at, stacked)
+    const center = rise * (1 - rand() ** 1.34 * 0.89)
     const orange = rand() < 0.54
     const p = rand()
     const tint = orange
@@ -216,19 +207,19 @@ function drift(layout: Layout, bank: Bank) {
     const heads = 2 + rand() ** 2 * 30
     for (let q = 0; q < heads; q++) {
       const u = at + extent * (rand() + rand() + rand() - 1.5) * 2
-      const r = crest(u, bank, stacked)
+      const r = skyline(u, stacked)
       const y =
         center +
         (r - rise) * 0.82 +
         (0.006 + 0.065 * (rise - center)) * (rand() + rand() + rand() - 1.5)
-      if (y <= 0 || y > r + 0.005 || (!near && y < crest(u, 'near', stacked))) continue
+      if (y <= 0 || y > r + 0.005) continue
       const d = 1 - y / r
-      const z = (near ? -2.01 : -3.69) + 1.19 * d
+      const z = layerAt(d) - .044
       const tone = 0.78 + rand() * 0.32
       points.push((u - 0.5) * w, y * h, z)
       colors.push(tint[0] * tone, tint[1] * tone, tint[2] * tone)
       sizes.push(
-        (near ? 1.4 : 1.23) *
+        1.28 *
           (1 + 2.76 * d) *
           (0.72 + rand() * 0.93) *
           clamp(height / 800, 0.78, 1.36) *
@@ -268,33 +259,47 @@ export function hills(scene: T.Scene, weather: Weather) {
     h = 1,
     tall = false,
     sequence = 0,
-    limit = 1
-  const farCrest = (u: number) => crest(u, 'far', tall)
-  const nearCrest = (u: number) => crest(u, 'near', tall)
-  const sky = (u: number) => max(nearCrest(u), farCrest(u))
+    limit = 1,
+    unit = 1
+  const sky = (u: number) => skyline(u, tall)
   const at = (p: T.Vector2) => p.y / h <= sky(p.x / w + 0.5) + 0.026
-  function visitor(index: number, u: number, v: number, seed: number) {
+  function visitor(index: number, u: number, v: number, seed: number, customSize?: number) {
     const rand = generator(30889 + seed)
-    const radius = limit * (0.118 + rand() * 0.055)
-    const reach = limit * (0.59 + rand() * 0.36)
+    let radius = limit * (0.118 + rand() * 0.055)
+    let reach = limit * (0.59 + rand() * 0.36)
     const x = (u - 0.5) * w,
       y = v * h
     const lean = (rand() - 0.5) * 0.45
+    // Flowers planted uphill belong behind residents lower on the slope.
+    const depth = clamp(1 - v / sky(u), 0, 1)
+    const z = customSize === undefined ? layerAt(depth) + .03 + rand() * .025 : .08 + rand() * .1
+    const phase = rand() * 6.28
+    if (customSize === undefined) {
+      // Newly sown flowers follow the existing meadow at the same depth.
+      const bloom = wildflower({
+        length: reach,
+        radius: radius * (.49 + .22 * depth + .07 * sin(phase)),
+        phase,
+      }, unit)
+      radius = bloom.radius
+      reach = bloom.length
+    } else radius *= customSize
     const ceiling = (tall ? 0.516 : u < 0.54 ? 0.454 : 0.81) * h
     const length = min(reach, max(0.27, ceiling - y))
     const f = sprig(
       2 + index,
       x - length * sin(lean),
       y + length * cos(lean),
-      0.08 + rand() * 0.1,
+      z,
       length,
       radius,
       lean,
-      rand() * 6.28,
+      phase,
     )
     if (f.head) f.head.rotation.x = -0.12 - rand() * 0.46
     return f
   }
+  const blooms: Stalk[] = []
   let fixed: Stalk[] = []
   let amount = 1
   function tune() {
@@ -309,13 +314,16 @@ export function hills(scene: T.Scene, weather: Weather) {
           ink.set(0.25 + c.r * 1.6, 0.25 + c.g * 1.26, 0.25 + c.b * 2.7)
         } else ink.set(1, 1, 1)
       }
-      if (uniforms.bladeHeight) uniforms.bladeHeight.value = (s.height ?? 100) / 100
+      if (uniforms.bladeHeight) uniforms.bladeHeight.value = (s.height ?? bladeHeight) / 100
     }
-    fixed = (view.doc.flowers || []).map((f: any, i: number) => {
-      const stalk = visitor(f.kind, f.x, sky(f.x) * (1 - f.depth), i + 300)
-      stalk.radius *= f.size
-      return stalk
-    })
+    fixed = (view.doc.flowers || []).map((f, i) =>
+      visitor(f.kind, f.x, sky(f.x) * (1 - f.depth), i + 300, f.size),
+    )
+    // Limit inspections to flowers that are actually drawn, including owner plants.
+    blooms.length = 0
+    for (const [i, f] of plants.entries())
+      if (f.head && (i * 0.61803398875) % 1 < amount) blooms.push(f)
+    blooms.push(...fixed)
   }
   function resize(layout: Layout) {
     const { width, height, scale, stacked } = layout
@@ -331,75 +339,54 @@ export function hills(scene: T.Scene, weather: Weather) {
     surfaces = []
     plants.length = 0
     const rand = generator(4221)
-    for (const bank of ['far', 'near'] as const) {
-      surfaces.push(...hillside(layout, bank, weather), drift(layout, bank))
-      const near = bank === 'near'
-      const count = (near ? 51 : 32) * (tall ? 0.53 : 1)
-      for (let i = 0; i < count; i++) {
-        const u = near ? rand() : 0.48 + 0.53 * rand()
-        const c = crest(u, bank, tall)
-        const d = rand() ** 0.84
-        const offset = c * (1 - d) + (0.083 * rand() - 0.019) * (near ? 1 : 0.35)
-        if (!near && offset < crest(u, 'near', tall) + 0.02) continue
-        const oat = rand() < 0.42
-        const z = (near ? -1.94 : -3.68) + d * 1.18
-        const radius = (near ? 0.039 : 0.016) * (1.03 + 2.4 * d) * (0.48 + rand() * 0.7)
-        const type = oat ? -1 : rand() < 0.4 ? 0 : 1
-        const length = (near ? 0.42 : 0.19) + rand() * 0.3 + d * 0.53
-        plants.push(
-          sprig(
-            type,
-            (u - 0.5) * w,
-            offset * h,
-            z,
-            length,
-            radius,
-            rand() * 0.64 - 0.32,
-            rand() * 6.28,
-          ),
-        )
-      }
+    surfaces.push(...hillside(layout, weather), drift(layout))
+    function scatter(oatChance: number) {
+      const u = rand()
+      const depth = .16 + rand() ** .89 * .82
+      const oat = rand() < oatChance
+      const radius = .032 * (1.03 + 2.27 * depth) * (.48 + rand() * .7)
+      const type = oat ? -1 : rand() < .4 ? 0 : 1
+      const length = .33 + rand() * .3 + depth * .53
+      const lean = rand() * .64 - .32
+      plants.push(sprig(type, (u-.5)*w, sky(u)*(1-depth)*h+length*cos(lean),
+        layerAt(depth)-.058, length, radius, lean, rand()*6.28))
     }
+    const count = tall ? 39 : 72
+    for (let i = 0; i < count; i++) scatter(.41)
+    // Frame the playing area with small clumps along the one horizon.
+    // Leave room behind the bench and around the opening greeting.
+    const firstBorder = plants.length
     const edge = [
-      [0.03, 0.058, 0.155, 0.21],
-      [0.19, 0.025, 0.099, -0.13],
-      [0.064, 0.071, 0.124, 0.22],
-      [0.274, 0.049, 0.094, -0.12],
-      [0.39, -0.038, 0.135, 0.28],
-      [0.66, 0.073, 0.158, 0.2],
-      [0.83, 0.03, 0.108, -0.11],
-      [0.93, 0.086, 0.19, -0.16],
-      [0.964, 0.032, 0.082, 0.31],
+      [.021,.036,.14, .21], [.056,.018,.086,-.09], [.191,.024,.093,-.13],
+      [.265,.046,.105,-.08], [.374,-.018,.076,.29], [.451,.027,.092,-.18],
+      [.606,.025,.081,.16], [.634,.061,.127,-.19], [.696,.015,.08,.2],
+      [.949,.032,.104,-.13], [.979,.062,.143,.21],
     ]
-    for (const [i, [u, up, r, a]] of edge.entries()) {
-      const y = crest(u, 'near', tall) * h + up * h
-      if (y < 0.12 || (tall && (i === 1 || i === 3 || i === 8))) continue
-      plants.push(
-        sprig(
-          i % 3 === 1 ? 1 : 0,
-          (u - 0.5) * w,
-          y,
-          -1.75,
-          0.9 + rand() * 0.39,
-          r * limit,
-          a,
-          i * 1.39,
-        ),
-      )
+    for (const [i,[u,up,r,lean]] of edge.entries()) {
+      if(tall && ![0,3,5,7,8,10].includes(i))continue
+      const y=sky(u)*h+up*limit*5
+      plants.push(sprig(i%3===1?1:0,(u-.5)*w,y,layerAt(0)+.018,
+        .86+rand()*.39,r*limit*.88,lean,i*1.39))
     }
-    const ridgeFlowers = [
-      [tall ? 0.723 : 0.645, 0.21, 0.084, 1, 0.19],
-      [0.805, 0.24, 0.082, 1, -0.13],
-      [0.861, 0.42, 0.123, 0, 0.18],
-      [0.89, 0.09, 0.074, 1, -0.25],
-      [0.966, 0.31, 0.092, 0, -0.15],
-    ]
-    for (const [i, [u, up, r, type, angle]] of ridgeFlowers.entries()) {
-      if (tall && (i === 1 || i === 3)) continue
-      const y = crest(u, 'far', tall) * h + up * limit
-      plants.push(
-        sprig(type, (u - 0.5) * w, y, -3.38, up * limit + 0.52, r * limit, angle, i * 1.7 + 0.92),
-      )
+    // Keep the established skyline and oat stems. Give each existing
+    // flower a second bloom in the meadow, with its own wind and position.
+    const endBorder = plants.length
+    const wild = plants.filter(f => f.head).length
+    for (let i = 0; i < wild; i++) scatter(0)
+    // Use the same scale when restoring planted flowers after a resize.
+    unit = meadowUnit({ tall, width, height, scale })
+    for (const [index, f] of plants.entries()) {
+      const { length, radius } = wildflower(f, unit)
+      if (index >= firstBorder && index < endBorder) {
+        const u = .5 + f.root.position.x / w
+        const surface = sky(u) * h
+        const rise = clamp((f.y - surface) * .59, -.47 * length, .36 * length)
+        f.root.position.y = surface + rise - length * cos(f.lean)
+      }
+      f.radius = radius
+      f.length = length
+      f.x = f.root.position.x - f.length * sin(f.lean)
+      f.y = f.root.position.y + f.length * cos(f.lean)
     }
     for (const r of roots) {
       r.v = min(r.v, sky(r.u) - 0.024)
@@ -469,7 +456,7 @@ export function hills(scene: T.Scene, weather: Weather) {
     for (const f of fixed) place(f, 1)
     for (const f of roots) {
       f.age = still ? 1 : min(1, f.age + dt * 2.6)
-      if (f.age > 0) place(f.flower, 1 - (1 - f.age) ** 3 + 0.16 * sin(Math.PI * f.age))
+      if (f.age > 0) place(f.flower, 1 - (1 - f.age) ** 3 + 0.09 * sin(Math.PI * f.age))
     }
     flowers.finish()
   }
@@ -484,5 +471,5 @@ export function hills(scene: T.Scene, weather: Weather) {
         f.angle = clamp(f.angle + Math.sign(dx || 1) * strength * 0.47 * falloff, -0.76, 0.76)
     }
   }
-  return { tune, sky, nearCrest, farCrest, at, resize, sow, step, thinBlades, roots, impact }
+  return { tune, sky, at, resize, sow, step, thinBlades, roots, blooms, impact }
 }

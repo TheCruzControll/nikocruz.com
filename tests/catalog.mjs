@@ -20,6 +20,9 @@ try {
       ? r.continue()
       : r.abort(),
   )
+  // Exercise the original catalog from the same saved v2 recipe that
+  // existing visitors load. Fresh v3 drafts use resident-catalog.mjs.
+  await page.addInitScript(r=>localStorage.setItem('little-guy-draft',JSON.stringify(r)),defaults)
   await page.addInitScript(() => {
     const get = HTMLCanvasElement.prototype.getContext
     window.contexts = new Set()

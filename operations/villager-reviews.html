@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resident reviews · Niko Cruz</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; background:#f8f7f2; font:14px/1.45 system-ui,sans-serif; color:#192d28; font-variant-numeric:tabular-nums }
+main { margin:auto; width:min(1060px,100%); padding:26px clamp(12px,3vw,32px) 36px }
+h1 { font:normal 34px/1.08 Georgia,serif; letter-spacing:-1.1px; margin:0 0 8px }
+h1::before { content:"✽"; color:#da5227; font-size:30px; margin-right:10px }
+h2 { margin:0; color:#243c34; font-size:14px }
+a { color:#165d4e; text-underline-offset:3px; text-decoration-thickness:1px }
+p,figure { margin:0 }
+figure,details { border:1px solid #e2e1d7; background:#fffefa; border-radius:12px; margin-top:10px; overflow:hidden }
+figure { margin:19px 0 12px; padding:14px 16px 10px }
+figcaption,nav { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+figcaption { justify-content:space-between }
+figcaption span { font-weight:550; margin-left:10px }
+figcaption span:first-child { margin:0 }
+svg { display:block; width:100%; margin-top:4px; max-height:184px; font:12px system-ui; fill:#64736e }
+svg a:is(:focus,:hover) rect { fill:#182624; fill-opacity:.09 }
+small,.caption,time,figcaption { font-size:12px; color:#53665f }
+nav { padding:14px 0 3px }
+input,select,button { border:1px solid #cecec3; font:inherit; font-size:13px; color:inherit; background:white; padding:9px; border-radius:8px; min-width:0 }
+input { flex:auto; width:155px }
+button { cursor:pointer }
+details summary { list-style:none; display:flex; align-items:center; gap:13px; padding:12px 14px; cursor:pointer }
+summary::-webkit-details-marker { display:none }
+summary:hover,button:hover { background:#f5f5ed }
+summary::after { content:"+"; font:20px/1 system-ui; color:#4d6861 }
+details[open] summary::after { content:"−" }
+summary strong { font-size:16px }
+.num { background:#ecece2; color:#556754; border-radius:50%; padding:6px 0; min-width:30px; text-align:center; font-size:12px }
+.stat { margin-left:auto; font-size:13px; font-weight:600; color:#11644f; text-align:right }
+time,small { display:block; line-height:1.5 }
+b { color:#a84320 }
+table { border-collapse:collapse; width:100%; text-align:left; font-size:13px }
+th,td { border-top:1px solid #e6e5de; padding:11px 8px; vertical-align:top }
+td:first-child,th:first-child { padding-left:14px; width:195px }
+th { background:#f5f4ed; font-size:12px; color:#53665f; padding-block:6px }
+:is(th,td):nth-child(n+2):nth-child(-n+6) { text-align:center; font-weight:550 }
+td:last-child { padding-right:14px }
+details p { padding:0 14px 14px; color:#395447; font-size:13px }
+.clips { display:flex; flex-wrap:wrap; padding:0 14px 10px; gap:2px 16px; font-size:13px }
+.clips a { padding:5px 0 }
+.clips a[aria-current] { color:#923611; font-weight:650 }
+#player { padding:0 14px 14px }
+#player video { display:block; max-height:55vh; width:100%; background:#14201d; border-radius:8px }
+#player div { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; margin-top:8px; font-size:13px }
+#player strong { margin-right:auto }
+#player button { padding:7px 9px }
+#player .frames { display:flex; gap:8px }
+footer { padding:18px 0; font-size:12px }
+[hidden]{display:none!important}
+@media (max-width:780px) {
+main { padding:16px 12px }
+h1 { font-size:30px }
+td:first-child,th:first-child { width:170px }
+td,th { padding-inline:5px }
+}
+@media (max-width:845px) {
+figcaption span { margin-left:4px }
+figure { padding:10px }
+table,tbody { display:block }
+thead { display:none }
+tr { display:grid; grid-template-columns:repeat(auto-fit,minmax(78px,1fr)); padding:11px 12px; gap:7px; border-top:1px solid #e6e5de }
+td { display:block; padding:0!important; border:0 }
+td:first-child,td:last-child { grid-column:1/-1; width:auto }
+td[data-label]{ background:#f5f4ed; border-radius:6px; padding:4px!important }
+td[data-label]::before { content:attr(data-label); display:block; font-size:11px; font-weight:400 }
+details summary { gap:8px; padding:10px }
+.stat { font-size:12px; max-width:38% }
+}
+</style>
+<main>
+<h1>Resident reviews</h1>
+<p><!--stats--></p>
+<figure>
+<figcaption><h2>Median by round</h2><div><!--legend--> <span style="color:#a84320">╌ Target <!--target--></span></div></figcaption>
+<svg viewBox="0 0 696 144" aria-label="Select a point to read that round. Incomplete panels leave gaps."><!--chart--></svg>
+</figure>
+<p class="caption"><!--caption--> Select a reviewer to read the original report.</p>
+<nav><input id="query" type="search" placeholder="Search rounds or feedback" aria-label="Search rounds or feedback">
+<select id="person" aria-label="Reviewer"><option value="">All reviewers</option><option value="astra">Astra</option><option value="opus">Opus</option><option value="pi">Fable via Pi</option><option value="neon">Gemini</option><option value="claude">Fable via Claude</option></select>
+<select id="status" aria-label="Results"><option value="">All attempts</option><option value="yes">Scored</option><option value="no">Missing or excluded</option></select>
+<button id="toggle">Expand all</button></nav>
+<p hidden id="empty">No reviews match those filters.</p>
+<!--rows-->
+<section hidden id="player" aria-labelledby="clip-name">
+  <video controls playsinline muted preload="none" aria-labelledby="clip-name"></video>
+  <div>
+    <strong id="clip-name"></strong>
+    <span class="frames">
+      <button id="prev-frame">Previous frame</button>
+      <button id="next-frame">Next frame</button>
+    </span>
+    <button hidden id="resume">Play</button>
+    <a id="original">Open file</a>
+    <button id="dismiss">Close video</button>
+  </div>
+</section>
+<footer><a href="reviews.md">Markdown</a> · <a href="rounds.json">Source data</a> · <a href="#">Back to top ↑</a></footer>
+</main>
+<script>
+const byId=id=>document.getElementById(id)
+const search=byId('query'), person=byId('person'), statusBox=byId('status')
+const rounds=Array.from(document.querySelectorAll('details'))
+// One decoder for the whole ledger. Plain links still work offline and
+// can open a second round in another tab for a side-by-side comparison.
+const player=byId('player'), movie=player.querySelector('video')
+let clip=null
+function closeClip(restoreFocus=false){
+  if(!clip)return
+  movie.pause()
+  movie.removeAttribute('src')
+  movie.load()
+  player.hidden=true
+  clip.removeAttribute('aria-current')
+  if(restoreFocus)clip.focus()
+  clip=null
+}
+function playback(){
+  movie.controls=true
+  byId('resume').hidden=true
+  byId('clip-name').textContent=clip.closest('details').querySelector('summary strong').textContent+' · '+clip.textContent+' · '+clip.dataset.fps+' fps'
+  movie.play().catch(()=>{}) // Native controls remain available if autoplay is blocked.
+}
+byId('resume').onclick=()=>{ playback();movie.focus() }
+movie.addEventListener('click',()=>{ if(!movie.controls)playback() })
+document.addEventListener('click',event=>{
+  const link=event.target.closest('.clips a')
+  if(!link||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||event.button!==0)return
+  event.preventDefault()
+  closeClip()
+  clip=link
+  clip.setAttribute('aria-current','true')
+  clip.parentElement.after(player)
+  byId('original').href=movie.src=link.href
+  player.hidden=false
+  playback()
+  movie.focus({preventScroll:true})
+  player.scrollIntoView({block:'nearest'})
+})
+function stepFrame(direction){
+  movie.pause()
+  if(!clip||!Number.isFinite(movie.duration))return
+  const fps=Number(clip.dataset.fps), last=Math.round(movie.duration*fps)-1
+  const current=Math.min(last,Math.floor(movie.currentTime*fps))
+  const frame=Math.max(0,Math.min(last,current+direction))
+  // The browser's pause overlay covers the shoes and the ball.
+  movie.controls=false
+  byId('resume').hidden=false
+  byId('clip-name').textContent=clip.textContent+' · '+(frame/fps).toFixed(3)+' s · Frame '+frame
+  movie.currentTime=(frame+.5)/fps
+}
+byId('prev-frame').onclick=()=>stepFrame(-1)
+byId('next-frame').onclick=()=>stepFrame(1)
+byId('dismiss').onclick=()=>closeClip(true)
+const visible = () => rounds.filter(r=>!r.hidden)
+function updateButton() {
+  const found=visible()
+  byId('toggle').textContent=found.every(r=>r.open)?'Collapse all':'Expand all'
+  byId('toggle').disabled=!found.length
+  byId('empty').hidden=!!found.length
+}
+function refresh(){
+  const term=search.value.toLowerCase().trim()
+  const active=term||person.value||statusBox.value
+  for(const round of rounds){
+    const all=[...round.querySelectorAll('tbody tr')]
+    const found=[round.querySelector('summary'),round.querySelector('p')].some(el=>el.textContent.toLowerCase().includes(term))
+    for(const row of all) {
+      const counted=row.dataset.status==='Scored'
+      row.hidden=Boolean((person.value&&person.value!==row.dataset.reviewer)||(statusBox.value&&counted!==(statusBox.value==='yes'))||(!found&&!row.textContent.toLowerCase().includes(term)))
+    }
+    round.hidden=all.every(r=>r.hidden)
+    round.open=active?!round.hidden:round===rounds[0]
+    if((!round.open||round.hidden)&&round.contains(player))closeClip()
+  }
+  updateButton()
+}
+for (const el of [search,person,statusBox]) el.addEventListener('input',refresh)
+for (const r of rounds) r.addEventListener('toggle',()=>{
+  if((!r.open||r.hidden)&&r.contains(player))closeClip()
+  updateButton()
+})
+byId('toggle').onclick=()=>{const found=visible(), next=!found.every(r=>r.open);for(const r of found)r.open=next}
+function jump(id){
+  const round=byId(id)
+  if(!round||!round.matches('details'))return
+  search.value=person.value=statusBox.value=''
+  refresh()
+  round.open=true
+  round.scrollIntoView({block:'start'})
+}
+document.querySelectorAll('[data-jump]').forEach(link=>link.addEventListener('click',()=>jump(link.dataset.jump)))
+jump(location.hash.slice(1))
+</script></html>

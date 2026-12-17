@@ -1,5 +1,6 @@
 import { roster, jointLimits } from '../guys/roster.mjs'
-import { names, valid } from '../guys/kit.mjs'
+import { roles, valid } from '../guys/kit.mjs'
+import { bladeHeight } from '../guys/positions.mjs'
 
 export const empty = () => ({
   version: 1,
@@ -12,7 +13,7 @@ export const empty = () => ({
 })
 export const settings = {
   density: [15, 100, 100],
-  height: [30, 170, 100],
+  height: [30, 170, bladeHeight],
   wind: [0, 220, 100],
   flowers: [0, 100, 100],
   sun: [20, 180, 100],
@@ -38,7 +39,7 @@ export const moves = {
   stretch: 'Stretch',
 }
 export const choicesFor = (name) =>
-  ['Boh Boh', 'Yuzu'].includes(name)
+  ['Boh Boh', 'Yuzu', 'Mitzi'].includes(name)
     ? ['original', 'groom', 'stretch', 'rest']
     : [
         'original',
@@ -140,14 +141,14 @@ function motion(name, m) {
 }
 function resident(name, r) {
   return (
-    names.includes(name) &&
+    roles.includes(name) &&
     check(r, (k, v) => {
       switch (k) {
         case 'desktop':
         case 'phone':
           return check(v, (prop, n) => bounded(poses, prop, n))
         case 'look':
-          return valid(v) && v.version === 2
+          return valid(v) && v.version >= 2
         case 'dialogue':
           return list(v, 8, (s) => string(s, 130) && s.trim()) && v.length > 0
         case 'speed':
@@ -185,7 +186,7 @@ export function validEdition(d) {
         (c) =>
           object(c) &&
           Object.keys(c).length === 3 &&
-          names.includes(c.role) &&
+          roles.includes(c.role) &&
           (c.id === c.role || photoID(c.id)) &&
           string(c.name, 32) &&
           c.name.trim(),

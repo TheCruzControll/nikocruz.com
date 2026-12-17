@@ -2,6 +2,7 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "niko-hillside",
   "main": "./worker.mjs",
+  "rules": [{ "type": "Text", "globs": ["**/chat.md"], "fallthrough": true }],
   "compatibility_date": "2026-12-08",
   "workers_dev": false,
   "preview_urls": false,

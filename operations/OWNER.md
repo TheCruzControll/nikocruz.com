@@ -26,7 +26,7 @@ Use **Pages → Chat** to pick a sample question and edit its answer. Changes ap
 
 [Ask about Niko](visitor-chat.md) uses the published answers and project cards. It supports a limited set of visual changes with Undo and Reset. The transcript and changes live only in the open page and disappear on reload. This is separate from the existing Studio guest workflow.
 
-Visitors can opt into hosted help for unmatched questions. The visitor prompt goes to a configured provider, which can only select known topics and changes. The app saves no transcript. Hosted help and Studio generation share a rolling allowance of up to 100 one-cent reservations in 30 days. Timeouts also count. Set the limit lower or disable hosted AI in **Settings**. Local answers and visual changes work independently.
+Ask automatically answers questions about Niko using the same hosted keys as Studio. The provider gets the question, an optional prior topic ID and selected public notes. No transcript is saved. Model attempts share a cap of three per network in a day, four per minute and fifteen per day across the site, and up to 100 one-cent reservations in a rolling 30 days. Timeouts count. Set the budget lower or turn off hosted AI in **Settings**. Local answers and visual changes keep working.
 
 ## Local verification
 

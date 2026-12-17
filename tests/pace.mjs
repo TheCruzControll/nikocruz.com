@@ -35,7 +35,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 
 const execFileP = promisify(execFile)
-import { starter } from '../src/guys/kit.mjs'
+import { residents } from '../src/guys/kit.mjs'
 const ROOT = fileURLToPath(new URL('../', import.meta.url))
 const REPORT_DIR = process.env.OUT ? resolve(process.env.OUT) : join(ROOT, 'planning/launch/qa')
 const DEFAULT_BASE = 'http://127.0.0.1:8787'
@@ -63,6 +63,7 @@ const SEL = {
 const KNOWN = new Set([
   '--quick',
   '--phone',
+  '--hill-only',
   '--webkit',
   '--load',
   '--load-only',
@@ -75,6 +76,7 @@ const USAGE = `Usage: node tests/pace.mjs [options]
 Options (each also works as env=1, see below):
   --quick         short session (about 45 s): 6 s hold, short sweeps, fewer cycles
   --phone         390x844 @2x with mobile emulation (desktop GPU, mouse input)
+  --hill-only     measure the residents at rest, playing and during pickup
   --webkit        also run headless WebKit (install once: npx playwright install webkit)
   --load          add the constrained cold-load sample (Chrome only)
   --load-only     run only the cold-load sample
@@ -118,6 +120,7 @@ if (unknown.length) {
 const on = (flag, env) => argv.includes(flag) || process.env[env] === '1'
 const QUICK = on('--quick', 'QUICK')
 const PHONE = on('--phone', 'PHONE')
+const HILL_ONLY = argv.includes('--hill-only')
 const WEBKIT = on('--webkit', 'WEBKIT')
 const LOAD_ONLY = on('--load-only', 'ONLY_LOAD')
 const LOAD = LOAD_ONLY || on('--load', 'LOAD')
@@ -693,7 +696,8 @@ async function runScenarios(ctx) {
 
   out.leaks.push(await snapshot(ctx, 'home'))
 
-  await rec('home-idle', () => sleep(T.idle))
+  // Measure a full quiet minute before bringing the pointer onto the hill.
+  await rec('home-idle', () => sleep(HILL_ONLY && !QUICK ? T.hold : T.idle))
 
   await rec('grass-stationary', async () => {
     const hero = await boxOf(page, SEL.hero)
@@ -702,9 +706,17 @@ async function runScenarios(ctx) {
     return { holdMs: T.hold }
   })
 
-  await rec('running-and-catch', async () => {
-    await page.waitForSelector('[data-ball=flight]', { timeout: 30000 })
-    await sleep(QUICK ? 2200 : 8300)
+  await rec('meadow-play', async () => {
+    const start = Date.now()
+    const sequence = ['ball','music','bench','ball','music','ball']
+    let taps = 0
+    while (Date.now()-start < T.hold) {
+      const prop=sequence[taps++ % sequence.length]
+      await page.locator('[data-prop='+prop+']').press('Enter')
+      const hero = await boxOf(page, SEL.hero)
+      await sweep(page, hero, {ms:2250, yFrac:ctx.narrow?.94:.87})
+    }
+    return { taps }
   })
   await rec('pickup-and-drop', async () => {
     const count = QUICK ? 2 : 5
@@ -721,6 +733,12 @@ async function runScenarios(ctx) {
     }
     return { drops: count }
   })
+
+  if (HILL_ONLY) {
+    await page.evaluate(() => performance.mark('stage-end'))
+    out.checks = computeChecks(out)
+    return
+  }
 
   await rec('grass-brush', async () => {
     const hero = await boxOf(page, SEL.hero)
@@ -861,7 +879,7 @@ async function runScenarios(ctx) {
   await picker('studio-parts', async () => {
     let changes = 0
     for (const [tab, part] of [
-      ['head', 'head'],
+      ['body', 'head'],
       ['tops', 'outfit'],
       ['hair', 'style'],
       ['bottoms', 'bottoms'],
@@ -1011,10 +1029,10 @@ async function session(browser, engine, origin, index) {
       out.fixture = 'Three simulated visitors'
       await context.route(origin + '/api/hill', (req) => {
         const now = Date.now()
-        const guests = [5, 6, 4].map((n, i) => ({
+        const guests = ['Yuzu','Boh Boh','Muay Thai'].map((name, i) => ({
           id: 'guest-' + i,
           mine: false,
-          recipe: { ...starter(n), head: ['Yuzu', 'Boh Boh', 'Muay Thai'][i] },
+          recipe: { ...residents[name], name:['Pip','Miso','Nori'][i] },
           expires: now + 7_200_000,
         }))
         return req.request().method() === 'GET'
@@ -1041,6 +1059,12 @@ async function session(browser, engine, origin, index) {
     if (cdp) await cdp.send('Performance.enable')
     await page.goto(new URL('/', origin).href, { waitUntil: 'load', timeout: 60000 })
     await page.waitForSelector(SEL.hero, { timeout: 60000 })
+    // The hill is interactive while the resident code is still in flight.
+    // Exclude that lighter scene from full-cast frame measurements.
+    if (out.fixture) {
+      await page.waitForFunction(() => document.querySelectorAll('[data-guy="Guest"]').length === 3, null, { timeout: 60000 })
+    }
+    out.residentCount = await page.locator('[data-guy]').count()
     await page.evaluate(() => document.fonts.ready)
     await sleep(1500)
     out.gpu = await readGpu(page)
@@ -1098,6 +1122,7 @@ async function loadSample(origin) {
 
     await page.goto(new URL('/', origin).href, { waitUntil: 'load', timeout: 180000 })
     await page.waitForSelector(SEL.hero, { timeout: 180000 })
+    await page.waitForSelector('[data-guy]', { state: 'attached', timeout: 180000 })
     await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {})
     const timing = await page.evaluate(() => {
       const nav = performance.getEntriesByType('navigation')[0]

@@ -51,6 +51,10 @@ window.addEventListener('storage', (e) => {
 })
 export function onPause(callback: () => void) {
   listeners.push(callback)
+  return () => {
+    const index = listeners.indexOf(callback)
+    if (index >= 0) listeners.splice(index, 1)
+  }
 }
 
 export let covered = false

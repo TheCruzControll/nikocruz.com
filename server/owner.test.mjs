@@ -1,6 +1,9 @@
 import { env } from 'cloudflare:workers'
 import { runInDurableObject } from 'cloudflare:test'
 import { test, expect, vi } from 'vitest'
+import { defaults } from '../src/guys/kit.mjs'
+import { featured, original } from '../src/guys/roster.mjs'
+import { withCurrentCast } from './editions.mjs'
 import { handle } from './worker.mjs'
 import { empty, validEdition } from '../src/owner/schema.mjs'
 import { Passkeys } from './passkeys.mjs'
@@ -26,7 +29,7 @@ function setup() {
           content: [
             {
               type: 'output_text',
-              text: JSON.stringify({ topic: 'work', target: 'none', changes: [] }),
+              text: JSON.stringify({ sources: ['work'], answer: 'Niko works at Postman.' }),
             },
           ],
         },
@@ -70,6 +73,30 @@ function setup() {
     })
   return { req, studio, auth, send }
 }
+test('the previously published hill shows the six new residents without rewriting a saved scene', () => {
+  const previous = {
+    ...empty(),
+    cast: original.filter(({role}) => role !== 'Runner'),
+    landscape: {height:107},
+    residents: {
+      Fashion: { desktop: { x: 19.3, depth: 18.4, size: 128 }, look: { ...defaults, energy: 78 } },
+      'Boh Boh': { desktop: { x: 95.6, depth: 36.4 } },
+      Tech: { desktop: { x: 69.7, depth: 35.9, size: 83 } },
+      DJ: { desktop: { size: 100, x: 87.3, depth: 68.9 } },
+      'Muay Thai': { desktop: { x: 81.2, depth: 36.6 } },
+    },
+  }
+  const initial = structuredClone(previous)
+  const shown = withCurrentCast(previous)
+  expect(shown.cast).toEqual(featured)
+  expect(shown.residents).toEqual({})
+  expect(shown.landscape).toEqual(initial.landscape)
+  expect(previous).toEqual(initial)
+  expect(withCurrentCast(shown)).toBe(shown)
+  previous.residents.Tech.dialogue = ['Original dialogue']
+  expect(withCurrentCast(previous)).toBe(previous)
+})
+
 test('anonymous and guest cookies have no owner permissions, even with a forged email', async () => {
   const { req } = setup()
   for (const key of [
@@ -188,14 +215,26 @@ test('only validated poses, assets and named members can be published', () => {
   ).toBe(false)
   expect(validEdition({ ...doc, landscape: { sky: 'red;display:none' } })).toBe(false)
 })
-test('free chat is restricted to the intent schema and honors the same spending cap', async () => {
+test('Ask only sends published chat answers and honors the shared spending cap', async () => {
   const { req, auth, send } = setup()
   await auth()
   const settings = { cap: 2, ttl: 7200, paused: false, ai: true, budget: 1, revision: 0 }
   await req('settings', settings)
+  const draft = empty()
+  draft.text['chat.work'] = 'Published work. Niko works at Postman.'
+  draft.text.name = 'An unrelated public field'
+  expect((await req('save', {generation:0, draft})).status).toBe(200)
+  expect((await req('publish', {generation:1, label:'Live'})).status).toBe(200)
+  draft.text['chat.work'] = 'New draft only'
+  expect((await req('save', {generation:2, draft})).status).toBe(200)
   const post = () => req('/ask', { prompt: 'Which companies?' })
   const reply = await post()
-  expect(await reply.json()).toEqual({ topic: 'work', target: 'none', changes: [] })
+  expect(await reply.json()).toEqual({ topic: 'work', answer:'Niko works at Postman.' })
+  const encoded = send.mock.calls[0][1].body
+  expect(encoded).toContain('Published work')
+  expect(encoded).not.toContain('New draft only')
+  expect(encoded).not.toContain('An unrelated public field')
+  expect(encoded).not.toContain(token)
   expect(send).toHaveBeenCalledOnce()
   expect((await post()).status).toBe(429)
   expect((await (await req('operations')).json()).used).toBe(1)
@@ -224,6 +263,6 @@ test('visitor questions cannot send extra state, write a page or return executab
       ],
     }),
   )
-  expect((await req('/ask', { prompt: 'Test' })).status).toBe(503)
+  expect((await req('/ask', { prompt: 'Who is Niko?' })).status).toBe(503)
   expect(await (await req('/edition')).json()).toBe(null)
 })

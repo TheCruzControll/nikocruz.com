@@ -1,5 +1,24 @@
 import { empty, pictures, validEdition, photoID } from '../src/owner/schema.mjs'
 import { Passkeys, localSetup } from './passkeys.mjs'
+import { defaults } from '../src/guys/kit.mjs'
+import { featured, original } from '../src/guys/roster.mjs'
+
+// The previous home page was published with an explicit two-hill arrangement.
+// Recognize only that saved layout. An owner's custom cast, placements and
+// history must remain usable, including other scenes with a DJ or a V2 look.
+const previousCast = JSON.stringify(original.filter(({ role }) => role !== 'Runner'))
+const previousLayout = JSON.stringify({
+  Fashion: { desktop: { x: 19.3, depth: 18.4, size: 128 }, look: { ...defaults, energy: 78 } },
+  'Boh Boh': { desktop: { x: 95.6, depth: 36.4 } },
+  Tech: { desktop: { x: 69.7, depth: 35.9, size: 83 } },
+  DJ: { desktop: { size: 100, x: 87.3, depth: 68.9 } },
+  'Muay Thai': { desktop: { x: 81.2, depth: 36.6 } },
+})
+export function withCurrentCast(doc) {
+  if (JSON.stringify(doc.cast) !== previousCast || JSON.stringify(doc.residents) !== previousLayout)
+    return doc
+  return { ...doc, cast: structuredClone(featured), residents: {} }
+}
 const ok = (data) => ({ status: 200, data })
 const fail = (error = 'invalid', status = 400) => ({ status, data: { error } })
 export class Editions {
@@ -26,13 +45,13 @@ export class Editions {
       for (const id of Object.keys(actor.motions || {}))
         if (!actor.sequence?.includes(id)) delete actor.motions[id]
     }
-    return doc
+    return withCurrentCast(doc)
   }
   state(session) {
     const row = this.sql.exec('SELECT * FROM workspace').one()
     return ok({
       generation: row.generation,
-      draft: JSON.parse(row.draft),
+      draft: withCurrentCast(JSON.parse(row.draft)),
       live: row.live,
       history: this.sql
         .exec('SELECT id,label,kind,created FROM snapshots ORDER BY id DESC')

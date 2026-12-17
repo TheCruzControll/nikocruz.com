@@ -1,5 +1,7 @@
 import * as T from 'three'
 
+import { resident } from './resident.mjs'
+import { footprints, groundContact } from './footprints.mjs'
 import { names } from './kit.mjs'
 export { names }
 const { clamp } = T.MathUtils
@@ -7,6 +9,7 @@ export { desktop, portrait } from './positions.mjs'
 import url from './cast.bin?url'
 import atlas from './parts.json'
 import { defaults, colors, hairPalette, skinTones } from './kit.mjs'
+import { villageParts, tintVillage } from './village.mjs'
 const { parts, paint } = atlas
 let loading
 export function loadFigures() {
@@ -136,15 +139,91 @@ const shadeInk = new T.ShaderMaterial({
 export function setShadow(value) {
   shadeInk.uniforms.strength.value = value
 }
-export function shadow() {
-  const s = new T.Mesh(shades, shadeInk)
-  s.position.set(0.094, 0.042, 0.19)
+// Draw every contact with one shared material. Three has already updated
+// the rig's world matrices for this frame before the transparent pass.
+const contact = footprints()
+const contactInk = new T.ShaderMaterial({
+  uniforms:{...shadeInk.uniforms, pads:{value:contact.pads}, footing:{value:new T.Vector2()}, horizon:{value:null}, width:{value:1}},
+  transparent:true, depthWrite:false,
+  vertexShader:shadeInk.vertexShader,
+  fragmentShader:groundContact,
+})
+function followFeet() {
+  const rig=this.userData.rig
+  contact.project(this.parent,rig)
+  contactInk.uniforms.footing.value.set(rig.footing?.[0]??0,rig.footing?.[1]??0)
+  contactInk.uniforms.horizon.value=this.userData.horizon
+  contactInk.uniforms.width.value=rig.recipe.shoes==='Paws'?.78:rig.recipe.shoes==='Wraps'?.88:1
+  contactInk.uniformsNeedUpdate=true
+}
+export function shadow(rig) {
+  const s=new T.Mesh(shades,rig?.modern?contactInk:shadeInk)
+  if(rig?.modern){
+    s.userData.rig=rig
+    s.userData.horizon=new Float32Array(5).fill(1)
+    s.position.set(.006,-.017,-.015)
+    s.scale.y=1.39
+    s.onBeforeRender=followFeet
+  }else s.position.set(0.094, 0.042, 0.19)
   return s
+}
+
+// Actual studio floor. A vertical billboard on the hill works with the
+// flattened camera, but in the turntable it would tint a rotating model.
+export function studioFloor() {
+  const soles = [new T.Vector3(), new T.Vector3()]
+  const material = new T.ShaderMaterial({
+    uniforms: { soles: {value: soles}, spread: {value: 1} },
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `
+      varying vec2 ground;
+      void main() {
+        vec4 world = modelMatrix * vec4(position, 1.);
+        ground = world.xz;
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }`,
+    fragmentShader: `
+      varying vec2 ground;
+      uniform vec3 soles[2];
+      uniform float spread;
+      float footprint(vec3 foot) {
+        vec2 q = (ground - foot.xz) / (vec2(.128,.216) * spread);
+        float height = max(0.,foot.y-.145*spread);
+        return exp(-dot(q,q) * 1.35 - height * 13.);
+      }
+      void main() {
+        vec2 center = (soles[0].xz + soles[1].xz) * .5;
+        vec2 p = (ground - center + vec2(.053,.053)) / (vec2(.41,.52) * spread);
+        float height = max(0., min(soles[0].y,soles[1].y)-.15*spread);
+        float bounce = .29 * exp(-1.52 * dot(p,p) - height * 4.);
+        float contact = .58 * max(footprint(soles[0]), footprint(soles[1]));
+        gl_FragColor = vec4(.18,.125,.089,min(.72,bounce+contact));
+      }`,
+  })
+  const floor = new T.Mesh(new T.PlaneGeometry(4,4),material)
+  floor.rotation.x = -Math.PI*.5
+  floor.position.y = -.003
+  floor.follow = rig => {
+    // The two rows of the gait study have different ground elevations.
+    // Only height is relative to the floor. Shadow centres use world xz.
+    for (let i=0;i<2;i++){
+      rig.feet[i].getWorldPosition(soles[i])
+      soles[i].y-=floor.position.y
+    }
+    material.uniforms.spread.value = rig.cat ? .84 : rig.head==='Squirrel' ? .76 : 1
+  }
+  return floor
 }
 
 function tintPart(src, key, tint, skin, owned) {
   let g = src.g
   if (tint || skin) {
+    if (src.dye) {
+      g = tintVillage(src, tint, skin)
+      owned.push(g)
+      return g
+    }
     g = g.clone()
     g.userData.custom = true
     const color = new T.Color(tint || 'white')
@@ -160,8 +239,11 @@ function tintPart(src, key, tint, skin, owned) {
   return g
 }
 export function doll(source, input, indoors = false, mono = false) {
+  if(input.version===3)return resident(input,indoors,mono)
   const r = { ...defaults, ...input }
   const { head, outfit, pose } = r
+  if (head === 'Village' || outfit === 'Selvedge' || r.bottoms === 'Cuffed' || r.shoes === 'Moc toes')
+    source = { ...source, ...villageParts() }
   const figure = new T.Group(),
     body = new T.Group(),
     hinge = new T.Group(),
@@ -188,6 +270,8 @@ export function doll(source, input, indoors = false, mono = false) {
     pose,
     base: figure,
     personal,
+    village: head === 'Village',
+    recipe: r,
   }
   const owned = []
   const fabric = mono ? clay : indoors ? matte : outdoor
@@ -197,7 +281,7 @@ export function doll(source, input, indoors = false, mono = false) {
     const complexion = skinTones[r.skin]
     const skin =
       complexion &&
-      (key === 'head' || key === 'neck' || /^(arm|calf|leg|shoe|hand|forearm|upperArm)/.test(key))
+      (key === 'head' || key === 'neck' || (key === 'outfit' && from === 'Selvedge') || /^(arm|calf|leg|shoe|hand|forearm|upperArm)/.test(key))
         ? new T.Color(complexion)
         : null
     const g = tintPart(src, key, tint, skin, owned)
@@ -232,16 +316,16 @@ export function doll(source, input, indoors = false, mono = false) {
   const n = (neck(outfit) + rise) * stature
   hinge.position.y = n
   rig.neck = n
-  face.position.y = -neck(head)
+  face.position.y = -neck(head) - (rig.village ? .043 : 0)
   hinge.add(face)
   const size = r.headSize / 100
   hinge.scale.set((size * r.cheeks) / 100, size, size)
   figure.add(body, hinge)
-  add(face, head, 'head')
+  add(face, head, 'head', rig.village ? hairPalette[r.hair] : null)
   const cat = head === 'Boh Boh' || head === 'Yuzu'
   rig.cat = cat
   const dye = hairPalette[r.hair]
-  add(face, head, 'crown', dye)
+  if (!rig.village || r.style === 'Crop') add(face, head, 'crown', dye)
   if (r.style !== 'Crop' || cat) add(face, head, 'hair', dye)
   if (cat && r.style === 'Crop') {
     const crop = add(face, 'Fashion', 'hair', dye)
@@ -254,6 +338,7 @@ export function doll(source, input, indoors = false, mono = false) {
       r.style.toLowerCase(),
       dye ||
         {
+          Village: '#201c21',
           DJ: '#9277cd',
           Runner: '#632f20',
           'Muay Thai': '#3b2022',
@@ -269,10 +354,17 @@ export function doll(source, input, indoors = false, mono = false) {
       trim.position.z = -0.18
     }
   }
-  if (r.mouth === 'Original') add(face, head, 'mouth')
+  if (r.mouth === 'Original') {
+    rig.mouth = add(face, head, 'mouth')
+    if (rig.village) {
+      rig.gasp = new T.Mesh(lipShape(source, head, 'Surprised'), mono ? clay : lips)
+      rig.gasp.visible = false
+      face.add(rig.gasp)
+    }
+  }
   else face.add(new T.Mesh(lipShape(source, head, r.mouth), mono ? clay : lips))
-  if (r.detail === 'Freckles' || !personal || r.detail === 'None') {
-    const from = r.detail === 'Freckles' ? 'Fashion' : head
+  if (r.detail === 'Freckles' || (!rig.village && (!personal || r.detail === 'None'))) {
+    const from = r.detail === 'Freckles' && !rig.village ? 'Fashion' : head
     const specks = add(face, from, 'freckles')
     if (specks && head !== from) specks.position.y = neck(head) - neck(from)
   }
@@ -281,7 +373,15 @@ export function doll(source, input, indoors = false, mono = false) {
     const cap = add(face, hat, 'hat')
     if (cap) {
       cap.position.y = neck(head) - neck(hat) + r.fit * 0.011
-      if (head !== hat) {
+      if (rig.village) {
+        const [scale, y, z] = {
+          Tech: [.832,.65,.023],
+          Runner: [.886,.17,-.118],
+          DJ: [.894,.124,-.044],
+        }[hat]
+        cap.scale.setScalar(scale)
+        cap.position.set(0, y+r.fit*.011, z)
+      } else if (head !== hat) {
         cap.scale.setScalar(hat === 'Tech' ? 1.03 : 1.055)
         cap.position.y -= 0.04
         cap.position.z = hat === 'Tech' ? 0.103 : 0.012
@@ -299,14 +399,15 @@ export function doll(source, input, indoors = false, mono = false) {
     const disc = new T.Mesh(pin, gold)
     disc.position.z = 0.037
     flower.add(disc)
-    flower.position.set(-0.488, neck(head) + 0.674, 0.607)
+    if(rig.village) flower.position.set(-.452, 1.926, .418)
+    else flower.position.set(-0.488, neck(head) + 0.674, 0.607)
     face.add(flower)
   }
   const tint = colors[r.color]
   add(torso, outfit, 'outfit', tint)
-  if (personal && !cat) add(torso, 'Wardrobe', 'neck').position.y = neck(outfit) - 1.216
+  if (personal && !cat && outfit !== 'Selvedge') add(torso, 'Wardrobe', 'neck').position.y = neck(outfit) - 1.216
   const pants =
-    { Skirt: 'Runner', Shorts: 'Runner', Jeans: 'Fashion' }[r.bottoms] ||
+    { Skirt: 'Runner', Shorts: 'Runner', Jeans: 'Fashion', Cuffed: 'Selvedge' }[r.bottoms] ||
     (seated(outfit) ? 'DJ' : outfit)
   if (r.bottoms === 'Skirt') rig.skirt = pivot(body, 'Wardrobe', 'skirt', 0, 0.578, 0)
   else add(body, seat ? outfit : pants, 'waist', r.bottoms === 'Matching' ? tint : null)
@@ -337,8 +438,21 @@ export function doll(source, input, indoors = false, mono = false) {
       eye.position.y = center.y
       eye.children[0].position.y = -center.y
       eye.position.z = 0.57 - Math.max(0, (r.eyes - 100) * 0.0015)
+      if (rig.village) {
+        eye.position.x = s * .236 * r.eyes / 100 + r.glance * .012
+        eye.children[0].position.x = -s * .236
+        eye.position.z += .003 - s * (eye.position.x - s * .236) * .44
+        const joy = new T.Mesh(source.Village['happy' + side].g, matte)
+        const sleep = new T.Mesh(source.Village['sleep' + side].g, matte)
+        sleep.visible = false
+        eye.children[0].add(joy,sleep)
+        rig.lids ??= []
+        rig.lids.push({open:mesh, closed:joy,sleep})
+        mesh.visible = r.expression !== 'Happy'
+        joy.visible = !mesh.visible
+      }
       if (r.expression === 'Sleepy') eye.scale.y = 0.5
-      if (r.expression === 'Happy') {
+      if (r.expression === 'Happy' && !rig.village) {
         mesh.geometry = happyEye(source, head, side, center)
         mesh.material = lash
       }
@@ -346,7 +460,7 @@ export function doll(source, input, indoors = false, mono = false) {
         eye.scale.y = j ? 1.17 : 0.84
         eye.position.y += j ? 0.016 : 0
       }
-      eye.position.x += r.glance * 0.012
+      if (!rig.village) eye.position.x += r.glance * 0.012
       eye.userData.x = eye.position.x
       eye.userData.s = eye.scale.y
       rig.eyes.push(eye)
@@ -355,7 +469,7 @@ export function doll(source, input, indoors = false, mono = false) {
       torso,
       outfit,
       'arm' + side,
-      (seated(outfit) ? 0.235 : 0.325) * s,
+      (seated(outfit) ? 0.235 : outfit === 'Selvedge' ? .273 : 0.325) * s,
       seated(outfit) ? (outfit === 'Tech' ? 0.724 : 0.605) : 0.964,
       0.02,
       tint,
@@ -408,6 +522,7 @@ export function doll(source, input, indoors = false, mono = false) {
     const shoe = {
       Matching: seated(outfit) ? 'DJ' : outfit,
       Boots: 'Fashion',
+      'Moc toes': 'Selvedge',
       Trainers: 'Runner',
       'High tops': 'DJ',
     }[r.shoes]

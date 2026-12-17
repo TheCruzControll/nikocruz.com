@@ -1,6 +1,10 @@
 import { catalog } from './kit.mjs'
-export const original = catalog.map(([id, name]) => ({ id, role: id, name }))
-export const roster = (d) => d.cast ?? original
+const cast = catalog.map(([id, name]) => ({ id, role: id, name }))
+export const original = cast.filter(c=>c.role!=='Mitzi')
+export const featured = cast.filter(c=>!['Runner','DJ'].includes(c.role))
+// An existing implicit seven-person arrangement can have saved placements
+// without a cast array. Never strand those keys on a fresh default.
+export const roster = d => d.cast ?? (d.residents?.Runner || d.residents?.DJ ? original : featured)
 export const jointLimits = {
   nod: 60,
   look: 85,

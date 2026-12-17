@@ -60,7 +60,7 @@ export const stories = {
     ],
     [
       'Seven ways to say hi',
-      'I run, DJ and train Muay Thai, so there’s a little guy for each of those. The one on the laptop is me at work. The cats are mine too. Boh Boh is the calico and Yuzu is the tabby.',
+      'I run and train Muay Thai, so I made a runner and a fighter. The one on the laptop is me at work. The DJ brought a record. The cats are mine too. Boh Boh is the calico and Yuzu is the tabby.',
       [
         [
           'cast',

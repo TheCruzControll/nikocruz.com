@@ -4,15 +4,17 @@ import {
   options,
   colors,
   ranges,
-  defaults,
+  newDraft, valid, looks, coats, complexions, strands, fabrics, irises,
+  residents, partsFor, fits, changeSpecies, disposition,
   traits,
   starter,
+  villageLook,
+  personalities,
+  personality,
+  personalityOf,
   skirtExample,
   skinTones,
   hairPalette,
-  models,
-  efforts,
-  modelFor,
 } from './kit.mjs'
 import {
   draft,
@@ -31,11 +33,13 @@ import {
   refresh,
   localTime,
 } from './client.mjs'
+import { reactions, pastime } from './village-motion.mjs'
+import { draftContext, localTurn, applyTurn } from './draft-tools.mjs'
 import { viewer } from './viewer.mjs'
 
 const pick = (items) => items[Math.floor(Math.random() * items.length)]
 const title = (s) => s[0].toUpperCase() + s.slice(1)
-const same = (a, b) => Object.keys(defaults).every((k) => a[k] === b[k])
+const same = (a, b) => a.version === b.version && Object.keys(a).every((k) => a[k] === b[k])
 const paths = {
   body: 'M9 4a3 3 0 1 0 6 0 3 3 0 1 0-6 0M5 13v-2q0-3 4-3h6q4 0 4 3v2l-3 1v7h-3l-1-6-1 6H8v-7z',
   head: 'M4 13C1 5 7 2 12 2s11 3 8 11c3 0 2 4-1 4-3 6-11 6-14 0-3 0-4-4-1-4zM9 12v1m6-1v1',
@@ -69,7 +73,7 @@ const icon = (k) =>
 const tool = (k, name, attr = 'data-' + k) =>
   `<button ${attr} title="${name}" aria-label="${name}">${icon(k)}</button>`
 const fields = {
-  headSize: 'Size',
+  headSize: 'Size', eyeset:'Eyes', head:'Species',
   cheeks: 'Width',
   stature: 'Height',
   eyes: 'Spacing',
@@ -83,15 +87,24 @@ const fields = {
   hat: 'Headwear',
 }
 const label = (k) => fields[k] || title(k)
-const select = (k) =>
-  `<select name="${k}" aria-label="${label(k)}">${options[k].map((v) => `<option>${v}</option>`).join('')}</select>`
+const editorTab = key => ({
+  style:'hair', hair:'hair', outfit:'tops', color:'tops', eyeset:'eyes', iris:'eyes',
+  brow:'eyes', eyes:'eyes', glance:'eyes', expression:'eyes', nose:'mouth', mouth:'mouth',
+  detail:'mouth', hat:'accessories', prop:'accessories', fit:'accessories',
+  bottoms:'bottoms', shoes:'shoes', pose:'pose', tilt:'pose', head:'body', body:'body',
+  stature:'body', skin:'head', fur:'head', ears:'head', tail:'head', markings:'head',
+  cheeks:'head', headSize:'head',
+})[key] || 'personality'
+const select = (k, values=options[k]) =>
+  `<select name="${k}" aria-label="${label(k)}">${values.map((v) => `<option>${v}</option>`).join('')}</select>`
 const slider = (k) =>
   `<label class="scale">${label(k)}<input type="range" name="${k}" min="${ranges[k][0]}" max="${ranges[k][1]}"><output data-output="${k}"></output></label>`
 const display = (k, v) =>
   k === 'head'
-    ? catalog.find((row) => row[0] === v)[1]
+    ? catalog.find((row) => row[0] === v)?.[1] ?? 'Villager'
     : k === 'outfit'
       ? {
+          Selvedge: 'Selvedge',
           Fashion: 'Denim',
           'Muay Thai': 'Tank',
           Runner: 'Track',
@@ -101,8 +114,8 @@ const display = (k, v) =>
           'Boh Boh': 'Calico',
         }[v]
       : v
-const grid = (k) =>
-  `<div class="tiles" role="group" aria-label="${label(k)}">${options[k].map((v) => `<button data-part="${k}" data-pick="${v}"><canvas aria-hidden="true"></canvas><span>${display(k, v)}</span>${icon('check')}</button>`).join('')}</div>`
+const grid = (k, values=options[k], modern=false) =>
+  `<div class="tiles" role="group" aria-label="${label(k)}">${values.map((v) => `<button data-part="${k}" data-pick="${v}"><canvas aria-hidden="true"></canvas><span>${modern ? v : display(k, v)}</span>${icon('check')}</button>`).join('')}</div>`
 const dye = (k, list, name) =>
   `<h3>${name}</h3><div class="swatches">${Object.entries(list)
     .map(
@@ -111,7 +124,7 @@ const dye = (k, list, name) =>
     )
     .join('')}</div>`
 const panels = {
-  body: grid('body') + dye('skin', skinTones, 'Skin tone') + slider('stature'),
+  body: '<button data-village><img src="/bloom.svg" width="22" height="22" alt="">Use Niko’s villager</button><button data-modern>Build a new villager</button>' + grid('body') + dye('skin', skinTones, 'Skin tone') + slider('stature'),
   head: grid('head') + slider('headSize') + slider('cheeks'),
   hair: grid('style') + dye('hair', hairPalette, 'Hair color'),
   eyes: grid('expression') + slider('eyes') + slider('glance'),
@@ -121,18 +134,50 @@ const panels = {
   shoes: grid('shoes'),
   accessories:
     grid('hat') + slider('fit') + '<h3>Carry</h3>' + grid('prop') + '<h3>Details</h3>' + grid('detail'),
-  pose: grid('pose') + slider('tilt'),
-  personality: `<label class="quirk">Quirk ${select('quirk')}</label>${traits.map(slider).join('')}<div class="replay"><button data-replay>${icon('reset')} Replay butterfly</button><span role="status" data-reaction></span></div>`,
+  pose: grid('pose') + slider('tilt') +
+    `<div class="replay" data-moves hidden role="group" aria-label="Try a move">${Object.entries(reactions).map(([key,label])=>`<button data-gesture="${key}">${label}</button>`).join('')}</div>`,
+  personality: `<label class="quirk">Personality <select data-temperament aria-label="Personality"><option value="" disabled>Custom</option>${Object.keys(personalities).map(k=>`<option>${k}</option>`).join('')}</select></label><label class="quirk">Quirk ${select('quirk')}</label>${traits.map(slider).join('')}<div class="replay"><button data-replay>${icon('reset')} Replay butterfly</button><span role="status" data-reaction></span></div>`,
 }
+// Legacy recipes keep their original palettes and part names. A new
+// character only offers combinations supported by the selected species.
+function appearance(tab, r) {
+  if(r.version!==3) return panels[tab]
+  const human=r.head==='Human'
+  const gallery=(k,title='')=>(title ? '<h3>'+title+'</h3>' : '')+grid(k,looks[k].filter(v=>fits(r.head,k,v)),true)
+  switch(tab){
+    case 'body':
+      return gallery('head')+gallery('body','Build')+slider('stature')+
+        '<details class="studio-alternates"><summary>Start from a resident</summary><div>'+
+        Object.entries(residents).map(([role,v])=>'<button data-template="'+role+'">'+v.name+'</button>').join('')+
+        '<button data-village>Classic Niko</button></div></details>'
+    case 'head':
+      return (human?dye('skin',complexions,'Skin tone'):dye('fur',coats,'Fur')+gallery('markings','Markings')+
+        gallery('ears','Ears')+gallery('tail','Tail'))+slider('headSize')+slider('cheeks')
+    case 'hair':return gallery('style')+dye('hair',strands,'Hair color')
+    case 'eyes':return dye('iris',irises,'Eye color')+gallery('eyeset','Shape')+gallery('brow','Brows')+
+      gallery('expression','Expression')+slider('eyes')+slider('glance')
+    case 'mouth':return gallery('nose','Nose')+gallery('mouth','Mouth')+gallery('detail','Details')
+    case 'tops':return gallery('outfit')+dye('color',fabrics,'Fabric')
+    case 'bottoms':return gallery('bottoms')
+    case 'shoes':return gallery('shoes')
+    case 'accessories':return gallery('hat')+slider('fit')+gallery('prop','Carry')
+    case 'personality':return '<label class="quirk">Personality <select data-temperament aria-label="Personality">'+
+      looks.personality.map(k=>'<option>'+k+'</option>').join('')+'</select></label>'+
+      '<label class="quirk">Hobby '+select('hobby',looks.hobby)+'</label>'+
+      '<div class="replay scenarios" role="group" aria-label="Try an encounter">'+
+      ['butterfly','ball','neighbor','music'].map((key,i)=>'<button data-replay="'+key+'" aria-pressed="false">'+(i===0?icon('reset'):'')+title(key)+'</button>').join('')+
+      '<span role="status" data-reaction></span></div>'+
+      '<details class="studio-alternates"><summary>Fine-tune</summary><label class="quirk">Subtype '+select('subtype',looks.subtype)+
+      '</label><label class="quirk">Quirk '+select('quirk')+'</label>'+traits.map(slider).join('')+'</details>'
+    default:return panels[tab]
+  }
+}
+
 const tabs = Object.keys(panels)
-const modelOptions = models
-  .map((m) => `<button data-model="${m.id}">${m.label}<small>${m.maker}</small></button>`)
-  .join('')
-const effortOptions = efforts.map((e) => `<button data-effort="${e}">${title(e)}</button>`).join('')
 const layout = `<div class="studio" data-step="start">
   <div class="sculpt">
     <div class="surface"><button data-back>${icon('back')} Back</button>
-      <div class="tools">${['undo', 'redo', 'reset', 'shuffle'].map((k) => tool(k, title(k))).join('')}</div>
+      <div class="tools">${tool('ai','Edit with AI','data-edit-ai')}${['undo', 'redo', 'reset', 'shuffle'].map((k) => tool(k, title(k))).join('')}</div>
     </div>
     <div class="turntable">
       <canvas tabindex="0" aria-label="3D character. Drag or use the arrow keys to turn."></canvas>
@@ -149,14 +194,10 @@ const layout = `<div class="studio" data-step="start">
     <div class="prompt">
       <textarea aria-label="Describe your little guy" rows="2" maxlength="220" autocomplete="off" placeholder="Describe your little guy…"></textarea>
       <div class="choose">
-        <button data-menu="model" aria-expanded="false" aria-label="Model"><span></span>${icon('down')}</button>
-        <button data-menu="effort" aria-expanded="false" aria-label="Effort"><span></span>${icon('down')}</button>
-        <button data-menu="both" aria-expanded="false" aria-label="Model and effort"><span></span>${icon('down')}</button>
         <button data-ai class="go">Generate ${icon('send')}</button>
       </div>
-      <div class="settings" hidden><section data-models><h3>Model</h3>${modelOptions}</section><section data-efforts><h3>Effort</h3>${effortOptions}<small>Higher effort may take longer</small></section></div>
     </div>
-    <div class="ai-note"><span role="status" data-message></span><button data-demo hidden>Try a local example</button><button data-manual>Build by hand</button></div>
+    <div class="ai-note"><span role="status" data-message></span><button data-answer="Blue eyes" hidden>Blue eyes</button><button data-answer="Blue top" hidden>Blue top</button><button data-demo hidden>Try a local example</button><button data-manual>Build by hand</button></div>
   </div>
   <div class="workbench">
     <div class="identity"><div>${select('name')}${icon('down')}</div><span class="hill-info"></span><button data-restore>Load shared look</button><button data-remove>Remove</button></div>
@@ -195,8 +236,6 @@ export function mount(host, { home, close }) {
     persist = $('[name=persist]'),
     prompt = $('textarea')
   const saved = readSettings()
-  let selected = modelFor(saved.model, saved.effort) || null,
-    effort = efforts.includes(saved.effort) ? saved.effort : 'low'
   let r = draft(),
     tab = 'body',
     busy = false,
@@ -207,21 +246,24 @@ export function mount(host, { home, close }) {
     ownerId,
     initialized = false,
     edited = false,
-    notice = '',
-    menu = ''
+    revision = 0,
+    selection = '',
+    prior = [],
+    clarifying = false,
+    retry = false,
+    lastAccepted = '',
+    notice = ''
   const prev = [],
     next = []
   const view = viewer($('.sculpt'), (patch, gesture) => edit({ ...r, ...patch }, gesture))
   const mine = () => guestList().find((g) => g.mine)
   const full = () => hill.guests.length >= hill.cap && !owner()
-  const online = (m) => hill.online && !hill.paused && hill.providers.includes(m.provider)
+  const online = () => hill.online && !hill.paused && hill.providers.length > 0
   const rememberSettings = () => {
     try {
       sessionStorage.setItem(
         settingsKey,
         JSON.stringify({
-          model: selected?.id,
-          effort,
           prompt: prompt.value,
           angle: view.settings().angle,
         }),
@@ -234,20 +276,48 @@ export function mount(host, { home, close }) {
     $('.feedback').textContent = msg
     $('.feedback').hidden = !msg
   }
+  let populated='', nameVersion, inspectedPart=''
   function paint(refreshTiles = false) {
+    if(nameVersion!==r.version){
+      $('[name=name]').replaceChildren(...partsFor(r).name.map(v=>new Option(v,v)))
+      nameVersion=r.version
+      const mouth=$('[data-tab=mouth]')
+      mouth.lastChild.textContent=r.version===3?'Face':'Mouth'
+    }
+    const key=tab+'/'+r.version+(r.version===3?'/'+r.head:'')
+    if(root.dataset.step==='editor' && key!==populated) {
+      const current=parts.contains(document.activeElement)?document.activeElement.dataset.part:null
+      parts.innerHTML=appearance(tab,r)
+      populated=key
+      refreshTiles=true
+      if(current)parts.querySelector('[data-part="'+current+'"][data-pick="'+r[current]+'"]')?.focus({preventScroll:true})
+    }
     for (const el of all('select, .parts input')) {
-      el.value = r[el.name]
+      el.value = el.hasAttribute('data-temperament') ? personalityOf(r) : r[el.name]
       if (el.type === 'range') $('[data-output="' + el.name + '"]').textContent = el.value
     }
     for (const b of all('[data-part]'))
       b.setAttribute('aria-pressed', String(r[b.dataset.part] === b.dataset.pick))
+    const moves = $('[data-moves]')
+    if (moves) moves.hidden = !view.canPreview(r)
     view.update(r)
+    const isModern = r.version === 3
+    const fit = parts.querySelector('[name=fit]')
+    if(fit && isModern)fit.closest('label').hidden = r.hat==='None' && ['Gloves','None'].includes(r.prop) && r.detail!=='Flower'
+    const panel = isModern && inspectedPart ? inspectedPart : tab
+    view.focus(root.dataset.step==='editor'?panel:'')
     if (refreshTiles) view.tiles(all('.tiles canvas'))
     availability()
   }
   function edit(value, gesture) {
     if (busy || same(r, value)) return
+    if(!valid(value)){
+      status('That combination doesn’t fit. Your previous choices are still here.')
+      return
+    }
     stop()
+    const changed=Object.keys(value).filter(k=>value[k]!==r[k])
+    prior=[...new Set([...changed,...prior])].slice(0,8)
     if (!gesture || gesture !== group) {
       prev.push(r)
       if (prev.length > 48) prev.shift()
@@ -265,18 +335,28 @@ export function mount(host, { home, close }) {
     remember(updateTiles)
   }
   function remember(tiles = true) {
+    revision++
     edited = true
     status(saveDraft(r) ? '' : 'Your draft stays on this page while storage is off.')
     paint(tiles)
   }
   function history(from, to) {
     if (!from.length || busy) return
+    stop()
     to.push(r)
     r = from.pop()
+    prior=Object.keys(r).filter(k=>r[k]!==to.at(-1)[k]).slice(0,8)
     group = null
     remember()
   }
+  function replay(event){
+    const description=view.encounter(event)
+    for(const b of all('[data-replay]'))b.setAttribute('aria-pressed',String(event===b.dataset.replay))
+    if($('[data-reaction]'))$('[data-reaction]').textContent=description
+    else status(description)
+  }
   function showTab(key, focus = false) {
+    inspectedPart=''
     tab = key
     for (const b of all('[data-tab]')) {
       const active = key === b.dataset.tab
@@ -287,7 +367,7 @@ export function mount(host, { home, close }) {
         b.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'instant' })
       }
     }
-    parts.innerHTML = panels[key]
+    populated=''
     parts.setAttribute('aria-labelledby', 'tab-' + key)
     parts.scrollTop = 0
     view.shape(['body', 'head'].includes(key))
@@ -296,24 +376,22 @@ export function mount(host, { home, close }) {
   function step(name) {
     if (busy) return
     stop()
-    showMenu('')
     root.dataset.step = name
     if (name === 'editor') showTab(tab, true)
     else {
+      view.focus('')
       view.shape(false)
       view.tiles([])
-      if (name === 'ai') prompt.focus({ preventScroll: true })
+      if (name === 'ai') {
+        prompt.placeholder = editing() ? 'What would you like to change?' : 'Describe your little guy…'
+        prompt.focus({ preventScroll: true })
+        prompt.select()
+      }
       else $('[data-create=manual]').focus({ preventScroll: true })
     }
     availability()
   }
-  function showMenu(key) {
-    menu = key
-    $('.settings').hidden = !key
-    $('[data-models]').hidden = key === 'effort'
-    $('[data-efforts]').hidden = key === 'model'
-    for (const b of all('[data-menu]')) b.setAttribute('aria-expanded', String(b.dataset.menu === key))
-  }
+  const editing=()=>edited || hasSavedDraft() || !!ownerId
   function availability() {
     if (closed) return
     const own = owner()
@@ -322,6 +400,8 @@ export function mount(host, { home, close }) {
       ownerId = own?.id
       persist.checked = !!own && !mine()?.private && !edited && (!hasSavedDraft() || same(own.recipe, r))
       if (persist.checked && !same(r, own.recipe) && !hasSavedDraft()) {
+        stop()
+        revision++
         r = own.recipe
         paint(true)
         return
@@ -350,7 +430,7 @@ export function mount(host, { home, close }) {
     $('[data-undo]').disabled = busy || !prev.length
     $('[data-redo]').disabled = busy || !next.length
     for (const el of all(
-      '[data-back],[data-cancel],[data-shuffle],[data-reset],[data-restore],[name=name]',
+      '[data-back],[data-cancel],[data-shuffle],[data-reset],[data-restore],[data-edit-ai],[name=name]',
     ))
       el.disabled = busy
     persist.disabled = busy || !hill.ready
@@ -363,21 +443,13 @@ export function mount(host, { home, close }) {
       : 'Turn this on to keep your little guy on the hill for everyone who visits. They’ll stay for ' +
         lifetime(hill.ttl) +
         ' after you save.'
-    if (!selected && hill.ready) selected = models.find(online) || null
-    const m = selected || models[0]
-    $('[data-menu=model] span').textContent = m.label
-    $('[data-menu=effort] span').textContent = title(effort)
-    $('[data-menu=both] span').textContent = m.label + ' · ' + title(effort)
-    for (const b of all('[data-model]')) {
-      b.disabled = !online(models.find((item) => item.id === b.dataset.model))
-      b.setAttribute('aria-pressed', String(m.id === b.dataset.model))
-    }
-    for (const b of all('[data-effort]'))
-      b.setAttribute('aria-pressed', String(effort === b.dataset.effort))
-    const noModels = !models.some(online)
+    const noModels = !online()
     $('[data-demo]').hidden = !hill.ready || !noModels
-    $('[data-ai]').disabled = !!request || !online(m) || !prompt.value.trim() || full()
-    $('[data-ai]').innerHTML = request ? 'Working…' : 'Generate ' + icon('send')
+    const local=localTurn(prompt.value,{draft:r})
+    const immediate=local.history || local.notice || local.operations?.[0]?.op==='ask'
+    $('[data-ai]').disabled = !!request || !prompt.value.trim() || (!immediate && (noModels || full()))
+    $('[data-ai]').innerHTML = request ? 'Working…' : (retry?'Retry ':'Generate ') + icon('send')
+    for(const b of all('[data-answer]'))b.hidden=!clarifying
     $('[data-message]').textContent =
       notice ||
       (!hill.ready
@@ -386,39 +458,85 @@ export function mount(host, { home, close }) {
           ? unavailable
           : noModels
             ? 'AI is offline.'
-            : !online(m)
-              ? 'Choose an available model.'
-              : '')
-    $('[data-manual]').textContent = request ? 'Cancel' : 'Build by hand'
+            : '')
+    $('[data-manual]').textContent = request ? 'Stop' : 'Build by hand'
   }
   function stop() {
     request?.abort()
     request = null
+    retry = clarifying = false
     notice = ''
   }
-  async function generate() {
-    if (request || !selected || !online(selected) || $('[data-ai]').disabled) return
+  function showTurn(result,query) {
+    if (result.questions.length) {
+      notice=result.questions[0]
+      clarifying=true
+      prompt.select()
+      return
+    }
+    const changes=result.changes
+    if (changes.length) {
+      persist.checked=false
+      edit(result.recipe)
+      selection=changes.at(-1)
+      tab=editorTab(changes[0])
+    }
+    lastAccepted=query
+    if(result.event)tab='personality'
+    step('editor')
+    if(result.view){
+      const angle={front:0,side:Math.PI/2,quarter:Math.PI/4,back:Math.PI}[result.view]
+      view.turn(angle-view.settings().angle)
+    }
+    const diffs=changes.slice(0,3).map(key=>label(key)+' · '+r[key])
+    if(changes.length>3)diffs.push('+'+(changes.length-3)+' more')
+    const message=result.alternatives.length?result.alternatives.join(' '):
+      diffs.length?diffs.join('    '):result.view||result.event?'':'Already wearing that look.'
+    if(message)status(message)
+    if(result.event)replay(result.event)
+  }
+  async function generate(answer) {
+    if (request || busy || closed || (answer && !clarifying) || (!answer && $('[data-ai]').disabled)) return
+    const query=answer||prompt.value.trim()
+    const fresh=/\b(?:start (?:over|fresh)|from scratch|new (?:villager|character|draft))\b/i.test(query)
+    const mode=editing()&&!fresh?'edit':'create'
+    const context=draftContext(r,revision,mode,selection,prior)
+    const local=localTurn(query,context)
+    if(local.history){
+      const undo=local.history==='undo'
+      const from=undo?prev:next
+      if(from.length){
+        history(from,undo?next:prev)
+        lastAccepted=query
+        step('editor')
+      }else{
+        notice='Nothing to '+local.history+'.'
+        availability()
+      }
+      return
+    }
+    if(local.notice){
+      notice=local.notice
+      availability()
+      return
+    }
+    const immediate=answer || local.operations[0]?.op==='ask'
+    if (!immediate && (!online() || full())) return
     const ac = (request = new AbortController())
+    clarifying=retry=false
     notice = ''
     rememberSettings()
     availability()
     try {
-      const { patch, substitute } = await describe(
-        { model: selected.id, effort, prompt: prompt.value },
-        ac.signal,
-      )
-      if (closed || ac !== request) return
-      persist.checked = false
-      edit({ ...r, ...patch })
-      tab = 'tops'
-      step('editor')
-      if (substitute !== 'none')
-        status(
-          label(substitute) + ' unavailable. Used ' + display(substitute, r[substitute]) + ' instead.',
-        )
+      const result=immediate?applyTurn(context,query,local,revision):await describe(
+        { prompt: query, context }, ac.signal)
+      if (closed || ac !== request || context.revision!==revision) return
+      request=null
+      showTurn(result,prompt.value.trim())
     } catch (error) {
       if (!closed && ac === request) {
         notice = error.message
+        retry = true
         if (error.code === 'unavailable') refresh()
       }
     } finally {
@@ -468,17 +586,62 @@ export function mount(host, { home, close }) {
   }
   parts.onclick = (e) => {
     const b = e.target.closest('[data-part]')
-    if (b) edit({ ...r, [b.dataset.part]: b.dataset.pick })
-    if (e.target.closest('[data-replay]')) $('[data-reaction]').textContent = view.encounter('butterfly')
+    const template=e.target.closest('[data-template]')
+    if(template){
+      persist.checked=false
+      edit({...residents[template.dataset.template]})
+      return
+    }
+    if (b) {
+      const {part,pick}=b.dataset
+      selection=part
+      inspectedPart=['tail','hat','prop'].includes(part)?part:''
+      if(r.version===3 && pick===r[part])view.focus(inspectedPart||tab)
+      if(part==='head'&&r.version===3){
+        const value=changeSpecies(r,pick)
+        const changes=Object.keys(value).filter(k=>k!=='head'&&value[k]!==r[k])
+        edit(value)
+        if(changes.length)status('Adjusted '+changes.map(k=>label(k).toLowerCase()).join(', ')+' to fit. Undo restores the previous look.')
+      }else edit({ ...r, [part]:pick })
+    }
+    if(e.target.closest('[data-modern]')){
+      persist.checked=false
+      edit({...newDraft(),name:r.name})
+      status('Started a new villager. Undo brings back your classic draft.')
+      return
+    }
+    if (e.target.closest('[data-village]')) {
+      persist.checked = false
+      edit({ ...villageLook })
+      availability()
+      view.gesture('wave')
+    }
+    const move = e.target.closest('[data-gesture]')
+    if (move) view.gesture(move.dataset.gesture)
+    const demo=e.target.closest('[data-replay]')
+    if(demo)replay(demo.dataset.replay||'butterfly')
   }
   parts.oninput = (e) => {
     const el = e.target
-    if (el.type === 'range') edit({ ...r, [el.name]: +el.value }, el)
+    if (el.type === 'range') {
+      selection=el.name
+      if(el.name!=='fit')inspectedPart=''
+      edit({ ...r, [el.name]: +el.value }, el)
+    }
     if ($('[data-reaction]')) $('[data-reaction]').textContent = ''
   }
   parts.onchange = (e) => {
     group = null
-    if (e.target.name === 'quirk') edit({ ...r, quirk: e.target.value })
+    if (e.target.matches('[data-temperament]')) {
+      selection='personality'
+      edit({ ...r, ...(r.version===3?disposition:personality)(e.target.value) })
+      if(r.version===3)replay('neighbor')
+      else if (view.canPreview(r)) view.gesture(pastime(r))
+    } else if (['quirk','hobby','subtype'].includes(e.target.name)){
+      selection=e.target.name
+      edit({ ...r, [e.target.name]: e.target.value })
+      if(e.target.name==='hobby')replay({Play:'ball',Music:'music',Nature:'butterfly',Education:'butterfly',Fashion:'quiet',Fitness:'quiet'}[r.hobby])
+    }
     else view.tiles(all('.tiles canvas'))
   }
   $('[name=name]').onchange = (e) => edit({ ...r, name: e.target.value })
@@ -486,10 +649,21 @@ export function mount(host, { home, close }) {
   $('[data-redo]').onclick = () => history(next, prev)
   $('[data-reset]').onclick = () => {
     persist.checked = false
-    edit(starter(0))
+    edit(r.version===3 ? newDraft() : starter(0))
     availability()
   }
   $('[data-shuffle]').onclick = () => {
+    if(r.version===3) {
+      let value=changeSpecies(newDraft(),pick(looks.head))
+      for(const k of Object.keys(looks)){
+        if(['head','version','personality','quirk'].includes(k))continue
+        const choices=looks[k].filter(v=>fits(value.head,k,v))
+        if(choices.length)value[k]=pick(choices)
+      }
+      persist.checked=false
+      edit({...value,...disposition(pick(looks.personality))})
+      return
+    }
     const value = starter(0)
     for (const k of [
       'name',
@@ -523,9 +697,16 @@ export function mount(host, { home, close }) {
     e.currentTarget.setAttribute('aria-pressed', String(small))
     $('[data-size] span').textContent = small ? 'Studio size' : 'Hill size'
     view.size(small)
+    const event=$('[data-replay][aria-pressed=true]')?.dataset.replay
+    if(event)replay(event)
   }
   $('[data-create=manual]').onclick = () => step('editor')
   $('[data-create=ai]').onclick = () => step('ai')
+  $('[data-edit-ai]').onclick = () => {
+    if(prompt.value.trim()===lastAccepted)prompt.value=''
+    step('ai')
+  }
+  for(const b of all('[data-answer]'))b.onclick=()=>generate(b.dataset.answer)
   $('[data-back]').onclick = () => step('start')
   $('[data-cancel]').onclick = close
   $('[data-save]').onclick = () => save()
@@ -539,28 +720,11 @@ export function mount(host, { home, close }) {
   }
   $('[data-help]').onclick = () => $('.help').classList.toggle('open')
   $('[data-help]').onblur = () => $('.help').classList.remove('open')
-  for (const b of all('[data-menu]'))
-    b.onclick = () => showMenu(menu === b.dataset.menu ? '' : b.dataset.menu)
-  for (const b of all('[data-model],[data-effort]'))
-    b.onclick = () => {
-      stop()
-      if (b.dataset.model) selected = models.find((m) => m.id === b.dataset.model)
-      if (b.dataset.effort) effort = b.dataset.effort
-      rememberSettings()
-      $('[data-menu=' + menu + ']').focus({ preventScroll: true })
-      if (menu !== 'both') showMenu('')
-      availability()
-    }
   root.addEventListener('pointerdown', (e) => {
-    if (!e.target.closest('.settings,[data-menu]')) showMenu('')
     if (!e.target.closest('.help')) $('.help').classList.remove('open')
   })
   root.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && menu) {
-      e.preventDefault()
-      $('[data-menu=' + menu + ']').focus({ preventScroll: true })
-      showMenu('')
-    } else if (
+    if (
       root.dataset.step === 'editor' &&
       (e.metaKey || e.ctrlKey) &&
       e.key.toLowerCase() === 'z'
@@ -581,7 +745,7 @@ export function mount(host, { home, close }) {
       generate()
     }
   }
-  $('[data-ai]').onclick = generate
+  $('[data-ai]').onclick = () => generate()
   $('[data-manual]').onclick = () => {
     if (request) {
       stop()

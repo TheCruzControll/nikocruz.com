@@ -44,10 +44,13 @@
       </svg>
     </button>
   </div>
-  <div id="art" role="img" aria-label="Wildflowers growing on two grassy hills">
+  <div id="art" role="img" aria-label="Six villagers among wildflowers on a grassy hill">
     <picture
-      ><source media="(max-aspect-ratio: 1/1)" srcset="/art/hills-mobile.webp" />
-      <img alt="" src="/art/hills.webp"
+      ><source media="(max-aspect-ratio: 5/8)" srcset="/art/meadow-mobile.webp" />
+      <source media="(max-aspect-ratio: 1/1)" srcset="/art/meadow-tablet.webp" />
+      <source media="(max-aspect-ratio: 3/2)" srcset="/art/meadow-square.webp" />
+      <source media="(min-aspect-ratio: 2/1)" srcset="/art/meadow-wide.webp" />
+      <img alt="" fetchpriority="high" src="/art/meadow.webp"
     /></picture>
     <canvas aria-hidden="true"></canvas>
     <span class="invite" aria-hidden="true" hidden>
@@ -61,7 +64,7 @@
   <span class="hill-key" aria-hidden="true">Enter to grow flowers</span>
 </section>
 <div class="home-body">
- <section class="grid home-bio" id="introduction" tabindex="-1"><h2>About</h2><p>I’m Niko Cruz, a software engineer at <a href="https://www.postman.com/">Postman</a>, previously at Meta and Blend. I build interfaces and interactive 3D scenes for the web. Outside work, I run, DJ and train Muay Thai.</p></section>
+ <section class="grid home-bio" id="introduction" tabindex="-1"><h2>About</h2><p>I’m Niko Cruz, a software engineer at <a href="https://www.postman.com/">Postman</a>, previously at Meta and Blend. I build interfaces and interactive 3D scenes for the web. Outside work, I run and train Muay Thai.</p></section>
  <section class="picks"><h2>Selected projects</h2><div class="pairing"><section id="studio" tabindex="-1" class="example-work">
   <a data-window aria-label="Open Little Guy Studio full screen" data-experiment="studio" href="/playground/little-guy-studio"><img width="1440" height="900" style="--image-ratio:1440/900" src="/work/studio.webp" alt="A rotatable figure in a denim jacket with four haircuts to try" loading="lazy" srcset="/work/small/studio.webp 688w, /work/studio.webp 1440w" sizes="auto, (max-width: 760px) 92vw, 62vw"><span class="expand"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6m0 6 7-7"/></svg></span></a>
   <div class="under"><div><h2>Little Guy Studio</h2><p>Mix a face, an outfit and a personality. Meet your creation on the hill.</p></div>

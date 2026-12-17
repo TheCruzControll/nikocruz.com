@@ -1,7 +1,7 @@
 import { describe, it, beforeEach, afterEach, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import * as guys from '../src/guys/client.mjs'
-import { starter, choices, schema } from '../src/guys/kit.mjs'
+import { starter, newDraft, residents, choices, schema } from '../src/guys/kit.mjs'
 
 const { hill } = guys
 const HOUR = 3600000
@@ -276,10 +276,29 @@ describe('owner() and guestList()', () => {
 })
 
 describe('drafts', () => {
-  it('draft() falls back to starter(0) and ignores stored recipes that fail validation', () => {
-    assert.deepEqual(guys.draft(), starter(0))
-    local.setItem('little-guy-draft', JSON.stringify({ head: 'Nope' }))
-    assert.deepEqual(guys.draft(), starter(0))
+  it('a fresh or invalid draft opens the new human base without overwriting storage', () => {
+    assert.deepEqual(guys.draft(), newDraft())
+    assert.equal(guys.draft().version, 3)
+    assert.equal(guys.draft().head, 'Human')
+    assert.equal(guys.draft().eyeset, 'Round')
+    assert.equal(guys.draft().nose, 'Flat D')
+    const broken = JSON.stringify({ head: 'Nope' })
+    local.setItem('little-guy-draft', broken)
+    assert.deepEqual(guys.draft(), newDraft())
+    assert.equal(local.getItem('little-guy-draft'), broken)
+  })
+
+  it('round trips exact slider values and parts for old and new bodies', () => {
+    for (const base of [starter(4), starter(5), ...Object.values(residents)]) {
+      const look = { ...base, sociability: 63, cheeks: 103, tilt: -3, bravery: 57 }
+      assert.equal(guys.saveDraft(look), true)
+      assert.deepEqual(guys.draft(), look)
+      guys.tryPrivate(look)
+      assert.deepEqual(guys.guestList().find(g => g.private).recipe, look)
+      assert.throws(() => guys.saveDraft({ ...look, extra: 'invalid' }), { code: 'invalid' })
+      assert.deepEqual(guys.draft(), look)
+      guys.tryPrivate(null)
+    }
   })
 
   it('saveDraft() validates before storing and draft() reads the saved look back', () => {

@@ -3,7 +3,7 @@ import { watchOwner } from './owner/edit-link.mjs'
 
 // The public page receives a single immutable release. Only the same-origin editor
 // parent provides a working draft, and it is never written to guest Studio storage.
-/** @typedef {{landscape?:Record<string,any>,flowers?:{kind:number,x:number,depth:number,size:number}[]}} Edition */
+/** @typedef {{landscape?:Record<string,any>,flowers?:{kind:number,x:number,depth:number,size?:number}[]}} Edition */
 /** @type {{doc:Edition, editing:boolean, visiting?:boolean, point:null|((x:number,y:number)=>{x:number,depth:number}), refresh:null|((doc:Edition)=>void),audition:object|null}} */
 export const view = { doc: {}, editing: false, refresh: null, point: null, audition: null }
 export function startEdition() {

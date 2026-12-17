@@ -23,15 +23,15 @@ export const wind = /* glsl */ `
  uniform vec4 stroke[8],contact;
  uniform bool trail;
  // Contact lives as long as the pointer. The separate wake fades behind it.
- vec3 brush(vec2 p){
+ vec3 brush(vec2 p, float spread){
    if (!trail && contact.z==0.) return vec3(0.);
-   vec2 v=p-contact.xy;
+   vec2 v=(p-contact.xy)/spread;
    float tip=(1.-smoothstep(.002,.135,dot(v,v)))*contact.z;
    vec2 d=tip*(v*4.15+vec2(contact.w,.34));
    float amount=tip;
    if (!trail) return vec3(d/max(1.,amount),min(1.,amount));
    for(int i=0;i<8;i++){
-     vec2 delta = p - stroke[i].xy;
+     vec2 delta = (p-stroke[i].xy)/spread;
      float k = (1.-smoothstep(.002,.14,dot(delta,delta))) * stroke[i].z;
      float w=k*k;
      d+=w*(delta*3.45+vec2(stroke[i].w,.26));
@@ -39,6 +39,7 @@ export const wind = /* glsl */ `
    }
    return vec3(d/max(1.,amount),min(1.,amount));
  }
+ vec3 brush(vec2 p){return brush(p,1.);}
  // Signed, overlapping eddies. The mean lateral force is zero.
  float gust(vec3 p) {
    vec2 q=p.xy+vec2(.47,-.28)*p.z;

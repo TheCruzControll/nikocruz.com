@@ -183,35 +183,39 @@
 #visitor-chat form button:not([data-busy]) .lucide-square {
   display: none;
 }
-#visitor-chat .online {
-  min-height: 28px;
-  width: fit-content;
+#visitor-chat .ask-clear[hidden] + .ask-close {
+  margin-left: auto;
 }
-#visitor-chat .online input {
-  appearance: none;
-  flex-shrink: 0;
-  width: 30px;
-  height: 18px;
-  background: #b6c1b4;
-  border-radius: 12px;
-  margin: 0;
-  padding: 2px;
-  cursor: pointer;
+#visitor-chat .follow-ups {
+  margin: 8px 0 0 4px;
 }
-#visitor-chat .online input::before {
-  content: '';
+#visitor-chat .follow-ups button {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 8px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+  text-wrap: pretty;
+  border-radius: 10px;
+}
+#visitor-chat .follow-ups button::before {
+  content: '↳';
+  color: #53735b;
+}
+#visitor-chat .follow-ups button:hover {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+#visitor-chat .from-notes {
   display: block;
-  border-radius: 50%;
-  width: 14px;
-  height: 14px;
-  background: white;
-  box-shadow: 0 1px 3px #11241845;
-}
-#visitor-chat .online input:checked {
-  background: var(--primary);
-}
-#visitor-chat .online input:checked::before {
-  transform: translateX(12px);
+  margin-top: 5px;
+  font-size: 12px;
+  color: var(--muted-foreground);
 }
 :root[data-chat='full'] {
   overflow: hidden;
@@ -232,6 +236,7 @@
 :root[data-chat='full'] #visitor-chat :is(.ask-head img, .ask-close .lucide-x) {
   display: none;
 }
+:root[data-chat='full'] #visitor-chat .ask-clear[hidden] + .ask-close,
 :root[data-chat='full'] #visitor-chat .ask-close {
   order: -1;
   margin: 0;

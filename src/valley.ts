@@ -2,13 +2,14 @@ import { view } from './edition.mjs'
 import * as T from 'three'
 import { hills } from './ridge'
 import type { Weather } from './field'
-import { changes, seeds, hues } from './garden'
+import { changes, seeds, hues, limits } from './garden'
 import { pollen } from './pollen'
 import { butterfly } from './butterfly'
 import { swallow } from './flock'
 import { frameBudget } from './frames'
-import { meet } from './guys/scene.mjs'
 import { covered, paused, onPause, showMotionControl } from './motion'
+
+type Meet = typeof import('./guys/scene.mjs').meet
 
 const { sin, cos, min, max, PI } = Math
 const { smoothstep, damp } = T.MathUtils
@@ -51,8 +52,10 @@ export function mount(host: HTMLElement) {
   const header = document.querySelector('header')!
   let flightLevel = 0
   const point = new T.Vector2()
+  const brushed = new T.Vector2()
   const cueAt = () => (tall ? 0.74 : 0.75)
   let inside = false,
+    lastMove = 0,
     bend = 0,
     cursor = 0,
     cooldown = 0
@@ -69,11 +72,19 @@ export function mount(host: HTMLElement) {
   const tip = new T.Vector2()
   const focus = new T.Vector2()
   let landing = -10
-  let cast: Awaited<ReturnType<typeof meet>> | undefined
+  let cast: Awaited<ReturnType<Meet>> | undefined
   let passing = false
+  let density = 0
   function buffer() {
-    const d = budget.ratio(width, height, tall ? 1250000 : 3000000)
-    renderer.setSize(width * d, height * d, false)
+    density = devicePixelRatio
+    // Leave room for a 3x phone and a 2x laptop. Bound large surfaces
+    // independently of the CSS layout and the orthographic world scale.
+    const d = budget.ratio(width, height, tall ? 4_194_304 : 8_294_400, 3)
+    const pixelsWide = Math.floor(width * d)
+    const pixelsHigh = Math.floor(height * d)
+    if (canvas.width !== pixelsWide || canvas.height !== pixelsHigh) {
+      renderer.setSize(pixelsWide, pixelsHigh, false)
+    }
     field.thinBlades((total) =>
       Math.floor((budget.blades(total) * (view.doc.landscape?.density ?? 100)) / 100),
     )
@@ -109,7 +120,7 @@ export function mount(host: HTMLElement) {
     status.textContent =
       'Planted ' +
       what +
-      ' on the hills and in the meadow at Contact. ' +
+      ' on the hill and in the meadow at Contact. ' +
       id +
       ' planted this visit.'
   }
@@ -122,7 +133,7 @@ export function mount(host: HTMLElement) {
       const lag = i * 0.065
       const root = field.sow(u, v, paused ? 0 : 2.6 * (duration + lag))
       if (!paused) {
-        if (flights.length >= 10) flights.shift()
+        if (flights.length >= limits.name) flights.shift()
         flights.push({
           u: root.u,
           v: root.v,
@@ -225,7 +236,7 @@ export function mount(host: HTMLElement) {
     if (!alive || lost || covered || document.hidden) return
     const interval = last ? now - last : 0
     last = now
-    if (budget.sample(interval, !paused)) buffer()
+    if (budget.sample(interval, !paused) || density !== devicePixelRatio) buffer()
     const dt = paused ? 0 : min(0.05, interval / 1000)
     t += dt
     weather.time.value = t * ((view.doc.landscape?.wind ?? 100) / 100)
@@ -234,7 +245,7 @@ export function mount(host: HTMLElement) {
     bend *= Math.exp(-8 * dt)
     weather.trail.value = false
     for (const m of weather.stroke) {
-      m.z *= Math.exp(-dt * 4.8)
+      m.z *= Math.exp(-dt * 3.45)
       if (paused || m.z < 0.006) m.z = 0
       else weather.trail.value = true
     }
@@ -251,10 +262,13 @@ export function mount(host: HTMLElement) {
     field.step(dt, paused)
     dust.step(dt, (scale * canvas.width) / width, paused)
     renderer.render(scene, camera)
+    // Keep the populated poster until the first frame containing the cast.
+    // The terrain can still receive input while its sibling module loads.
+    if (cast && !host.classList.contains('populated')) host.classList.add('populated')
     if (!host.classList.contains('live')) {
       host.classList.add('live')
       host.setAttribute('role', 'button')
-      host.setAttribute('aria-label', 'Grow flowers in the hills')
+      host.setAttribute('aria-label', 'Grow flowers on the hill')
       host.tabIndex = 0
       hint.hidden = false
       role.disabled = false
@@ -271,11 +285,31 @@ export function mount(host: HTMLElement) {
     if (!e.isPrimary) return
     const p = position(e)
     const delta = p.distanceTo(point)
-    if (!paused && inside && delta > 0.015) {
-      bend = Math.tanh((p.x - point.x) * 3)
-      weather.stroke[cursor++ % 8].set(point.x, point.y, 1, bend)
+    if (!inside || paused) brushed.copy(p)
+    else if (delta > 0) {
+      const seconds = min(0.05, max(0.004, (e.timeStamp - lastMove) / 1000))
+      bend = 0.86 * Math.tanh((p.x - point.x) / (3 * seconds))
+      // Space the marks along the path. A high-rate mouse would otherwise
+      // replace the entire wake within just a few pixels.
+      const distance = p.distanceTo(brushed)
+      const spacing = 0.145
+      if (distance >= spacing) {
+        const dx = (p.x - brushed.x) / distance
+        const dy = (p.y - brushed.y) / distance
+        const steps = Math.floor(distance / spacing)
+        for (let i = max(0, steps - weather.stroke.length); i < steps; i++) {
+          weather.stroke[cursor++ % weather.stroke.length].set(
+            brushed.x + dx * spacing * i,
+            brushed.y + dy * spacing * i,
+            1,
+            bend,
+          )
+        }
+        brushed.set(brushed.x + dx * steps * spacing, brushed.y + dy * steps * spacing)
+      }
       dust.trail(p, delta)
     }
+    lastMove = e.timeStamp
     inside = true
     point.copy(p)
     hand.x = p.x
@@ -392,7 +426,7 @@ export function mount(host: HTMLElement) {
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault()
     lost = true
-    host.classList.remove('live')
+    host.classList.remove('live', 'populated')
     host.tabIndex = -1
     role.disabled = true
     hint.hidden = true
@@ -421,33 +455,30 @@ export function mount(host: HTMLElement) {
     cast?.refresh()
     queue()
   }
-  void meet(
-    scene,
-    () => ({
-      tall,
-      width,
-      height,
-      w,
-      h,
-      scale,
-      sky: field.sky,
-      nearCrest: field.nearCrest,
-      farCrest: field.farCrest,
-      roots: field.roots,
-      impact(x: number, y: number, strength: number, direction: number) {
-        weather.stroke[cursor++ % 8].set(x, y, strength, direction * 0.51)
-        weather.trail.value = true
-        field.impact(x, y, strength)
-      },
-      birds,
-      visitors,
-    }),
-    queue,
-  )
-    .then((group) => {
-      cast = group
-      host.dispatchEvent(new Event('castready'))
-      queue()
-    })
-    .catch(() => host.classList.add('no-cast'))
+  return async function addResidents(meet: Meet) {
+    cast = await meet(
+      scene,
+      () => ({
+        tall,
+        width,
+        height,
+        w,
+        h,
+        scale,
+        sky: field.sky,
+        roots: field.roots,
+        blooms: field.blooms,
+        impact(x: number, y: number, strength: number, direction: number) {
+          weather.stroke[cursor++ % weather.stroke.length].set(x, y, strength, direction * 0.51)
+          weather.trail.value = true
+          field.impact(x, y, strength)
+        },
+        birds,
+        visitors,
+      }),
+      queue,
+    )
+    host.dispatchEvent(new Event('castready'))
+    queue()
+  }
 }

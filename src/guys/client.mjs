@@ -3,7 +3,8 @@
 // Write and model failures throw Error objects with .code and a human-facing .message.
 // Every failure keeps the visitor's draft.
 
-import { valid, starter, defaults, validPatch, providers, modelFor, substitutes } from './kit.mjs'
+import { applyTurn, validContext } from './draft-tools.mjs'
+import { valid, canonical, newDraft, validPatch, providers, modelFor, substitutes } from './kit.mjs'
 
 export const hill = {
   guests: [],
@@ -87,7 +88,7 @@ function parse(text) {
 // ---- small helpers ----
 
 const now = () => Date.now() + skew
-const canonical = (recipe) => ({ ...defaults, ...recipe, version: defaults.version })
+
 const copy = (g) => ({ id: g.id, mine: g.mine, recipe: canonical(g.recipe), expires: g.expires })
 const emit = () => events.dispatchEvent(new Event('change'))
 const claim = () => ++seq
@@ -227,7 +228,7 @@ export function hasSavedDraft() {
 }
 export function draft() {
   const saved = parse(read('localStorage', DRAFT))
-  return canonical(valid(saved) ? saved : starter(0))
+  return canonical(valid(saved) ? saved : newDraft())
 }
 
 // Returns true when stored in browser storage, false when only this page keeps it.
@@ -458,8 +459,11 @@ function describeError(reply) {
 }
 
 // Resolves a validated partial recipe. The caller decides how to apply it and must drop stale results.
-export async function describe({ model, effort, prompt }, signal) {
-  if (!modelFor(model, effort)) throw fail('invalid', 'Choose an available model and effort level.')
+export async function describe({ model, effort, prompt, context }, signal) {
+  if(context!==undefined&&!validContext(context))throw fail('invalid',INVALID_LOOK)
+  // New Studio turns let the Worker choose. Keep validating the legacy explicit pair.
+  const automatic = context && model === undefined && effort === undefined
+  if (!automatic && !modelFor(model, effort)) throw fail('invalid', 'AI is unavailable.')
   if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 220) {
     throw fail('invalid', 'Describe your little guy in 1 to 220 characters.')
   }
@@ -471,13 +475,19 @@ export async function describe({ model, effort, prompt }, signal) {
     const reply = await call(
       'POST',
       '/api/describe',
-      { model, effort, prompt: prompt.trim() },
+      { model, effort, prompt: prompt.trim(), context },
       signal,
     )
     if (reply.aborted) throw fail('cancelled', CANCELLED)
     if (isTransport(reply))
       throw fail('offline', 'The connection timed out or went offline. Your draft is safe.')
     if (reply.status === 200) {
+      if(context){
+        const {revision,operations}=reply.data||{}
+        if(revision!==context.revision||Object.keys(reply.data).length!==2)
+          throw fail('invalid','That suggestion belongs to an older draft.')
+        return applyTurn(context,prompt,{operations},revision)
+      }
       const { patch, substitute } = reply.data ?? {}
       if (validPatch(patch) && substitutes.includes(substitute)) return { patch, substitute }
       throw fail(

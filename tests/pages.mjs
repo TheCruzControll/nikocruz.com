@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Browser checks for the portfolio's pages and showcase layer (src/showcase.mjs, src/showcase.css).
-// Written against the selector contract in those two files. This file starts no server; serve the
-// site on BASE first (for example: npx vite preview --host 127.0.0.1 --port 8787 --strictPort).
+// Run npm run build, then npm run preview in another terminal. The local
+// Worker serves both the pages and /api/hill, which the home and Studio pages read.
 //
 //   BASE=http://127.0.0.1:8787 node tests/pages.mjs                  Chrome channel "chrome", --enable-gpu
 //   ENGINE=webkit BASE=http://127.0.0.1:8787 node tests/pages.mjs    installed WebKit, as in lab/webkit.mjs
@@ -43,6 +43,7 @@ const PAGES = [
   { path: '/contact', title: /Niko Cruz/, active: '/contact' },
   { path: '/projects/little-guy-studio', title: /Niko Cruz|Little Guy Studio/, active: '/projects' },
   { path: '/projects/nikocruz', title: /Niko Cruz/, active: '/projects' },
+  { path: '/projects/performance-coach', title: /Performance Coach · Niko Cruz/, active: '/projects' },
   { path: STUDIO, title: /Little Guy Studio · Playground/, active: '/playground' },
   { path: LETTERS, title: /Grass Letters · Playground/, active: '/playground' },
 ]

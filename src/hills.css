@@ -18,6 +18,26 @@
   transform: none;
   object-fit: fill;
 }
+#art {
+  isolation: isolate;
+}
+#art.live picture {
+  visibility: visible;
+  pointer-events: none;
+  z-index: 1;
+}
+#art.live:is(.populated, .no-cast) picture {
+  opacity: 0;
+  visibility: hidden;
+}
+#art.live:not(.populated, .no-cast) :is(canvas, .invite) {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #art.live:is(.populated, .no-cast) picture {
+    transition: opacity 160ms ease-out, visibility 0s 160ms;
+  }
+}
 #art canvas {
   touch-action: pan-y pinch-zoom;
 }
@@ -305,12 +325,6 @@ header #wind {
   #top .invite svg {
     margin: 0.08em 0 0 auto;
     transform: none;
-  }
-}
-@media (max-aspect-ratio: 4/5) {
-  #top {
-    height: min(100svh, 208vw);
-    min-height: min(100svh, 620px);
   }
 }
 @media (max-height: 510px) and (min-aspect-ratio: 1/1) {

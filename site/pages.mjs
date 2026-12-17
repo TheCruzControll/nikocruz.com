@@ -16,12 +16,14 @@ const names = {
   letters: 'Grass Letters',
   'projects/little-guy-studio': 'Little Guy Studio',
   'projects/nikocruz': 'Making nikocruz.com',
+  'projects/performance-coach': 'Performance Coach',
   'playground/grass-letters': 'Grass Letters',
   'playground/little-guy-studio': 'Little Guy Studio',
 }
 const description =
   'I’m Niko Cruz, a software engineer at Postman, previously at Meta and Blend. I build interfaces and interactive 3D scenes for the web.'
-const bio = `${description} Outside work, I run, DJ and train Muay Thai.`
+const hobbies = 'Outside work, I run and train Muay Thai.'
+const bio = `${description} ${hobbies}`
 const pages = {
   404: [
     'Page not found.',
@@ -37,7 +39,7 @@ const pages = {
   ],
   about: [
     'Hi, I’m Niko.',
-    'I’m a software engineer at Postman, previously at Meta and Blend. I build interfaces and interactive 3D scenes for the web. Outside work, I run, DJ and train Muay Thai.',
+    `I’m a software engineer at Postman, previously at Meta and Blend. I build interfaces and interactive 3D scenes for the web. ${hobbies}`,
   ],
   contact: [
     'Say hello.',
@@ -50,6 +52,10 @@ const pages = {
   'projects/nikocruz': [
     'Making nikocruz.com',
     'Could I make a portfolio that feels like the hills I grew up around?',
+  ],
+  'projects/performance-coach': [
+    'Performance Coach',
+    'I built this app to plan my workouts. When I told it my legs were tired, it took a few sets off my plan.',
   ],
 }
 const index = ['projects', 'playground', 'about', 'contact']
@@ -92,7 +98,8 @@ function selection(lab) {
 function intro(route) {
   const [title, sub] = pages[route]
   return `<div class="opening grid"><div class="lead"><span class="eyebrow">${route === '404' ? '404' : names[route.split('/')[0]]}</span><h1>${title}</h1><p>${sub}</p>
- ${route === 'about' ? `<p>On the <a class="hill-link" href="/">homepage</a>, I’m the one in denim. The two cats in the grass are mine, Boh Boh and Yuzu.</p><a class="text-link" href="/contact">Say hello →</a>` : ''}
+ ${route === 'about' ? `<p>On the <a class="hill-link" href="/">homepage</a>, I’m the one in denim. Boh Boh the calico and Yuzu the tabby are my cats.</p><a class="text-link" href="/contact">Say hello →</a>` : ''}
+ ${route === 'projects/performance-coach' ? '<a class="text-link" href="/projects">All projects →</a>' : ''}
  ${route === '404' ? '<a class="text-link" href="/">Back to the hill →</a>' : ''}</div><div aria-hidden="true" class="crop"></div></div>`
 }
 function story(key, route) {
@@ -120,7 +127,7 @@ function main(path) {
         `<span class="eyebrow">Contact</span><h1 id="hello">Say hello.</h1><p class="contact-intro">${pages.contact[1]}</p>`,
       )
       .replace('href="#top"', 'href="#main"')
-  if (path === 'about' || path === '404') return intro(path)
+  if (path === 'about' || path === '404' || path === 'projects/performance-coach') return intro(path)
   if (path.includes('projects/'))
     return intro(path) + story(path.endsWith('studio') ? 'studio' : 'home', path)
   const lab = path.startsWith('playground')

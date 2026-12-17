@@ -1,6 +1,9 @@
+import { choose } from './interests.mjs'
 import { loop, retarget, clips, sample } from './motion.mjs'
+import { canPerform, pastime, seconds, villagePose, supportsVillageMoves } from './village-motion.mjs'
 // Traits stay constant. Fatigue, goal persistence and memory change the scores.
 export function decide(r, event = 'quiet', needs = {}) {
+  if (r.version===3) return choose(r,event,needs)
   const c = r.curiosity / 100,
     s = r.sociability / 100,
     e = r.energy / 100,
@@ -26,11 +29,28 @@ export function decide(r, event = 'quiet', needs = {}) {
     scores.watch = 0.14 + 0.31 * c
   }
   if (r.quirk === 'Daydream' && event === 'quiet') scores.rest += 0.13
+  if (supportsVillageMoves(r)) {
+    if (event === 'quiet') {
+      const favorite = pastime(r)
+      // Idle interests yield to fatigue and recent history.
+      scores[favorite] = Math.max(scores[favorite] ?? 0, .83 - .66*tired - (active === favorite ? .52 : 0))
+    }
+    if(event === 'neighbor') scores.wave = .22+s*1.04
+    if(event === 'bird') scores.surprise = .8 - Math.abs(b-.48)
+  }
   if (active in scores) scores[active] += 0.09
   for (const k of avoid) if (k in scores && k !== 'rest') scores[k] -= 0.34
   return Object.keys(scores).reduce((a, k) => (scores[k] > scores[a] ? k : a))
 }
 export const response = {
+  nod:'finishes up and nods', flourish:'tips their head and waves', check:'offers a hand', peek:'opens one eye',
+  warm:'warms up', sleeve:'checks a sleeve', study:'looks closer', listen:'keeps time', sit:'takes a seat',
+  nudge:'gives the ball one nudge', catch:'joins the game',
+  wave: 'waves hello',
+  joy: 'jumps for joy',
+  surprise: 'looks startled',
+  dance: 'dances a little',
+  doze: 'nods off',
   rest: 'settles into the grass',
   walk: 'keeps wandering',
   watch: 'watches it drift by',
@@ -149,6 +169,14 @@ export function idle(rig, t, kind, phase = 0) {
   const { hinge, home, arms, body, torso } = rig
   const time = t + phase * 0.754
   const breathe = sin(time * 2.46)
+  if (kind === 'Fashion' && canPerform(rig)) {
+    const cycle = t % 24
+    const action = cycle < seconds.wave ? 'wave' : cycle >= 12 && cycle < 12+seconds.dance ? 'dance' : 'rest'
+    const start = action === 'dance' ? 12 : 0
+    villagePose(rig,action,((cycle-start)/seconds[action])%1)
+    fitHem(rig)
+    return
+  }
   if (kind === 'Fashion') {
     const m = loop(rig, 'idle', t * 0.84)
     const waveTime = t < 4 ? t - 0.22 : (t - 24) % 31
@@ -242,7 +270,12 @@ function torsoBreath(rig, m, weight) {
   if (rig.tail) rig.tail.rotation.y = weight * m[2]
 }
 // No two browsers need to agree on an actor's exact footfall.
-export function perform(rig, action, t, phase = 0) {
+export function perform(rig, action, t, phase = 0, travelPhase) {
+  if(canPerform(rig)) {
+    const lift = villagePose(rig, action, t, travelPhase)
+    fitHem(rig)
+    return lift
+  }
   const { body, hinge, home, base } = rig
   const f = hold(t, 0, 1, 0.17)
   const jumping = action === 'jump'

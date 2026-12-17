@@ -34,7 +34,7 @@ try {
     })
     p.on('pageerror', (e) => errors.push(e.message))
     p.setDefaultTimeout(5000)
-    let enabled = ['openai', 'anthropic']
+    let enabled = ['anthropic']
     const writes = []
     await p.route('**/*', (r) => {
       if (r.request().method() !== 'GET') {
@@ -55,10 +55,7 @@ try {
     await p.click('[data-create=ai]')
     await p.fill('textarea', 'a girl with a skirt and boots')
     const narrow = width <= 620
-    await p.click(narrow ? '[data-menu=both]' : '[data-menu=model]')
-    await p.click('[data-model=claude-haiku-5-5]')
-    if (!narrow) await p.click('[data-menu=effort]')
-    await p.click('[data-effort=medium]')
+    assert.equal(await p.locator('[data-model], [data-menu], [data-effort]').count(), 0)
     await p.click('textarea')
     await shot(p, 'compose-' + width)
     if (narrow) {
@@ -83,11 +80,9 @@ try {
     await p.waitForSelector('.studio canvas[data-ready]')
     await p.click('[data-create=ai]')
     assert.equal(await p.inputValue('textarea'), 'a girl with a skirt and boots')
-    await p.waitForSelector('[data-ai]:disabled')
-    assert.match(await p.innerText('[data-message]'), /available model/)
-    await p.click(narrow ? '[data-menu=both]' : '[data-menu=model]')
-    await p.click('[data-model=gpt-6-luna]')
-    assert.ok(await p.locator('[data-ai]').isEnabled())
+    await p.waitForSelector('[data-ai]:enabled')
+    assert.equal(await p.locator('[data-model], [data-menu], [data-effort]').count(), 0)
+    assert.doesNotMatch(await p.innerText('.composer'), /OpenAI|Anthropic|Claude|GPT/i)
     await p.click('[data-back]')
     await p.click('[data-create=manual]')
     await p.focus('[data-tab=body]')

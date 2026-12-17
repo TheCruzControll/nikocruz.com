@@ -1,7 +1,8 @@
+import { familiarLine } from './interests.mjs'
 import greeting from '../../site/generated/greeting.html?raw'
 import { roster } from './roster.mjs'
 import { view } from '../edition.mjs'
-import { lines as defaults, speak } from './talk.mjs'
+import { introduction, lines as defaults, speak, storyLinks } from './talk.mjs'
 import { paused, covered } from '../motion'
 import { openStudio } from '../showcase.mjs'
 import { remaining } from './client.mjs'
@@ -12,6 +13,7 @@ const labels = {
   'Muay Thai': 'the Muay Thai fighter',
   'Boh Boh': 'Boh Boh',
   Yuzu: 'Yuzu',
+  Mitzi: 'Mitzi',
   Tech: 'the programmer',
   Guest: 'your character',
 }
@@ -33,29 +35,21 @@ export function dialogue(people, dimensions) {
   const speech = layer.querySelector('.speech'),
     close = layer.querySelector('.dismiss')
   const action = layer.querySelector('.speak'),
-    line = layer.querySelector('.line'),
-    hint = layer.querySelector('.hint span')
+    link = layer.querySelector('.story-link'),
+    hint = action.querySelector('.hint span')
+  const line = () => (link.hidden ? action : link).querySelector('.line')
 
   const pages = new Map()
   const mobile = matchMedia('(pointer:coarse)')
+  // Each page load starts a new welcome, even in a returning visitor's tab.
+  let waitingForNiko = !view.editing && titles.has('Fashion')
+  const awaitingWelcome = (a) => waitingForNiko && a.name === 'Fashion'
   let showing = null,
     pinned = null,
     timer,
     mode = mobile.matches ? 'Tap' : 'Click',
     recall
   let requested = new URLSearchParams(location.search).get('meet') === 'guest'
-  const visited = () => {
-    try {
-      return sessionStorage.getItem('greeted') === 'yes'
-    } catch {
-      return false
-    }
-  }
-  const seen = () => {
-    try {
-      sessionStorage.setItem('greeted', 'yes')
-    } catch {}
-  }
   function position() {
     const box = people.get(showing)?.box
     if (!box) return
@@ -72,6 +66,15 @@ export function dialogue(people, dimensions) {
     if (side) {
       px = x + span * 0.5 + 23
       py = y + high * 0.33 - h * 0.75
+      // Leave room for a neighbor's ears below the welcome bubble.
+      const copy = document.querySelector('.hills-copy')
+      const floor = copy.offsetTop + copy.offsetHeight + 7
+      for (const other of people.values()) {
+        const b = other.box
+        if (!b || other.name === showing || other.name === 'Runner') continue
+        if (Math.abs(b.x - px - w / 2) < (w + b.width) / 2 + 5 && b.y > y)
+          py = Math.max(floor, Math.min(py, b.y - h - 9))
+      }
       if (height < 411)
         py = Math.max(
           py,
@@ -144,6 +147,14 @@ export function dialogue(people, dimensions) {
     )
   }
   const part = (name) => pages.get(name) || 0
+  // Authored stories always repeat. Only visiting characters use the
+  // changing greeting based on social encounters below.
+  function script(a) {
+    const original = lines[a.name]
+    if (a.name === 'Fashion' && original === defaults.Fashion)
+      return introduction(mode === 'Enter' ? 'Choose' : mode)
+    return original
+  }
   const quirks = {
     Imitate: 'I copy my neighbors.',
     Daydream: 'I get lost in thought.',
@@ -153,7 +164,17 @@ export function dialogue(people, dimensions) {
   function cue() {
     const a = people.get(showing)
     if (!a) return
-    const more = part(showing) + 1 < lines[showing]?.length
+    const story = script(a)
+    const more = part(showing) + 1 < story?.length
+    const destination = !more && storyLinks.get(story)
+    action.hidden = !!destination
+    link.hidden = !destination
+    if (destination) {
+      link.href = destination.href
+      link.querySelector('.hint span').textContent = destination.label
+      return
+    }
+    link.removeAttribute('href')
     const make = a.guest?.mine || (showing === 'Fashion' && !more)
     hint.textContent = more
       ? (mode === 'Enter' ? 'Enter' : mode) + ' to continue'
@@ -181,20 +202,16 @@ export function dialogue(people, dimensions) {
     if (previous !== name) a.button.after(speech)
     speech.dataset.person = a.guest ? 'Guest' : name
     speech.dataset.page = part(name)
+    const reading = document.activeElement === action
     cue()
     let words
     if (a.guest) {
       const { recipe, expires } = a.guest
-      words = ['I’m ' + recipe.name + '!', quirks[recipe.quirk], remaining(expires) + '.']
-    } else if (
-      !view.doc.residents?.Fashion?.dialogue &&
-      name === 'Fashion' &&
-      part(name) === 1 &&
-      mobile.matches
-    ) {
-      words = ['Tap a character', 'to learn more about me.']
-    } else words = lines[name][part(name)]
-    speak(line, words, !paused)
+      const greeting = a.rig.modern ? familiarLine(a.traits, a.visits) : quirks[recipe.quirk]
+      words = ['I’m ' + recipe.name + '!', greeting, remaining(expires) + '.']
+    } else words = script(a)[part(name)]
+    speak(line(), words, !paused)
+    if (reading && !link.hidden) link.focus({ preventScroll: true })
     position()
     if (previous !== name && !paused) {
       speech.classList.remove('arrive')
@@ -217,25 +234,29 @@ export function dialogue(people, dimensions) {
   function dismiss(focus = false) {
     clearTimeout(timer)
     const origin = people.get(showing)?.button
-    seen()
+    if (showing === 'Fashion') waitingForNiko = false
     pages.delete(showing)
-    pinned = null
+    pinned = waitingForNiko ? 'Fashion' : null
     if (focus) origin?.focus({ preventScroll: true })
-    show(null)
+    show(pinned)
   }
   function next(e) {
+    const a = people.get(showing)
+    if (!a) return
+    if (e.detail === 0) mode = 'Enter'
+    if (showing === 'Fashion') waitingForNiko = false
     clearTimeout(timer)
     pinned = showing
     if (action.classList.contains('open-maker')) {
-      seen()
       openStudio(action)
-    } else if (part(showing) + 1 < lines[showing]?.length) {
+    } else if (part(showing) + 1 < script(a)?.length) {
+      if (!part(showing)) a.visits = (a.visits || 0) + 1
       pages.set(showing, part(showing) + 1)
       show(showing, true)
     } else dismiss(!e.detail)
   }
   function finishLine() {
-    for (const anim of line.getAnimations({ subtree: true })) anim.finish()
+    for (const anim of line().getAnimations({ subtree: true })) anim.finish()
   }
   action.addEventListener('pointerdown', finishLine)
   action.addEventListener('focus', finishLine)
@@ -261,7 +282,7 @@ export function dialogue(people, dimensions) {
   document.addEventListener('pointerdown', (e) => {
     if (covered) return
     mode = e.pointerType === 'touch' ? 'Tap' : 'Click'
-    if (showing && !layer.contains(e.target)) dismiss()
+    if (showing && !layer.contains(e.target) && !(waitingForNiko && showing === 'Fashion')) dismiss()
   })
   function attach(a) {
     const { name, guest } = a
@@ -290,9 +311,10 @@ export function dialogue(people, dimensions) {
         next(e)
         return
       }
-      if (name !== 'Fashion') seen()
+      if (name === 'Fashion') waitingForNiko = false
       pinned = name
-      show(name)
+      if (guest) a.visits = (a.visits || 0) + 1
+      show(name, !!guest)
     }
     layer.append(el)
   }
@@ -319,19 +341,22 @@ export function dialogue(people, dimensions) {
   new ResizeObserver(position).observe(speech)
   return {
     attach,
-    hush() {
+    hush(actor) {
       clearTimeout(timer)
-      pinned = null
-      show(null)
+      if (actor?.name === 'Fashion') waitingForNiko = false
+      pinned = waitingForNiko ? 'Fashion' : null
+      show(pinned)
     },
     detach,
     position,
     welcome,
-    holds: (a) => a.name === showing || a.name === pinned,
+    // Hovering over a neighbor may temporarily replace the bubble.
+    // Keep the host at his mark until the visitor engages him directly.
+    awaitingWelcome,
+    holds: (a) => a.name === showing || a.name === pinned || awaitingWelcome(a),
     ready(fn) {
       recall = fn
-      if (people.has('Fashion') && !view.editing && !visited() && !requested)
-        show((pinned = 'Fashion'))
+      if (waitingForNiko && !requested) show((pinned = 'Fashion'))
     },
   }
 }

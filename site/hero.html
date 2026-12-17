@@ -15,10 +15,13 @@
       </svg>
     </button>
   </div>
-  <div id="art" role="img" aria-label="Wildflowers growing on two grassy hills">
+  <div id="art" role="img" aria-label="Six villagers among wildflowers on a grassy hill">
     <picture
-      ><source media="(max-aspect-ratio: 1/1)" srcset="/art/hills-mobile.webp" />
-      <img alt="" src="/art/hills.webp"
+      ><source media="(max-aspect-ratio: 5/8)" srcset="/art/meadow-mobile.webp" />
+      <source media="(max-aspect-ratio: 1/1)" srcset="/art/meadow-tablet.webp" />
+      <source media="(max-aspect-ratio: 3/2)" srcset="/art/meadow-square.webp" />
+      <source media="(min-aspect-ratio: 2/1)" srcset="/art/meadow-wide.webp" />
+      <img alt="" fetchpriority="high" src="/art/meadow.webp"
     /></picture>
     <canvas aria-hidden="true"></canvas>
     <span class="invite" aria-hidden="true" hidden>

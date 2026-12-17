@@ -46,7 +46,7 @@
     sans-serif;
   letter-spacing: -0.018em;
 }
-.speech .speak {
+.speech :is(.speak, .story-link) {
   display: block;
   font: inherit;
   position: relative;
@@ -56,7 +56,7 @@
   text-align: left;
   border-radius: inherit;
 }
-.speak .line {
+.speech .line {
   display: block;
   font-weight: 590;
   text-wrap: pretty;
@@ -67,7 +67,7 @@
   font-weight: 655;
   letter-spacing: -0.03em;
 }
-.speak .hint {
+.speech .hint {
   margin-top: 0.42em;
   font-size: max(11.5px, 0.758em);
   color: #536346;
@@ -77,18 +77,22 @@
   gap: 0.44em;
   letter-spacing: -0.008em;
 }
-.speak .hint svg {
+.speech .hint svg {
   color: #dc5018;
   stroke-width: 2.4;
 }
-.speak.open-maker .hint {
+.speech .story-link {
+  color: inherit;
+  text-decoration: none;
+}
+.speech :is(.open-maker, .story-link) .hint {
   text-decoration: underline;
   text-underline-offset: 3px;
   font-weight: 675;
   color: #395e1b;
   font-size: 0.87em;
 }
-.speak:hover .hint {
+.speech :is(.speak, .story-link):hover .hint {
   color: #a34012;
 }
 .speech .dismiss {
@@ -210,8 +214,9 @@
 
 .neighbors [data-guy][data-motion='held'] {
   cursor: grabbing;
-  z-index: 4;
 }
+.neighbors [data-guy][data-motion='falling'] { z-index: 3; }
+.neighbors [data-guy][data-motion='held'] { z-index: 4; }
 .placement-note {
   position: absolute;
   width: 1px;
@@ -224,4 +229,45 @@
 /* A toy held across the name should stay legible through the entire swing. */
 #top:has([data-motion='held'], [data-motion='falling']) .hills-copy {
   opacity: 0.15;
+}
+
+.neighbors [data-prop] {
+  position: absolute;
+  left: 0;
+  top: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  border-radius: 42%;
+}
+.neighbors [data-prop]:focus-visible {
+  outline: 2px solid #fff;
+  box-shadow: 0 0 0 5px #253b20;
+}
+
+.neighbors [data-prop='ball'],
+.neighbors [data-prop='sound'] {
+  z-index: 1;
+}
+.neighbors [data-prop='sound'] {
+  display: grid;
+  place-items: center;
+}
+.neighbors [data-prop='sound'][hidden],
+.neighbors [data-prop='sound'][aria-pressed='false'] .on,
+.neighbors [data-prop='sound'][aria-pressed='true'] .off {
+  display: none;
+}
+.neighbors [data-prop='sound'] svg {
+  width: 30px;
+  height: 30px;
+  padding: 6px;
+  background: #fff9e9;
+  border-radius: 50%;
+  color: #313527;
+  box-shadow: 0 2px 4px #272d1e30;
+  stroke: currentColor;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke-width: 2;
+  fill: none;
 }

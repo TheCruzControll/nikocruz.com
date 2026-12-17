@@ -1,5 +1,6 @@
 import { chromium, webkit } from 'playwright-core'
-import { starter, choices, skirtExample, models, efforts } from '../src/guys/kit.mjs'
+import { starter } from '../src/guys/kit.mjs'
+import { validContext } from '../src/guys/draft-tools.mjs'
 import { decide } from '../src/guys/behavior.mjs'
 import { mkdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -19,12 +20,10 @@ let mode = 'ready'
 const snapshot = (p, n) =>
   p.screenshot({ path: out + '/' + (wk ? 'webkit-' : '') + n + '.jpg', quality: 94, scale: 'css' })
 const ui = '/playground/little-guy-studio'
-const patch = Object.fromEntries(
-  choices.map((k) => [
-    k,
-    { ...skirtExample, energy: 10, bravery: 50, sociability: 70, curiosity: 90 }[k],
-  ]),
-)
+const operations = [
+  {op:'set',field:'bottoms',value:'Skirt'},
+  {op:'set',field:'shoes',value:'Boots'},
+]
 async function open(width, height, route, settings = {}) {
   const ctx = await browser.newContext({
     baseURL: base.origin,
@@ -74,7 +73,7 @@ async function open(width, height, route, settings = {}) {
         return r.fulfill({ status: 429, headers: { 'Retry-After': '35' }, json: { error: 'limit' } })
       if (mode === 'busy') return r.fulfill({ status: 503, json: { error: 'unavailable' } })
       if (mode === 'slow') await new Promise((resolve) => setTimeout(resolve, 730))
-      return r.fulfill({ json: { patch, substitute: 'none' } }).catch(() => {})
+      return r.fulfill({ json: { revision:req.postDataJSON().context.revision, operations } }).catch(() => {})
     }
     if (req.method() !== 'GET' || url.pathname.startsWith('/api/')) {
       submissions.push(url.pathname)
@@ -110,38 +109,36 @@ try {
   ])
   await ai()
   await p.fill('textarea', ask)
-  assert.equal(await p.innerText('[data-menu=model]'), 'GPT-6 Luna')
-  assert.equal(await p.innerText('[data-menu=effort]'), 'Low')
+  assert.equal(await p.locator('[data-menu], [data-model], [data-effort]').count(), 0)
   let n = 0
-  for (const model of models)
-    for (const effort of efforts) {
-      await p.click('[data-menu=model]')
-      await p.click('[data-model="' + model.id + '"]')
-      await p.click('[data-menu=effort]')
-      await p.click('[data-effort=' + effort + ']')
-      assert.equal(await p.inputValue('textarea'), ask)
-      assert.equal(attempts.length, n)
-      await p.locator('[data-ai]').evaluate((b) => {
-        b.click()
-        b.click()
-      })
-      await p.waitForSelector('[data-save]')
-      assert.equal(attempts.length, ++n)
-      assert.deepEqual(attempts.at(-1), { model: model.id, effort, prompt: ask })
-      const made = await stored(p)
-      assert.equal(made.shoes, 'Boots')
-      assert.equal(made.bottoms, 'Skirt')
-      assert.equal(await p.isChecked('[name=persist]'), false)
-      await tab(p, 'shoes')
-      await p.click('[data-pick=Trainers]')
-      assert.deepEqual(await stored(p), { ...made, shoes: 'Trainers' })
-      await p.click('[data-undo]')
-      assert.deepEqual(await stored(p), made)
-      await p.click('[data-redo]')
-      assert.equal((await stored(p)).shoes, 'Trainers')
-      await back()
-      await ai()
-    }
+  while (n < 2) {
+    assert.equal(await p.inputValue('textarea'), ask)
+    assert.equal(attempts.length, n)
+    await p.locator('[data-ai]').evaluate((b) => {
+      b.click()
+      b.click()
+    })
+    await p.waitForSelector('[data-save]')
+    assert.equal(attempts.length, ++n)
+    const {context,...input}=attempts.at(-1)
+    assert.deepEqual(input, { prompt: ask })
+    assert.ok(validContext(context))
+    assert.equal(context.mode,n===1?'create':'edit')
+    if(n>1)assert.equal(context.draft.shoes,'Trainers')
+    const made = await stored(p)
+    assert.equal(made.shoes, 'Boots')
+    assert.equal(made.bottoms, 'Skirt')
+    assert.equal(await p.isChecked('[name=persist]'), false)
+    await tab(p, 'shoes')
+    await p.click('[data-pick=Trainers]')
+    assert.deepEqual(await stored(p), { ...made, shoes: 'Trainers' })
+    await p.click('[data-undo]')
+    assert.deepEqual(await stored(p), made)
+    await p.click('[data-redo]')
+    assert.equal((await stored(p)).shoes, 'Trainers')
+    await back()
+    await ai()
+  }
   for (mode of ['limited', 'busy']) {
     await p.click('[data-ai]')
     await wait(p, '[data-message]', mode === 'limited' ? 'again at' : 'couldn’t')
@@ -150,7 +147,7 @@ try {
   }
   mode = 'slow'
   await p.click('[data-ai]')
-  await wait(p, '[data-manual]', 'Cancel')
+  await wait(p, '[data-manual]', 'Stop')
   await p.click('[data-manual]')
   assert.equal(await p.inputValue('textarea'), ask)
   await p.click('[data-ai]')
@@ -165,10 +162,11 @@ try {
   const mixed = await stored(p)
   await choose('hair', 'Bob')
   assert.deepEqual(await stored(p), { ...mixed, style: 'Bob' })
-  await choose('tops', 'Runner')
+  await choose('tops', 'Hoodie')
   await p.waitForTimeout(850)
-  assert.deepEqual(await stored(p), { ...mixed, style: 'Bob', outfit: 'Runner' })
-  await choose('head', 'Yuzu')
+  assert.deepEqual(await stored(p), { ...mixed, style: 'Bob', outfit: 'Hoodie' })
+  await choose('body', 'Cat')
+  await tab(p,'head')
   await p.fill('[name=headSize]', '113')
   await p.fill('[name=cheeks]', '110')
   await choose('body', 'Chunky')
@@ -203,13 +201,12 @@ try {
   await snapshot(p, 'suggestion')
   await p.context().close()
   console.log(
-    'Passed six model/effort combinations, single request, 429, manual changes, cancellation, stale response, unavailable, undo/redo and modularity',
+    'Passed automatic model selection, single request, 429, manual changes, cancellation, stale response, unavailable, undo/redo and modularity',
   )
   mode = 'offline'
   const f = await open(390, 844, ui)
   await f.click('[data-create=manual]')
-  await tab(f, 'head')
-  await f.click('[data-pick=Tech]')
+  await f.click('[data-pick=Squirrel]')
   await f.click('[name=persist]')
   await wait(f, '.hill-info', 'offline')
   assert.ok(await f.isDisabled('[data-save]'))
@@ -226,7 +223,7 @@ try {
   await f.reload()
   await f.click('[data-create=manual]')
   await f.waitForSelector('[data-save]:enabled')
-  assert.equal((await stored(f)).head, 'Tech')
+  assert.equal((await stored(f)).head, 'Squirrel')
   await f.context().close()
   mode = 'full'
   for (const [w, h] of [
@@ -241,9 +238,9 @@ try {
     await a.click('.dismiss')
     const role = a.locator('.occupation')
     const b = await role.boundingBox()
-    for (let i = 0; i < 12; i++) await a.mouse.click(b.x + b.width * 0.5, b.y + b.height * 0.5)
-    assert.equal(+(await a.getAttribute('#art', 'data-flowers')), 10)
-    assert.ok(Number((await a.textContent('#growth')).match(/(\d+) planted this visit/)[1]) >= 24)
+    for (let i = 0; i < 21; i++) await a.mouse.click(b.x + b.width * 0.5, b.y + b.height * 0.5)
+    assert.equal(+(await a.getAttribute('#art', 'data-flowers')), 40)
+    assert.ok(Number((await a.textContent('#growth')).match(/(\d+) planted this visit/)[1]) >= 42)
     await a.waitForTimeout(1400)
     await snapshot(a, 'planted' + w)
     if (w === 390 && !wk) {

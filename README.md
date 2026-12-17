@@ -1,6 +1,6 @@
 # Niko Cruz
 
-[nikocruz.com](https://nikocruz.com) is my portfolio and a tiny shared hillside. Meet the seven residents, scatter seeds from **Software engineer** or build a visitor in [Little Guy Studio](https://nikocruz.com/playground/little-guy-studio). [Grass Letters](https://nikocruz.com/playground/grass-letters) keeps an early version of my homepage playable.
+[nikocruz.com](https://nikocruz.com) is my portfolio and a tiny shared hillside. Meet the residents, scatter seeds from **Software engineer** or build a visitor in [Little Guy Studio](https://nikocruz.com/playground/little-guy-studio). [Grass Letters](https://nikocruz.com/playground/grass-letters) keeps an early version of my homepage playable.
 
 ## Editing and visitor chat
 
@@ -20,6 +20,26 @@ npm run preview
 Open [the local preview](http://127.0.0.1:8787). It serves the compiled pages and an isolated local guest store. Rebuild after changing the source. For hot reloading of the UI alone, `npm run dev` uses Vite. The editor keeps manual mixing available if the service is offline. Live AI is disabled locally. The labeled example works offline.
 
 ## Motion and artwork
+
+The current hillside builds six residents from the recipes in `src/guys/kit.mjs` and the geometry in `src/guys/resident.mjs`. Their motion is procedural. The site build uses the packed clothing in `src/guys/garments.json`. It needs neither Blender nor the private Model folder. To regenerate that pack from the original inputs, run `python3 operations/pack-workwear.py /path/to/Model` with FFmpeg installed.
+
+### Export the current cast
+
+Start Vite with `npm run dev -- --host 127.0.0.1 --port 5186 --strictPort`. In a second terminal, run these commands from the repository root with Chrome and Blender available. Each run makes a separate folder outside the site.
+
+```sh
+export SITE=http://127.0.0.1:5186
+mkdir -p ../portfolio-memory/models
+OUT=$(mktemp -d ../portfolio-memory/models/cast-XXXXXX)
+export OUT
+node operations/export-residents.mjs
+blender -b --factory-startup --python-exit-code 1 -P operations/resident-study.py -- "$OUT"
+blender -b --disable-autoexec "$OUT/Cast.blend" --python-exit-code 1 -P operations/check-resident-study.py
+```
+
+Open `Cast.blend` to pose the six armatures. The individual GLBs contain the neutral hierarchies, garment weights and embedded textures. They use the desktop hill's relative heights. The Blender import binds the clothing to the joints and saves a lineup in `roundtrip.png`. The last command reopens the saved scene, checks packed textures and tests deformation and the return to rest. The procedural face ink and fur markings are baked into textures for these exports. Expressions and interactions live in the web source.
+
+### Earlier artwork
 
 Run `npm run gallery` to audition the figures locally. The [gallery guide](operations/gallery/README.md) covers the Mixamo import workflow, rig corrections, motion sources and flat illustrations. The gallery and unused animation takes stay out of the public build.
 
@@ -77,7 +97,9 @@ Run `npm run pace -- --load` for the long stationary-pointer sample, frame trace
 
 A private tryout lives in the tab. A draft stays in browser storage when available. Turn on Persist and choose Save to share. Turning it off keeps edits private and leaves an existing public guest unchanged. Three guests can stay for 24 hours each, one per first-party browser identity. Editing keeps the original expiry. Clearing site data removes the browser’s ability to edit its guest. Public characters contain only catalog choices and bounded numbers.
 
-The optional prompt tool sends a short description to GPT-6 Luna or Claude Haiku 5.5 at low, medium or high effort. The server checks the returned choices against the same catalog. It cannot release a character. The service stores no prompts. These settings and optional hosted chat share up to 100 one-cent reservations in a rolling 30 days. Recheck the request and output limits in `server/generate.mjs` whenever provider pricing changes. Keep their API keys and the operator credential in Worker secrets on the private service. Staging and local development work without keys.
+Ask uses [approved answers](site/chat.md), including published overrides, and the same server-side credentials as Studio. Both use the first enabled low-cost model in the catalog at low effort. The current options tie on standard rates. OpenAI wins the tie, and Anthropic works with its key alone. The model picker and effort controls are hidden. Check [OpenAI rates](https://developers.openai.com/api/docs/pricing) and [Anthropic rates](https://platform.claude.com/docs/en/about-claude/pricing) before changing that order or the request limits in `server/generate.mjs`.
+
+Keep `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` and operator credentials in Worker secrets. The app saves no prompts. Hosted calls share up to 100 one-cent reservations per rolling 30 days and three attempts per network per day. Ask falls back to labeled notes. Studio keeps manual controls and validates generated edits before preview. Sharing still requires an explicit save. Local development and staging work without keys.
 
 ## Releases
 

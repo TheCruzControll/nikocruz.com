@@ -73,6 +73,15 @@ function Greeting() {
           </span>
         </button>
       </BubbleContent>
+      <BubbleContent asChild>
+        <a className="story-link" target="_blank" rel="noopener noreferrer" hidden>
+          <span className="line" aria-live="polite" aria-atomic="true" />
+          <span className="hint">
+            <span />
+            <ArrowUpRight aria-hidden="true" size={14} />
+          </span>
+        </a>
+      </BubbleContent>
       <Button
         type="button"
         className="dismiss"
@@ -95,7 +104,7 @@ const ideas = [
   [BookOpen, 'What is Little Guy Studio?', 'page'],
   [Sunset, 'Make it sunset', 'hill'],
   [Palette, 'Try a lavender sky', 'page'],
-  [Hand, 'Make the DJ wave', 'hill'],
+  [Hand, 'Roll a ball to Boh Boh', 'hill'],
   [Type, 'Use serif type', 'page'],
 ] as const
 
@@ -108,7 +117,10 @@ function Chat() {
           <h2 id="guide-name" className="text-base font-semibold">
             Ask about Niko
           </h2>
-          <Button className="ask-close ml-auto" size="icon" variant="ghost" aria-label="Close chat">
+          <Button className="ask-clear ml-auto" size="icon" variant="ghost" aria-label="Clear conversation" hidden>
+            <RotateCcw aria-hidden="true" />
+          </Button>
+          <Button className="ask-close" size="icon" variant="ghost" aria-label="Close chat">
             <ArrowLeft aria-hidden="true" />
             <span>Back</span>
             <X aria-hidden="true" />
@@ -134,7 +146,7 @@ function Chat() {
               ))}
             </div>
             <h3>Where should we start?</h3>
-            <p>Ask about Niko’s work or try a change. Reload to bring back the original page.</p>
+            <p>Ask about Niko’s work, side projects or life outside tech. You can also try a temporary change to this page.</p>
             <div className="flex flex-col gap-2">
               {ideas.map(([Icon, text, scene]) => (
                 <Button
@@ -156,6 +168,7 @@ function Chat() {
             aria-relevant="additions"
             aria-label="Conversation"
           />
+          <div className="follow-ups shrink-0" role="group" aria-label="Follow-up questions" hidden />
           <div role="status" className="ask-status text-sm text-muted-foreground" />
         </SidebarContent>
         <SidebarFooter className="ask-footer relative shrink-0 gap-2 px-4 pb-3 pt-2">
@@ -185,7 +198,8 @@ function Chat() {
             <Textarea
               aria-label="Your question or change"
               rows={1}
-              placeholder="Ask or try a change…"
+              placeholder="Ask about Niko…"
+              aria-describedby="guide-privacy"
               autoComplete="off"
               maxLength={260}
               required
@@ -201,12 +215,8 @@ function Chat() {
               <Square className="size-3 fill-current" aria-hidden="true" />
             </Button>
           </form>
-          <label className="online flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-            <input type="checkbox" role="switch" aria-describedby="guide-privacy" />
-            Use AI for more questions
-          </label>
-          <small className="text-xs text-muted-foreground" id="guide-privacy" hidden>
-            Unmatched questions go to OpenAI or Anthropic. Avoid personal details.
+          <small className="text-xs text-muted-foreground" id="guide-privacy">
+            Questions may go to an AI provider. Leave out private details.
           </small>
         </SidebarFooter>
       </Sidebar>

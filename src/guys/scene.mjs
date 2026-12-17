@@ -1,4 +1,7 @@
+import { groundAt, layerAt } from './ground.mjs'
 import { roster } from './roster.mjs'
+import { ballRadius, guestSize, meadowUnit, residentUnit } from './positions.mjs'
+import { strikeReach } from './encounter-pose.mjs'
 import { view } from '../edition.mjs'
 import { performSequence } from './performance.mjs'
 import { setShadow } from './pose.mjs'
@@ -6,10 +9,15 @@ import { blend, transition } from './motion.mjs'
 import * as T from 'three'
 import { doll, light, loadFigures, shadow, desktop, portrait, names } from './pose.mjs'
 import { runningPose } from './stride.mjs'
+import { canPerform, restAt, seconds } from './village-motion.mjs'
+import { cadence, seedValue } from './interests.mjs'
 import { pickups, restPose } from './pickup.mjs'
 import { playCatch } from './catch.mjs'
+import { shadowEdge } from './footprints.mjs'
+import { commons } from './commons.mjs'
 import { decide, perform, hold, smooth } from './behavior.mjs'
-import { starter } from './kit.mjs'
+import { residentLook, residents } from './kit.mjs'
+import { tuneDaylight } from './resident.mjs'
 import { events, guestList, start } from './client.mjs'
 import { dialogue } from './dialogue.mjs'
 import { paused } from '../motion'
@@ -17,22 +25,46 @@ import { paused } from '../motion'
 const clamp = T.MathUtils.clamp
 const spots = [
   [0.22, 0.79],
-  [0.56, 0.62],
-  [0.861, 0.658],
+  [0.55, 0.28],
+  [0.904, 0.749],
   [0.38, 0.79],
 ]
 const small = [
-  [0.365, 0.704],
-  [0.716, 0.833],
-  [0.911, 0.721],
+  [0.445, 0.867],
+  [0.83, 0.45],
+  [0.917, 0.815],
   [0.122, 0.785],
 ]
 const { sin, cos, PI } = Math
 export async function meet(scene, dimensions, queue) {
   const people = new Map()
-  const figures = await loadFigures()
-  const sun = light(scene)
   const spec = (name) => view.doc.residents?.[name] || {}
+  const lookFor = (id, role) => spec(id).look || residents[role] || { head: role, outfit: role }
+  const cast = roster(view.doc)
+  // Current residents build their own geometry. Older saved arrangements
+  // and the owner view can still need the packed Runner and DJ meshes.
+  const legacy = cast.some(({ id, role }) => lookFor(id, role).version !== 3)
+  let figures = legacy || view.editing ? await loadFigures() : null
+  let pending = false
+  function ready(look) {
+    if (figures || look.version === 3) return true
+    if (!pending) {
+      pending = true
+      loadFigures().then(source => {
+        figures = source
+        // Re-read both lists. Guests can expire or a look can be undone
+        // during the fetch. Never insert a stale copy of either.
+        refresh()
+        sync()
+        queue()
+      }, () => {
+        // Leave the current residents usable. Retry on the next change.
+        pending = false
+      })
+    }
+    return false
+  }
+  const sun = light(scene)
   const talk = dialogue(people, dimensions, queue)
   let dims,
     clock = 0,
@@ -42,6 +74,8 @@ export async function meet(scene, dimensions, queue) {
     travelled = 0,
     nearby = 0
   const game = playCatch(scene, people, () => dims, talk)
+  const yard = commons(scene, people, () => dims, talk, seat, follow, queue)
+  view.encounters={request:yard.request,inspect:yard.inspect,visit:yard.visit}
   const hands = pickups(
     people,
     () => dims,
@@ -49,9 +83,15 @@ export async function meet(scene, dimensions, queue) {
     seat,
     follow,
     queue,
+    yard,
     (a) => {
       game.interrupt(a)
+      yard.interrupt(a)
       a.response = null
+      // A pointer can start a greeting before it becomes a drag. Retire
+      // it here so its exit blend cannot replace a later landing.
+      a.greeting = 0
+      a.hostMove = null
       if (a.name === 'Runner') {
         away = 0
         a.obscured = false
@@ -62,10 +102,10 @@ export async function meet(scene, dimensions, queue) {
   )
   function add(name, guest = null, spot = -1, role = name) {
     const config = spec(name)
-    const model = doll(figures, guest?.recipe || config.look || { head: role, outfit: role })
+    const model = doll(figures, guest?.recipe || lookFor(name, role))
     const base = new T.Group(),
       body = new T.Group(),
-      dark = shadow()
+      dark = shadow(model.userData.rig)
     body.add(model)
     base.add(body, dark)
     scene.add(base)
@@ -74,7 +114,7 @@ export async function meet(scene, dimensions, queue) {
       role,
       index: people.size,
       directionSettings: config,
-      traits: guest?.recipe || config.look || starter(names.indexOf(role)),
+      traits: guest?.recipe || config.look || residentLook(role),
       spot,
       model,
       base,
@@ -92,11 +132,15 @@ export async function meet(scene, dimensions, queue) {
       phase: 0,
       dir: spot % 2 ? -1 : 1,
     }
+    if (guest && !actor.rig.modern && canPerform(actor.rig) && actor.traits.sociability >= 50) {
+      actor.current = 'wave'
+      actor.duration = seconds.wave
+    }
     people.set(name, actor)
     talk.attach(actor)
     hands.attach(actor)
   }
-  for (const { id, role } of roster(view.doc)) add(id, null, -1, role)
+  for (const { id, role } of cast) add(id, null, -1, role)
   function sync() {
     const guests = guestList()
     let changed = false
@@ -112,6 +156,7 @@ export async function meet(scene, dimensions, queue) {
       ) {
         hands.detach(a)
         game.interrupt(a)
+        yard.interrupt(a)
         a.response = null
         scene.remove(a.base)
         a.model.userData.dispose()
@@ -121,7 +166,7 @@ export async function meet(scene, dimensions, queue) {
       }
     }
     guests.forEach((g, i) => {
-      if (!people.has(g.id)) {
+      if (!people.has(g.id) && ready(g.recipe)) {
         add(g.id, g, i)
         changed = true
       }
@@ -136,6 +181,7 @@ export async function meet(scene, dimensions, queue) {
     if (dims) {
       hands.settle()
       game.reset()
+      yard.reset()
     }
     dims = dimensions()
     const { tall, width, height, w, h, scale } = dims
@@ -144,13 +190,13 @@ export async function meet(scene, dimensions, queue) {
       let [u, d, size, turn] = (tall ? portrait : desktop)[a.guest ? 'Guest' : a.role]
       if (a.guest) {
         ;[u, d] = (tall ? small : spots)[spot]
-        size = tall ? 26 : 48
+        size = guestSize(tall)
       }
       if (!tall && width < 1180 && name === 'DJ') d = 0.35
       if (!tall && height < 610) {
         if (name === 'Boh Boh') {
-          u = 0.28
-          d = 0.51
+          u = 0.458
+          d = 0.467
         }
         if (name === 'DJ') {
           u = 0.461
@@ -170,17 +216,19 @@ export async function meet(scene, dimensions, queue) {
       if (a.moved) d = a.d
       a.neutral?.()
       a.cycle = null
-      const fit = tall ? Math.min(width / 390, height / 810) : Math.min(width / 1440, height / 900)
-      const unit = (size / scale) * clamp(fit, tall ? 0.76 : 0.418, tall ? 1.55 : 1.48)
+      const unit = residentUnit(dims, size, a.rig)
       a.size = unit
       a.u = u
       a.d = d
+      if (a.rig.modern) a.offset = 0
       a.seedU = u - a.offset
+      a.seedDepth = d
       base.scale.set(unit, unit, unit * 0.26)
       body.rotation.set(0.099, turn, 0, 'YXZ')
       a.neutral = restPose(a)
       if (name === 'Runner' && travelled && !a.restart) placeRunner(a)
       else seat(a, u, d)
+      if(a.rig.modern&&!view.editing)a.strikeReach=strikeReach(a,ballRadius*meadowUnit(dims))
       base.updateMatrixWorld()
       const b = new T.Box3().setFromObject(model)
       const y = (h - b.max.y) * scale
@@ -190,6 +238,7 @@ export async function meet(scene, dimensions, queue) {
       a.box = { x, y, width: bw, height: bh }
       a.height = bh / scale
       a.x = x
+      a.standingWidth = bw
       a.y = y
       a.sx = base.position.x
       a.sy = base.position.y
@@ -200,62 +249,53 @@ export async function meet(scene, dimensions, queue) {
         height: bh + 'px',
         transform: '',
       })
+      // Model loading can finish between draws. Start a new rig at its
+      // own idle phase so the first step continues the displayed stance.
+      if (a.rig.modern && !a.motionHistory && !view.editing && !paused)
+        restAt(a.rig, clock, a.index, talk.awaitingWelcome(a))
     }
+    yard.layout()
     talk.position()
   }
   function seat(a, u, d) {
-    const { sky, w, h, tall } = dims
-    const far =
-      u > 0.49 &&
-      !a.guest &&
-      !(tall && a.name === 'Tech') &&
-      (!(a.moved || a.placed) || sky(u) * (1 - d) > dims.nearCrest(u))
-    const angle = Math.atan2((sky(u + 0.014) - sky(u - 0.014)) * h * (1 - d), 0.028 * w)
-    a.base.rotation.z = a.name === 'Fashion' ? 0 : clamp(angle * 0.26, -0.115, 0.115)
-    const lift =
-      a.guest || a.placed || (a.name === 'Tech' && tall)
-        ? 0.39
-        : far
-          ? 0.036
-          : (tall ? 0.132 : 0.047) + d * (tall ? 0.28 : 0.19)
-    a.base.position.set(
-      (u - 0.5) * w,
-      h * sky(u) * (1 - d) + (far ? -0.011 : 0.017),
-      (far ? -3.98 : -2.19) + d * 1.18 + lift,
-    )
+    // Depth orders the feet on one meadow. The screen-space horizon
+    // bounds the grass, but the characters share a level walking surface.
+    const lift = a.guest || a.placed ? .39 : a.rig.modern ? .138 : .07
+    a.base.rotation.z = 0
+    a.base.position.set((u-.5)*dims.w, groundAt(dims,u,d), layerAt(d)+lift)
+    if (a.rig.modern) shadowEdge(a.dark.userData.horizon, dims, a.base)
   }
   function follow(a) {
-    const dx = (a.base.position.x - a.sx) * dims.scale
+    // A standing hit box follows the silhouette. On a shared bench, center it
+    // over the seat so a neighbor's tail cannot intercept a tap on the face.
+    const span = a.perch?.span
+    const x = span ? dims.width / 2 + a.base.position.x * dims.scale
+      : a.x + (a.base.position.x - a.sx) * dims.scale
+    const width = span ?? a.standingWidth
     const dy = (a.sy - a.base.position.y - a.body.position.y * a.size) * dims.scale
-    if (a.box.x === a.x + dx && a.box.y === a.y + dy) return
-    a.box.x = a.x + dx
+    if (a.box.x === x && a.box.y === a.y + dy && a.box.width === width) return
+    if (a.box.width !== width) {
+      a.box.width = width
+      a.button.style.width = width + 'px'
+    }
+    const dx = x - a.x + (a.standingWidth - width) * .5
+    a.box.x = x
     a.box.y = a.y + dy
     a.button.style.transform = 'translate3d(' + dx.toFixed(2) + 'px,' + dy.toFixed(2) + 'px,0)'
   }
   function trail(u) {
-    const { tall, farCrest } = dims
-    const descent = tall ? 0.46 * smooth((0.63 - u) / 0.21) : 0.7 * smooth((0.61 - u) / 0.13)
-    return farCrest(u) * (0.982 - 0.008 * sin(u * 8) - descent)
+    return dims.sky(u) * (.964 - .008 * sin(u * 8))
   }
   function route(a, u) {
-    const start = a.moved ? dims.sky(u) : dims.farCrest(u)
     const blend = smooth((travelled - routeStart) / (a.moved ? 4.8 : 1.62))
-    return T.MathUtils.lerp(start * (1 - a.d), trail(u), blend)
+    return T.MathUtils.lerp(dims.sky(u) * (1 - a.d), trail(u), blend)
   }
   function placeRunner(a) {
-    const { w, h, nearCrest, farCrest } = dims
+    const { w, h, sky } = dims
     const u = a.u
-    const crest = farCrest(u)
     const y = route(a, u)
-    const passInFrontOfPoppies = 0.95 * smooth((u - 0.64) / 0.11)
-    a.base.position.set(
-      (u - 0.5) * w,
-      h * y - 0.011,
-      -3.91 + (1 - y / crest) * 1.18 + passInFrontOfPoppies,
-    )
-    const rejoining = a.moved && travelled - routeStart < 4.8
-    if (rejoining) a.base.position.z = -1.51
-    const obscured = !rejoining && (nearCrest(u) - y) * h > a.size * 0.2
+    a.base.position.set((u-.5)*w,h*y,layerAt(1-y/sky(u))+.104)
+    const obscured = u < -.08 || u > 1.08
     if (a.obscured !== obscured) {
       a.obscured = obscured
       a.button.style.pointerEvents = obscured ? 'none' : ''
@@ -263,7 +303,7 @@ export async function meet(scene, dimensions, queue) {
   }
   function runner(a, dt) {
     if (talk.holds(a) || clock < 1.95 + (a.directionSettings.pause || 0)) return
-    const { w, h, tall } = dims
+    const { w, h } = dims
     const outside = 0.103
     if (away > 0) {
       away -= dt
@@ -281,9 +321,8 @@ export async function meet(scene, dimensions, queue) {
       a.cycle = null
     }
     const slope = ((route(a, a.u + 0.006) - route(a, a.u - 0.006)) * h) / (0.012 * w)
-    // Shorten the approach to the hidden turn. Ease out again after the
-    // runner has caught their breath offstage. Travel still drives the legs.
-    const threshold = tall ? 0.4 : 0.464
+    // Both turns occur offstage, with no second bank to hide the runner.
+    const threshold = -outside
     const edge = direction > 0 ? 1.103 - a.u : a.u - threshold
     const departure = clock - (a.departure ?? 1.95)
     const cruise = (0.66 + 0.34 * smooth(departure / 0.72)) * (0.66 + 0.34 * smooth(edge / 0.087))
@@ -298,7 +337,7 @@ export async function meet(scene, dimensions, queue) {
         a,
         direction,
         slope,
-        (x) => route(a, x / w + 0.5) * h - 0.011,
+        (x) => route(a, x / w + 0.5) * h,
         (x, y, dir) => dims.impact(x, y, 0.84, dir),
       )
     } else a.cycle = null
@@ -318,7 +357,21 @@ export async function meet(scene, dimensions, queue) {
     }
   }
   function live(a, dt) {
-    if (talk.holds(a)) return
+    if (talk.holds(a)) {
+      if(canPerform(a.rig)){
+        if(!a.greeting) transition(a,.15)
+        a.greeting = (a.greeting || 0) + dt
+        a.neutral()
+        const greet = a.traits.sociability > 40 ? 'wave' : 'surprise'
+        if (a.greeting < seconds[greet]) perform(a.rig,greet,a.greeting/seconds[greet])
+        else perform(a.rig,'rest',((a.greeting-seconds[greet])/seconds.rest)%1)
+      }
+      return
+    }
+    if (a.greeting) {
+      a.greeting = 0
+      transition(a,.21)
+    }
     const { w, h, sky, birds, visitors, roots } = dims
     const recipe = a.guest.recipe
     a.age += dt
@@ -364,33 +417,38 @@ export async function meet(scene, dimensions, queue) {
               : next === 'jump'
                 ? 1.64
                 : 1.89
+      if(canPerform(a.rig)) a.duration = seconds[next] ?? a.duration
       a.avoid = [a.current, ...a.avoid].slice(0, 2)
       if (a.current !== next) transition(a, 0.21)
       a.current = next
       a.fatigue = clamp(a.fatigue + (next === 'rest' ? -0.53 : 0.22), 0, 1)
-      if (close) {
-        a.lastSeed = close.seed
-        a.bloom = close
-      }
+      if (close) a.lastSeed = close.seed
+      a.bloom = next === 'sniff' ? close : null
       if (twin && signal === 'neighbor') a.copiedAt = clock
       a.dst = 0
+      a.pace = 0
       if (next === 'walk' || next === 'follow') {
-        if (next === 'follow') a.dir = Math.sign(flying.body.scale.x)
+        const target = flying || wing
+        if (next === 'follow' && target) a.dir = Math.sign(target.body.scale.x) || a.dir
         else if (Math.abs(a.offset) > 0.055) a.dir = -Math.sign(a.offset)
         if (a.u < 0.12 || a.u > 0.88) a.dir = a.u < 0.5 ? 1 : -1
         a.dst = a.dir * 0.078
       }
-      if (next === 'sniff') a.dst = clamp(close.u - a.u, -0.052, 0.052)
-      if (next === 'jump') {
-        a.wing = wing
-        wing.busyUntil = clock + a.duration
-      }
+      if (a.bloom) a.dst = clamp(a.bloom.u - a.u, -0.052, 0.052)
+      a.wing = next === 'jump' ? wing : null
+      if (a.wing) a.wing.busyUntil = clock + a.duration
     }
     const t = a.age / a.duration
     const walk = a.current === 'walk' || a.current === 'follow'
     const rest = recipe.quirk === 'Sit halfway' && walk && a.current !== 'follow'
     const distance = rest && t > 0.47 ? 0 : (((a.dst || 0) * dt) / a.duration) * hold(t, 0, 1, 0.12)
-    a.offset = clamp(a.offset + distance, -0.097, 0.097)
+    const nextOffset = clamp(a.offset + distance, -0.097, 0.097)
+    // A half cycle covers one stride, projected along the character's heading.
+    if(walk && canPerform(a.rig)) {
+      const stepLength = a.current === 'follow' ? .336 : .298
+      a.pace += Math.abs(nextOffset-a.offset)*w*PI / (a.size*stepLength*Math.sin(.98))
+    }
+    a.offset = nextOffset
     a.u = clamp(a.seedU + a.offset, 0.064, 0.939)
     const step = rest ? Math.min(1, t * 2) : t
     const yaw = a.model.rotation.y
@@ -401,6 +459,7 @@ export async function meet(scene, dimensions, queue) {
       a.current,
       step,
       a.current === 'follow' ? step * PI * 3 : a.age * 9.4,
+      a.pace,
     )
     if ((a.current === 'jump' && t < 0.23) || (a.current === 'duck' && t < 0.46))
       a.rig.crouchedAt = clock
@@ -411,7 +470,7 @@ export async function meet(scene, dimensions, queue) {
     }
     a.model.rotation.y = T.MathUtils.damp(
       a.model.rotation.y,
-      walk && step < 0.95 ? a.dir * 0.78 : a.rig.yaw,
+      walk && step < 0.95 ? a.dir * (canPerform(a.rig) ? .98 : .78) : a.rig.yaw,
       9,
       dt,
     )
@@ -438,24 +497,24 @@ export async function meet(scene, dimensions, queue) {
     seat(a, a.u, a.d)
     follow(a)
   }
-  // Give each small event a single interested resident. Guests keep their own
-  // independent decisions, and the sleeper and the fighter stay undisturbed.
+  // Older rigs use their original clips. The live cast and current
+  // guests share the same event handling in the commons.
   let after = 4.7
   function notice() {
     if (clock < after) return
     const { w, roots, visitors, birds } = dims
     after = clock + 0.81
     const turn = Math.floor(clock / 3)
-    const order = ['Fashion', 'Boh Boh', 'DJ', 'Tech']
-    for (let i = 0; i < order.length; i++) {
-      const a = people.get(order[(turn + i) % order.length])
+    const legacy=[...people.values()].filter(a=>!a.guest&&!a.rig.modern&&a.role!=='Runner')
+    legacy.sort((a,b)=>seedValue(37*turn+a.index)-seedValue(37*turn+b.index))
+    for (const a of legacy) {
       if (
         !a ||
         a.directionSettings.react === false ||
         a.play ||
         a.catching ||
         talk.holds(a) ||
-        a.response ||
+        a.response || a.perch || a.encounter ||
         clock < a.quietUntil
       )
         continue
@@ -513,27 +572,66 @@ export async function meet(scene, dimensions, queue) {
   nearby = new T.Vector3()
   function step(dt) {
     if (!dt || paused) {
+      if(paused)yard.still()
       const subject = people.get(view.audition?.name)
       if (view.editing && subject) performSequence(subject, 0, view.audition)
       return
     }
     clock += dt
+    yard.step(dt)
     if (!view.editing) notice()
     for (const a of people.values()) {
+      // A new task consumes the brief glance. Never replay it after the task.
+      if(a.notice&&(a.play||a.catching||a.response||a.encounter||a.perch||talk.holds(a)))a.notice=null
       if (hands.step(a, dt)) {
         if (a.name === 'Muay Thai') a.restartAt = clock
         blend(a, dt)
         continue
       }
       if (a.catching) continue
-      if (a.guest) live(a, dt)
+      if (a.rig.modern && !a.perch && !a.encounter && talk.holds(a) && !view.editing &&
+          (!a.directionSettings.sequence||a.directionSettings.sequence.join()==='original') && a.directionSettings.react!==false) {
+        // An open welcome isn't a conversation yet. Start the gesture
+        // clock on the visitor's first advance, even after a long wait.
+        if (talk.awaitingWelcome(a)) {
+          a.neutral()
+          restAt(a.rig, clock, a.index, true)
+          blend(a, dt)
+          continue
+        }
+        if (!a.greeting) {
+          transition(a,.18)
+          a.greet=decide(a.traits,'neighbor',{familiar:a.visits,seed:a.index})
+        }
+        a.greeting=(a.greeting||0)+dt
+        const age=a.greeting-cadence(a.traits,a.visits)
+        const check=(age-6.32)%21.67
+        const move=age>0&&age<seconds[a.greet]?a.greet:
+          a.traits.hobby==='Fashion'&&check>0&&check<seconds.sleeve?'sleeve':null
+        if(move!==(a.hostMove??null))transition(a,.31)
+        a.hostMove=move
+        a.neutral()
+        if(a.hostMove)perform(a.rig,a.hostMove,(a.hostMove==='sleeve'?check:age)/seconds[a.hostMove])
+        else restAt(a.rig,clock,a.index)
+        blend(a,dt)
+        continue
+      }
+      if(a.rig.modern&&a.greeting){a.greeting=0;a.hostMove=null;transition(a,.18)}
+      if (yard.pose(a)) {
+        blend(a,dt)
+        continue
+      }
+      if (a.rig.modern && a.guest) {
+        a.neutral()
+        restAt(a.rig,clock,a.index)
+      } else if (a.guest) live(a, dt)
       else if (
         a.name === 'Runner' &&
         !view.editing &&
         (!a.directionSettings.sequence || a.directionSettings.sequence.join() === 'original')
       )
         runner(a, dt)
-      else if (a.response) respond(a, dt)
+      else if (!a.rig.modern && a.response) respond(a, dt)
       else {
         performSequence(a, clock - (a.restartAt || 0), view.audition)
       }
@@ -549,6 +647,7 @@ export async function meet(scene, dimensions, queue) {
     if (!view.editing) game.step(dt)
   }
   function retune() {
+    tuneDaylight(view.doc.landscape)
     sun.intensity = (2.49 * (view.doc.landscape?.sun ?? 100)) / 100
     setShadow((view.doc.landscape?.shade ?? 100) / 100)
   }
@@ -561,15 +660,22 @@ export async function meet(scene, dimensions, queue) {
       const next = spec(a.name),
         previous = a.directionSettings
       if (JSON.stringify(next) === JSON.stringify(previous)) continue
+      const look = lookFor(a.name, a.role)
+      if (!ready(look)) continue
       a.directionSettings = structuredClone(next)
-      a.traits = next.look || starter(names.indexOf(a.role))
+      a.traits = next.look || residentLook(a.role)
       const changed = (key) => JSON.stringify(next[key]) !== JSON.stringify(previous[key])
       if (changed('look')) {
         a.neutral?.()
         a.body.remove(a.model)
         a.model.userData.dispose()
-        a.model = doll(figures, next.look || { head: a.role, outfit: a.role })
+        a.model = doll(figures, look)
         a.rig = a.model.userData.rig
+        // The velocity samples are keyed by joints from the old model.
+        a.motionHistory = null
+        a.base.remove(a.dark)
+        a.dark = shadow(a.rig)
+        a.base.add(a.dark)
         a.body.add(a.model)
         a.neutral = null
         a.fade = null
@@ -605,6 +711,17 @@ export async function meet(scene, dimensions, queue) {
     refresh,
     step,
     passingCue(u) {
+      // Hide the planting hint while carrying, or while a resident's
+      // silhouette crosses it. Hit boxes already follow the rendered rig.
+      const x = u*dims.width, y = (1-dims.sky(u))*dims.height - (dims.tall?15:26)
+      for(const a of people.values()){
+        if(a.play || a.perch?.drop)return true
+        const b=a.box
+        if(!b||a.obscured)continue
+        const width=clamp(dims.width*.067,80,132)
+        if(b.x+b.width/2>x-width*(dims.tall?1.08:.77) && b.x-b.width/2<x+width*(dims.tall?.08:.42)
+          && b.y<y+9 && b.y+b.height>y-width*.69)return true
+      }
       if (!runnerBody) return false
       const gap = runnerBody.u - u
       return clock > 1.69 && gap > -(dims.tall ? 0.305 : 0.12) && gap < (dims.tall ? 0.085 : 0.074)

@@ -31,8 +31,7 @@
 .studio:not([data-step='start']) .launch,
 .studio:not([data-step='ai']) .composer,
 .studio:not([data-step='editor']) :is(.workbench, .rotate, .tools),
-.studio[data-step='start'] .surface,
-.studio [data-menu='both'] {
+.studio[data-step='start'] .surface {
   display: none;
 }
 .studio :is(button, select, textarea, input) {
@@ -236,13 +235,6 @@
   font-size: 14px;
   gap: 4px;
 }
-.choose [data-menu] {
-  padding: 0 10px;
-  gap: 6px;
-}
-.choose [data-menu] svg {
-  width: 15px;
-}
 .choose .go {
   margin-left: auto;
   padding: 0 16px;
@@ -264,52 +256,10 @@
 .ai-note [data-message]:empty {
   display: none;
 }
-.settings {
-  position: absolute;
-  bottom: calc(100% - 4px);
-  left: 0;
-  width: min(310px, 100%);
-  padding: 12px;
-  background: #fff;
-  border-radius: 18px;
-  border: 1px solid var(--thin);
-  box-shadow: 0 6px 30px #2438101c;
-  max-height: calc(var(--available, 90dvh) - 155px);
-  overflow: auto;
-  z-index: 3;
-}
-.settings section + section:not(:only-child) {
-  margin-top: 5px;
-}
-.settings button {
-  justify-content: space-between;
-  padding: 0 11px;
-  width: 100%;
-  font-size: 14px;
-  border-radius: 9px;
-}
-.settings button[aria-pressed='true'] {
-  background: #edf1e8;
-  color: var(--accent);
-}
-.settings small {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 500;
-}
-.settings section > small {
-  display: block;
-  margin: 5px 10px;
-}
 .studio h3 {
   font-size: 14px;
   font-weight: 640;
   margin: 22px 0 11px;
-}
-.settings h3 {
-  margin: 3px 11px 5px;
-  color: var(--muted);
-  font-size: 13px;
 }
 .studio[data-step='editor'] {
   grid-template-columns: minmax(0, 1fr) clamp(495px, 44vw, 720px);
@@ -497,6 +447,20 @@
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+.studio [data-village] {
+  padding: 0 16px 0 12px;
+  margin-bottom: 16px;
+  color: var(--accent);
+  background: #e7ecdf;
+  font-size: 14px;
+}
+.studio [data-village]:hover,
+.studio .replay button:hover {
+  background: #dce6d2;
+}
+.quirk + .quirk {
+  margin-top: 10px;
+}
 .quirk {
   justify-content: space-between;
 }
@@ -616,7 +580,7 @@
   .studio button:enabled:hover {
     filter: brightness(0.95);
   }
-  .studio :is(.tabstrip, .choose, .settings, .rotate, .tools) button:not(.go):enabled:hover {
+  .studio :is(.tabstrip, .choose, .rotate, .tools) button:not(.go):enabled:hover {
     background-color: #e4e9dd;
   }
   .tiles button:hover {
@@ -732,19 +696,9 @@
   }
 }
 @media (max-width: 620px) {
-  .studio .choose [data-menu='both'] {
-    display: flex;
-  }
-  .studio .choose :is([data-menu='effort'], [data-menu='model']) {
-    display: none;
-  }
   .choose {
     gap: 2px;
     font-size: 13px;
-  }
-  .choose [data-menu] {
-    padding: 0 4px;
-    gap: 2px;
   }
   .choose .go {
     padding: 0 10px;
@@ -856,12 +810,6 @@
   .composer {
     align-self: center;
   }
-  .settings {
-    max-height: calc(var(--available, 90dvh) - 20px);
-    bottom: auto;
-    top: 50%;
-    transform: translateY(-50%);
-  }
   .rotate i {
     margin: 0;
   }
@@ -871,4 +819,36 @@
   .studio .scale {
     margin-top: 8px;
   }
+}
+
+.studio-alternates { margin-top: 20px; color: var(--muted); }
+.studio-alternates summary { cursor: pointer; padding: 10px 0; font-size: 14px; }
+.studio-alternates div { display: flex; flex-wrap: wrap; gap: 6px; }
+.studio .studio-alternates button { font-size: 13px; margin: 0; padding: 0 12px; min-height: 38px; }
+.studio .parts h3:first-child { margin-top: 0; }
+.studio .parts [aria-label="Eyes"] { grid-template-columns: repeat(auto-fit,minmax(min(79px,30%),1fr)); }
+.studio .parts [aria-label="Eyes"] canvas { aspect-ratio: 1.28; }
+.studio .tiles [data-part="eyeset"] { font-size: 12px; }
+.studio .parts [data-modern] { margin-block: 2px 12px; font-size: 14px; }
+
+.studio .scenarios {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 7px;
+  margin: 16px 0;
+}
+.studio .scenarios button {
+  justify-content: center;
+  min-height: 43px;
+  font-size: 14px;
+  padding: 0 8px;
+}
+.studio .replay.scenarios button[aria-pressed=true] {
+  color: white;
+  background: #305243;
+}
+.studio .scenarios [data-reaction] {
+  grid-column: 1 / -1;
+  min-height: 1.6em;
+  line-height: 1.5;
 }
