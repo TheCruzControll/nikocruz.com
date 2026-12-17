@@ -67,7 +67,6 @@ try {
   console.log('Two editors raced. One Save succeeded and the other kept its draft and next opening.')
   await winner.context().setOffline(true)
   await winner.click('.open-maker')
-  await winner.click('[data-create=manual]')
   await winner.selectOption('[name=name]', 'Puck')
   await winner.waitForSelector('[data-save]:disabled')
   const offline = await store(winner)

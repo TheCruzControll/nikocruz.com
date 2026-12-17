@@ -107,7 +107,8 @@ export function choose(r,event,needs={}){
       score('peek',1.08,r.personality==='Snooty'&&event!=='flower')
       score('jump',nerve*.49+energy*.58+(r.quirk==='Chase butterflies'?.32:0),event==='butterfly')
       score('follow',.52+energy*.52,r.hobby==='Play'&&event!=='flower')
-      score('doze',.68,r.personality==='Lazy'&&event!=='ball')
+      score('watch',.81,r.personality==='Lazy'&&event==='butterfly')
+      score('doze',.68,r.personality==='Lazy'&&event!=='butterfly')
     }
   }
   return [...scores].sort((a,b)=>b[1]-a[1])[0][0]

@@ -247,7 +247,7 @@ export const looks = {
   mouth:['Original','Smile','Pout','Surprised','Kitten','Flat'],detail:['None','Freckles','Flower','Blush','Peach'],
   outfit:['Selvedge','Denim jacket','Overall dress','Farmer overalls','Aran knit','Sweater','Singlet','Shirt','Hoodie','Vest','Gumdrop dress'], color:Object.keys(fabrics),
   bottoms:['Cuffed','Jeans','Shorts','Skirt','Trunks','Muay Thai','Fur','Bib jeans','Wide jeans',"Painter's pants"],shoes:['Moc toes','Boots','Trainers','High tops','Paws','Wraps','Combat boots'],
-  prop:['None','Computer','Record','Keys','Gloves','Flower'],hat:['None','Headphones','Track cap','Glasses'],
+  prop:['None','Computer','Record','Keys','Gloves','Flower'],hat:['None','Headphones','Track cap','Glasses','Heart frames','Star frames'],
   personality:Object.keys(personalities).filter(n=>n!=='Niko'),subtype:['A','B'],hobby:['Fashion','Nature','Play','Education','Fitness','Music'],
 }
 export function disposition(label) {
@@ -264,7 +264,7 @@ export const residents = {
   'Muay Thai':{...baseLook,...disposition('Jock'),name:'Muay Thai',eyeset:'Round',mouth:'Smile',brow:'Soft',tilt:-3,outfit:'Singlet',color:'Ring red',bottoms:'Muay Thai',shoes:'Wraps',prop:'Gloves',hobby:'Fitness',subtype:'B'},
 }
 export const residentLook = role => ({...(residents[role] || starter(names.indexOf(role)))})
-export const newDraft = () => ({...baseLook,name:'Pip'})
+export const newDraft = () => ({...residents.Fashion,name:'Pip'})
 export const canonical = r => r.version===1 ? {...defaults,...r,version:2} : {...r}
 export const partsFor = r => r.version===3 ? looks : options
 export function fits(head, key, value) {

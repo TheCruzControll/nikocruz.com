@@ -80,3 +80,13 @@ test('an explicit preset override and a lock coexist, and eye dye cannot change 
   for(const extra of [op('eyeset','Wide'),op('glance','10'),op('sociability','25')])
     assert.throws(()=>applyTurn(c,'Give her blue eyes',{operations:[op('iris','Sky'),extra]}))
 })
+
+test('accessory edits preserve the species, clothing and temperament of all six starters',()=>{
+  for(const r of Object.values(residents)){
+    const heart=run(r,'Give me heart-shaped glasses').recipe
+    assert.equal(valid(heart),true)
+    assert.deepEqual(heart,{...r,hat:'Heart frames'})
+    assert.deepEqual(run(heart,'Try star frames').recipe,{...r,hat:'Star frames'})
+    assert.deepEqual(run(heart,'Keep the glasses, add a flower').recipe.hat,'Heart frames')
+  }
+})

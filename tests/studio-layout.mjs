@@ -52,6 +52,12 @@ try {
     await p.waitForSelector('.studio canvas[data-ready]')
     await p.waitForTimeout(350)
     await shot(p, 'start-' + width)
+    if(width===320){
+      const span=p.locator('[data-start-with] span')
+      const a=await span.first().boundingBox(), b=await span.last().boundingBox()
+      console.log('Outer starter label insets', a.x, width-b.x-b.width)
+      assert.ok(Math.min(a.x, width-b.x-b.width)>=12)
+    }
     await p.click('[data-create=ai]')
     await p.fill('textarea', 'a girl with a skirt and boots')
     const narrow = width <= 620
@@ -85,6 +91,45 @@ try {
     assert.doesNotMatch(await p.innerText('.composer'), /OpenAI|Anthropic|Claude|GPT/i)
     await p.click('[data-back]')
     await p.click('[data-create=manual]')
+    if(width<=1070) {
+      const nav=p.locator('.part-nav')
+      for (const delta of [1,-1]) {
+        for (let i=0;i<11;i++) {
+          await p.click('[data-category="'+delta+'"]')
+          const fits=await nav.evaluate(n=>{
+            const a=n.querySelector('[aria-selected=true]'),b=a.getBoundingClientRect()
+            const t=n.querySelector('.tabstrip').getBoundingClientRect()
+            return [a.dataset.tab,b.left>=t.left-1&&b.right<=t.right+1,a.scrollWidth<=a.clientWidth+1]
+          })
+          assert.deepEqual(fits.slice(1),[true,true],width+' '+fits.join('/'))
+        }
+      }
+      await p.click('[data-tab=accessories]')
+      await p.waitForTimeout(320)
+      await shot(p,'categories-'+width)
+      const last=p.locator('[data-part=prop]').last()
+      await last.scrollIntoViewIfNeeded()
+      const clearance=await last.evaluate(el=>document.querySelector('.release').getBoundingClientRect().top-el.getBoundingClientRect().bottom)
+      assert.ok(clearance>=-1,'Last carried item falls below Save')
+      console.log(width,'last carried item clears Save by',Math.round(clearance),'px')
+      await shot(p,'last-option-'+width)
+      await p.click('[data-tab=body]')
+    }
+    if(touch){
+      await p.tap('[data-help]')
+      await p.waitForSelector('#persist-tip')
+      await p.tap('[data-help]')
+      assert.ok(!await p.locator('#persist-tip').isVisible())
+      await p.tap('[data-help]')
+      await p.tap('[data-tab=body]')
+      assert.ok(!await p.locator('#persist-tip').isVisible())
+      await p.tap('[data-help]')
+    }else await p.click('[data-help]')
+    await p.waitForSelector('#persist-tip')
+    await p.keyboard.press('Escape')
+    assert.ok(await p.locator('.studio').isVisible())
+    assert.ok(!await p.locator('#persist-tip').isVisible())
+    console.log(width,'Escape dismissed privacy help and kept the editor open')
     await p.focus('[data-tab=body]')
     await p.keyboard.press('End')
     assert.equal(await p.getAttribute('[data-tab=personality]', 'aria-selected'), 'true')
@@ -123,6 +168,12 @@ try {
       })
       assert.ok(fits, key + ' overflow ' + width)
     }
+    if(width===844){
+      await p.locator('.parts details summary').first().click()
+      await p.locator('[name=bravery]').scrollIntoViewIfNeeded()
+      await shot(p,'personality-'+width)
+    }
+    console.log(width,'all 11 panels fit, Home and End select Body and Personality, keyboard shortcuts and visibility checked')
     result.push({ width, height, strip: one, wrapped })
     assert.deepEqual(writes, [])
     await p.close()

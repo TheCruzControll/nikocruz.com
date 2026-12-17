@@ -101,12 +101,18 @@ export function dialogue(people, dimensions) {
       const copy = document.querySelector('.hills-copy')
       const floor = copy.offsetTop + copy.offsetHeight + 9
       const speechEdge = copy.offsetLeft + copy.querySelector('h1').offsetWidth
+      const origin = layer.getBoundingClientRect()
+      const props = [...layer.querySelectorAll('[data-prop]')].map(el => {
+        const b = el.getBoundingClientRect()
+        return { x: b.left - origin.left, y: b.top - origin.top, w: b.width, h: b.height }
+      })
       const blocked = (left, top) =>
         left < edge ||
         left + w > width - edge ||
         top < safe ||
         top + h > height - 6 ||
         (top < floor && left < speechEdge && top + h > copy.offsetTop) ||
+        props.some(b => b.w && left < b.x+b.w+4 && left+w+4 > b.x && top < b.y+b.h+4 && top+h+4 > b.y) ||
         actors.some(({ box: b, name }) => {
           return (
             name !== showing &&
@@ -117,11 +123,14 @@ export function dialogue(people, dimensions) {
         })
       if (blocked(px, py)) {
         const mid = clamp(y + high * 0.33 - h / 2, safe, height - h - 8)
-        const options = [
-          [x + span / 2 + 22, mid, 'left'],
-          [x - span / 2 - w - 22, mid, 'right'],
-          [clamp(x - w / 2, edge, width - w - edge), y + high + 20, 'above'],
-        ]
+        const options = []
+        for (const top of [mid, y + high * .32 - 22, y + high * .32 - h + 22, y + high - h]) {
+          options.push([x + span / 2 + 22, top, 'left'], [x - span / 2 - w - 22, top, 'right'])
+        }
+        for (const offset of [w / 2, 24, w - 24]) {
+          const left=clamp(x-offset, edge, width-w-edge)
+          options.push([left,y-h-20,'below'],[left,y+high+20,'above'])
+        }
         let choice = options.find(([left, top]) => !blocked(left, top))
         if (!choice) {
           const left = clamp(x - w * 0.45, edge, width - w - edge)
@@ -130,7 +139,14 @@ export function dialogue(people, dimensions) {
               a.name !== 'Runner' && Math.abs(a.box.x - left - w / 2) < (w + a.box.width) / 2 + 7,
           )
           const clear = Math.min(y, ...nearby.map((a) => a.box.y)) - h - 20
-          choice = [left, Math.max(left < speechEdge ? floor : safe, clear), 'below']
+          choice = [left, Math.max(safe, clear), 'below']
+          if (blocked(choice[0],choice[1])) {
+            const gaps = [edge,width-w-edge,speechEdge+6,left,...props.flatMap(b=>[b.x-w-6,b.x+b.w+6])]
+            const rows = [safe,floor,...actors.map(a=>a.box.y-h-8),...props.flatMap(b=>[b.y-h-7,b.y+b.h+7])]
+            const free = gaps.flatMap(l=>rows.map(t=>[l,t,'below'])).filter(([l,t])=>!blocked(l,t))
+            const distance = ([l,t])=>Math.hypot(x-l-w/2,y-t-h)
+            choice = free.sort((a,b)=>distance(a)-distance(b))[0] ?? [left,Math.max(floor,clear),'below']
+          }
           detached = true
         }
         ;[px, py, tail] = choice
@@ -208,7 +224,8 @@ export function dialogue(people, dimensions) {
     if (a.guest) {
       const { recipe, expires } = a.guest
       const greeting = a.rig.modern ? familiarLine(a.traits, a.visits) : quirks[recipe.quirk]
-      words = ['I’m ' + recipe.name + '!', greeting, remaining(expires) + '.']
+      words = ['I’m ' + recipe.name + '!', greeting]
+      if (a.guest.mine) words.push(remaining(expires) + '.')
     } else words = script(a)[part(name)]
     speak(line(), words, !paused)
     if (reading && !link.hidden) link.focus({ preventScroll: true })
@@ -248,7 +265,7 @@ export function dialogue(people, dimensions) {
     clearTimeout(timer)
     pinned = showing
     if (action.classList.contains('open-maker')) {
-      openStudio(action)
+      openStudio(action, a.guest?.mine ? a.guest.recipe : null)
     } else if (part(showing) + 1 < script(a)?.length) {
       if (!part(showing)) a.visits = (a.visits || 0) + 1
       pages.set(showing, part(showing) + 1)

@@ -7,12 +7,13 @@ const cream=ink('#fff5d9')
 const brass=ink('#f4b846')
 const sides=[-1,1]
 
-function trackCap(p,r,fine) {
+function trackCap(p,r,fine,ear) {
   const green=ink('#239480'), bill=ink('#166756'), binding=ink('#cbdf69')
   const hatless=r.style==='None'||r.head==='Squirrel'&&r.style==='Fringe'
-  const root=(r.head==='Human'?2.008:r.head==='Cat'?1.943:1.98)+.008*r.fit
+  const root=(r.head==='Human'?2.008:r.head==='Cat'?1.938:1.98)+.011*r.fit
+  const liftAt=z=>.022*r.fit*(z+.019)
   const high=hatless?.347:.416
-  const width=hatless?.532:.594
+  const width=hatless?(r.head==='Squirrel'?.565:.532):.594
   const deep=hatless?.482:.552
   const rows=fine?17:10
   const sections=fine?48:28
@@ -34,6 +35,18 @@ function trackCap(p,r,fine) {
   p.ball([0,root+high,-.019],[.049,.029,.049],bill,12,6)
   if(fine)for(let i=0;i<6;i++){
     p.line(Array.from({length:12},(_,j)=>seam(i*PI/3,j/11)),bill,.0035,15)
+  }
+  if(ear){
+    const heightAt=(x,z)=>{
+      const a=Math.atan2(x/width,(z+.019)/deep)
+      const radius=Math.hypot(x/width,(z+.019)/deep)/(1-.01*Math.max(0,cos(6*a))**2)
+      return root+liftAt(z)+high*sqrt(Math.max(0,1-radius**(2/.86)))
+    }
+    const points=earOpening(ear,heightAt)
+    if(points.length>3)for(const side of sides){
+      const edge=points.map(([x,y,z])=>[x*side,y-liftAt(z),z])
+      p.line(edge.map(([x,y,z])=>[x,y+.006,z]),bill,.021,50)
+    }
   }
   // A curved visor. The underside meets the forehead along the full arc.
   const at=(u,d)=>{
@@ -67,13 +80,36 @@ function trackCap(p,r,fine) {
   p.colors.push(...patch.colors)
   p.dye.push(...patch.dye)
   for(const idx of patch.indices)p.indices.push(start+idx)
+  for(let i=1;i<p.positions.length;i+=3)p.positions[i]+=liftAt(p.positions[i+1])
+}
+
+function earOpening({piece,base},heightAt){
+  const rim=[]
+  const vertices=piece.dye.map((_,i)=>new T.Vector3().fromArray(piece.positions,i*3).add(base))
+  const offsets=vertices.map(v=>v.y-heightAt(v.x,v.z))
+  for(let i=0;i<piece.indices.length;i+=3){
+    for(let j=0;j<3;j++){
+      const a=piece.indices[i+j],b=piece.indices[i+(j+1)%3]
+      if(offsets[a]>0||offsets[b]<=0)continue
+      rim.push(vertices[a].clone().lerp(vertices[b],offsets[a]/(offsets[a]-offsets[b])))
+    }
+  }
+  if(rim.length<3)return []
+  const center=new T.Box3().setFromPoints(rim).getCenter(new T.Vector3())
+  const angle=v=>Math.atan2(v.z-center.z,v.x-center.x)
+  rim.sort((a,b)=>angle(a)-angle(b))
+  return [...rim,rim[0]].map(v=>{
+    const a=angle(v)
+    const x=v.x+.009*cos(a),z=v.z+.009*sin(a)
+    return [x,heightAt(x,z)+.003,z]
+  })
 }
 
 function headphones(p,r,fine){
   const rubber=ink('#342c46'), pads=ink('#221e2d'), lilac=ink('#a996d1'), violet=ink('#705da3')
   const tall=r.style!=='None'&&!(r.head==='Squirrel'&&r.style==='Fringe')
   const width=tall?.626:.578
-  const y=(r.head==='Cat'?1.654:1.69)+.01*r.fit
+  const y=(r.head==='Cat'?1.654:1.69)+.022*r.fit
   const top=tall?2.397:r.head==='Cat'?2.246:2.321
   const depth=r.head==='Human'?.018:.112
   function arc(gap){
@@ -102,9 +138,9 @@ function headphones(p,r,fine){
   }
 }
 
-export function headwear(r,fine){
+export function headwear(r,fine,ear){
   const p=new Piece()
-  if(r.hat==='Track cap')trackCap(p,r,fine)
+  if(r.hat==='Track cap')trackCap(p,r,fine,ear)
   if(r.hat==='Headphones')headphones(p,r,fine)
   return p
 }
@@ -113,7 +149,7 @@ export function headwear(r,fine){
 // coordinates so any head size and turn of the rig keep the petals attached.
 export function flowerPin(r,surfaces){
   const center=new T.Vector3(0,1.753,0)
-  const dir=new T.Vector3(-.682,(r.hat==='Track cap'?.59:.443)+.019*r.fit,.652).normalize()
+  const dir=new T.Vector3(-.682,(r.hat==='Track cap'?.59:.443)+.04*r.fit,.652).normalize()
   const ray=new T.Raycaster(center.clone().addScaledVector(dir,1.22),dir.clone().negate())
   const forms=surfaces.map(({geometry,material})=>new T.Mesh(geometry,material))
   const [hit]=ray.intersectObjects(forms,false)

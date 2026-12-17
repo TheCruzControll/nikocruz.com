@@ -1,11 +1,12 @@
-// Read-only release check. LIVE_ASK=1 explicitly permits one bounded provider turn.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 
 const site = new URL(process.env.BASE)
-const live = process.env.LIVE_ASK === '1'
+const liveAsk = process.env.LIVE_ASK === '1'
+const liveStudio = process.env.LIVE_STUDIO === '1'
+assert.ok(!liveAsk || !liveStudio)
 assert.ok(site.origin === 'https://nikocruz.com' || /^https:\/\/nikocruz-site-staging\.[\w-]+\.workers\.dev$/.test(site.origin) || site.hostname === '127.0.0.1')
-assert.ok(!live || site.origin === 'https://nikocruz.com')
+assert.ok(!(liveAsk || liveStudio) || site.origin === 'https://nikocruz.com')
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-gpu'] })
 let messages = 0
 try {
@@ -18,7 +19,8 @@ try {
       const r=route.request(), url=new URL(r.url())
       if (url.origin !== site.origin) return route.abort()
       if (r.method() === 'GET') return route.continue()
-      if (live && !messages && url.pathname === '/api/ask' && r.method() === 'POST') {
+      if (!messages && r.method()==='POST' &&
+        (liveAsk && url.pathname==='/api/ask' || liveStudio && url.pathname==='/api/describe')) {
         messages++
         return route.continue()
       }
@@ -57,6 +59,7 @@ try {
       await page.locator('#greeting').getByText(/I’m Niko/).first().waitFor()
     }
     await cast()
+    await page.waitForFunction(()=>[...document.querySelectorAll('#greeting .beat')].every(b=>getComputedStyle(b).opacity==='1'))
     await snap('hill')
     await page.reload({waitUntil:'domcontentloaded'})
     await cast()
@@ -70,8 +73,8 @@ try {
       return page.locator('.guide').last().innerText()
     }
     assert.match(await ask("What’s my name?"), /don’t know your name/)
-    if (site.hostname !== 'nikocruz.com' || live && width===1440) {
-      const posted = live && page.waitForResponse(r=>new URL(r.url()).pathname==='/api/ask')
+    if (site.hostname !== 'nikocruz.com' || liveAsk && width===1440) {
+      const posted = liveAsk && page.waitForResponse(r=>new URL(r.url()).pathname==='/api/ask')
       const answer=await ask('Who did Niko play as in Mario Kart as a kid?')
       console.log(width, answer)
       await snap('ask')
@@ -90,12 +93,37 @@ try {
     await page.goto(new URL('/playground/little-guy-studio',site).href)
     await page.waitForSelector('.studio canvas[data-ready]')
     assert.equal(await page.locator('[data-model], [data-effort]').count(),0)
+    await page.waitForFunction(()=>[...document.querySelectorAll('[data-start-with] img')].filter(img=>img.naturalWidth).length===6)
     await snap('studio')
+    await page.click('[data-start-with="Boh Boh"]')
+    assert.equal(await page.inputValue('[name=name]'),'Boh Boh')
+    assert.equal(await page.isChecked('[name=persist]'),false)
+    await page.click('[data-tab=accessories]')
+    await page.click('[data-pick="Heart frames"]')
+    await page.waitForTimeout(400)
+    await snap('studio-frames')
+    const draft = () => page.evaluate(()=>JSON.parse(localStorage.getItem('little-guy-draft')))
+    const original = await draft()
+    assert.equal(original.hat,'Heart frames')
+    assert.equal(original.head,'Cat')
+    if (liveStudio && width===1440) {
+      await page.click('[data-edit-ai]')
+      await page.fill('.studio textarea','Give her star frames. Keep the rest.')
+      const reply = page.waitForResponse(r=>new URL(r.url()).pathname==='/api/describe')
+      await page.click('.studio [data-ai]')
+      const status = (await reply).status()
+      console.log('Paid Studio turn status',status)
+      assert.equal(status,200)
+      await page.waitForSelector('[data-save]')
+      assert.deepEqual(await draft(),{...original,hat:'Star frames'})
+      assert.equal(await page.isChecked('[name=persist]'),false)
+      await snap('studio-ai')
+    }
     assert.deepEqual(problems,[])
     console.log(site.origin,width,'populated poster, cast, reload, greeting, Ask and Studio OK')
     await page.close()
   }
-  assert.equal(messages, Number(live))
+  assert.equal(messages, Number(liveAsk || liveStudio))
 } finally {
   await browser.close()
 }

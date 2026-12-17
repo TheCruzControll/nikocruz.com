@@ -120,7 +120,7 @@ function snap(p,pt,r,fine) {
   if(fine)p.ball([x,y,z+.014],[.38*r,.38*r,.002],brass,8,4)
 }
 
-export function denimJacket(fabric,fine) {
+export function denimJacket(fabric,fine,adjuster=true) {
   const p=new Piece(),dark=tint(fabric,.64), soft=tint(fabric,1.33)
   const n=fine?96:48
   // Follow the waist curvature between pattern pieces. Otherwise the
@@ -270,6 +270,7 @@ export function denimJacket(fabric,fine) {
     snap(p,flap(.49,.48).add(v(0,0,.005)),.0177,fine)
   }
   for(const y of [.617,.746,.875,1.004,1.133])snap(p,chest(0,y,.011),.0223,fine)
+  if(!adjuster)return p
   // Short adjuster across the lower back, held with brass rivets.
   const rear=(u,t,offset)=>shell(PI+(u-.5)*1.143,.716+.055*t,offset)
   turnedPanel(p,(u,t)=>rear(u,t,.005),(u,t)=>rear(u,t,-.006),dark,28,3)

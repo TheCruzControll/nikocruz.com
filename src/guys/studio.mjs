@@ -36,6 +36,7 @@ import {
 import { reactions, pastime } from './village-motion.mjs'
 import { draftContext, localTurn, applyTurn } from './draft-tools.mjs'
 import { viewer } from './viewer.mjs'
+import { familiarLine } from './interests.mjs'
 
 const pick = (items) => items[Math.floor(Math.random() * items.length)]
 const title = (s) => s[0].toUpperCase() + s.slice(1)
@@ -84,8 +85,11 @@ const fields = {
   outfit: 'Top',
   style: 'Haircut',
   prop: 'Carry',
-  hat: 'Headwear',
+  hat: 'Accessories',
+  subtype: 'Return greeting',
 }
+const valueText = (recipe, key) => key === 'subtype' ? familiarLine(recipe, 3) : partName(key, recipe[key])
+const partName = (key, value) => key === 'body' && value === 'Classic' ? 'Standard' : value
 const label = (k) => fields[k] || title(k)
 const editorTab = key => ({
   style:'hair', hair:'hair', outfit:'tops', color:'tops', eyeset:'eyes', iris:'eyes',
@@ -98,7 +102,7 @@ const editorTab = key => ({
 const select = (k, values=options[k]) =>
   `<select name="${k}" aria-label="${label(k)}">${values.map((v) => `<option>${v}</option>`).join('')}</select>`
 const slider = (k) =>
-  `<label class="scale">${label(k)}<input type="range" name="${k}" min="${ranges[k][0]}" max="${ranges[k][1]}"><output data-output="${k}"></output></label>`
+  `<label class="scale">${label(k)}<input type="range" name="${k}" min="${ranges[k][0]}" max="${ranges[k][1]}"><output data-output="${k}"></output>${k==='fit'?'<span class="fit-range" aria-hidden="true"></span>':''}</label>`
 const display = (k, v) =>
   k === 'head'
     ? catalog.find((row) => row[0] === v)?.[1] ?? 'Villager'
@@ -115,7 +119,7 @@ const display = (k, v) =>
         }[v]
       : v
 const grid = (k, values=options[k], modern=false) =>
-  `<div class="tiles" role="group" aria-label="${label(k)}">${values.map((v) => `<button data-part="${k}" data-pick="${v}"><canvas aria-hidden="true"></canvas><span>${modern ? v : display(k, v)}</span>${icon('check')}</button>`).join('')}</div>`
+  `<div class="tiles" role="group" aria-label="${label(k)}">${values.map((v) => `<button data-part="${k}" data-pick="${v}"><canvas aria-hidden="true"></canvas><span>${modern ? partName(k, v) : display(k, v)}</span>${icon('check')}</button>`).join('')}</div>`
 const dye = (k, list, name) =>
   `<h3>${name}</h3><div class="swatches">${Object.entries(list)
     .map(
@@ -124,7 +128,7 @@ const dye = (k, list, name) =>
     )
     .join('')}</div>`
 const panels = {
-  body: '<button data-village><img src="/bloom.svg" width="22" height="22" alt="">Use Niko’s villager</button><button data-modern>Build a new villager</button>' + grid('body') + dye('skin', skinTones, 'Skin tone') + slider('stature'),
+  body: '<div class="classic-options"><button data-village>Classic Niko</button><button data-modern>New villager</button></div>' + grid('body') + dye('skin', skinTones, 'Skin tone') + slider('stature'),
   head: grid('head') + slider('headSize') + slider('cheeks'),
   hair: grid('style') + dye('hair', hairPalette, 'Hair color'),
   eyes: grid('expression') + slider('eyes') + slider('glance'),
@@ -134,10 +138,16 @@ const panels = {
   shoes: grid('shoes'),
   accessories:
     grid('hat') + slider('fit') + '<h3>Carry</h3>' + grid('prop') + '<h3>Details</h3>' + grid('detail'),
-  pose: grid('pose') + slider('tilt') +
-    `<div class="replay" data-moves hidden role="group" aria-label="Try a move">${Object.entries(reactions).map(([key,label])=>`<button data-gesture="${key}">${label}</button>`).join('')}</div>`,
+  pose: `<div class="replay" data-moves hidden role="group" aria-label="Try a move"><h3>Preview a move</h3>${Object.entries(reactions).map(([key,label])=>`<button data-gesture="${key}">${label}</button>`).join('')}</div><h3>Saved pose</h3>`+
+    grid('pose') + slider('tilt'),
   personality: `<label class="quirk">Personality <select data-temperament aria-label="Personality"><option value="" disabled>Custom</option>${Object.keys(personalities).map(k=>`<option>${k}</option>`).join('')}</select></label><label class="quirk">Quirk ${select('quirk')}</label>${traits.map(slider).join('')}<div class="replay"><button data-replay>${icon('reset')} Replay butterfly</button><span role="status" data-reaction></span></div>`,
 }
+const portraitButtons=(attr)=>Object.entries(residents).map(([role,look])=>{
+  const image=role.toLowerCase().replaceAll(' ','-')
+  return '<button '+attr+'="'+role+'" aria-label="Start from '+look.name+'">'+
+    '<img alt="" width="72" height="72" src="/cast/starters/'+image+'.webp">'+
+    '<span>'+look.name+'</span></button>'
+}).join('')
 // Legacy recipes keep their original palettes and part names. A new
 // character only offers combinations supported by the selected species.
 function appearance(tab, r) {
@@ -148,7 +158,7 @@ function appearance(tab, r) {
     case 'body':
       return gallery('head')+gallery('body','Build')+slider('stature')+
         '<details class="studio-alternates"><summary>Start from a resident</summary><div>'+
-        Object.entries(residents).map(([role,v])=>'<button data-template="'+role+'">'+v.name+'</button>').join('')+
+        portraitButtons('data-template')+
         '<button data-village>Classic Niko</button></div></details>'
     case 'head':
       return (human?dye('skin',complexions,'Skin tone'):dye('fur',coats,'Fur')+gallery('markings','Markings')+
@@ -164,10 +174,11 @@ function appearance(tab, r) {
     case 'personality':return '<label class="quirk">Personality <select data-temperament aria-label="Personality">'+
       looks.personality.map(k=>'<option>'+k+'</option>').join('')+'</select></label>'+
       '<label class="quirk">Hobby '+select('hobby',looks.hobby)+'</label>'+
-      '<div class="replay scenarios" role="group" aria-label="Try an encounter">'+
-      ['butterfly','ball','neighbor','music'].map((key,i)=>'<button data-replay="'+key+'" aria-pressed="false">'+(i===0?icon('reset'):'')+title(key)+'</button>').join('')+
+      '<div class="replay scenarios" role="group" aria-labelledby="preview-title">'+
+      '<h3 id="preview-title">Preview an interaction</h3>'+
+      ['butterfly','ball','neighbor','music'].map(key=>'<button data-replay="'+key+'" aria-pressed="false">'+title(key)+'</button>').join('')+
       '<span role="status" data-reaction></span></div>'+
-      '<details class="studio-alternates"><summary>Fine-tune</summary><label class="quirk">Subtype '+select('subtype',looks.subtype)+
+      '<details class="studio-alternates"><summary>Fine-tune</summary><label class="quirk">Return greeting <select name="subtype"></select>'+
       '</label><label class="quirk">Quirk '+select('quirk')+'</label>'+traits.map(slider).join('')+'</details>'
     default:return panels[tab]
   }
@@ -186,6 +197,10 @@ const layout = `<div class="studio" data-step="start">
     </div>
     <div class="rotate">${tool('left', 'Turn left', 'data-turn="-1"')}${tool('right', 'Turn right', 'data-turn="1"')}<i></i>${tool('minus', 'Zoom out', 'data-zoom="-1"')}${tool('plus', 'Zoom in', 'data-zoom="1"')}<i></i><button data-size aria-pressed="false">${icon('size')}<span>Hill size</span></button></div>
   </div>
+  <div class="starters" role="group" aria-label="Start from a resident">
+    <p>Start from a resident</p>
+    <div>${portraitButtons('data-start-with')}</div>
+  </div>
   <div class="launch">
     <button data-create="manual" class="go">${icon('manual')}Build from premade parts</button>
     <button data-create="ai">${icon('ai')}Create with AI</button>
@@ -202,13 +217,17 @@ const layout = `<div class="studio" data-step="start">
   <div class="workbench">
     <div class="identity"><div>${select('name')}${icon('down')}</div><span class="hill-info"></span><button data-restore>Load shared look</button><button data-remove>Remove</button></div>
     <div class="panels">
+      <div class="part-nav">
+      ${tool('left','Previous category','data-category="-1"')}
       <div class="tabstrip" role="tablist" aria-label="Character parts">${tabs.map((k) => `<button role="tab" data-tab="${k}" aria-controls="parts" id="tab-${k}">${icon(k)}${title(k)}</button>`).join('')}</div>
+      ${tool('right','Next category','data-category="1"')}
+      </div>
       <div class="parts" id="parts" role="tabpanel" tabindex="0"></div>
     </div>
-    <p class="feedback" role="alert" hidden></p>
+    <div class="feedback" role="status" hidden></div>
     <div class="release">
-      <label class="persist"><input type="checkbox" role="switch" name="persist"><i></i>Persist</label>
-      <div class="help"><button data-help aria-label="About Persist" aria-describedby="persist-tip">?</button><span id="persist-tip" role="tooltip"></span></div>
+      <label class="persist"><input type="checkbox" role="switch" name="persist" aria-describedby="persist-tip"><i></i>Public</label>
+      <div class="help"><button data-help aria-label="Who can see my character?" aria-describedby="persist-tip">?</button><span id="persist-tip" role="tooltip"></span></div>
       <button data-cancel>Cancel</button><button data-save class="go">Save</button>
     </div>
   </div>
@@ -227,7 +246,7 @@ function lifetime(ms) {
   if (hours < 1) return Math.round(hours * 60) + (Math.round(hours * 60) === 1 ? ' minute' : ' minutes')
   return hours + (hours === 1 ? ' hour' : ' hours')
 }
-export function mount(host, { home, close }) {
+export function mount(host, { home, close, resume }) {
   host.innerHTML = layout
   const $ = (s) => host.querySelector(s),
     all = (s) => host.querySelectorAll(s)
@@ -236,7 +255,7 @@ export function mount(host, { home, close }) {
     persist = $('[name=persist]'),
     prompt = $('textarea')
   const saved = readSettings()
-  let r = draft(),
+  let r = resume ?? draft(),
     tab = 'body',
     busy = false,
     closed = false,
@@ -255,6 +274,7 @@ export function mount(host, { home, close }) {
     notice = ''
   const prev = [],
     next = []
+  if (resume && hasSavedDraft() && !same(r, draft())) prev.push(draft())
   const view = viewer($('.sculpt'), (patch, gesture) => edit({ ...r, ...patch }, gesture))
   const mine = () => guestList().find((g) => g.mine)
   const full = () => hill.guests.length >= hill.cap && !owner()
@@ -276,6 +296,24 @@ export function mount(host, { home, close }) {
     $('.feedback').textContent = msg
     $('.feedback').hidden = !msg
   }
+  const changeLine=(before,key)=>label(key)+' · '+valueText(before,key)+' → '+valueText(r,key)
+  function showChanges(before, changes, action = '') {
+    const result = $('.feedback')
+    const detail = document.createElement('details')
+    const summary = document.createElement('summary')
+    const list = document.createElement('ul')
+    summary.textContent = action + (changes.includes('personality') ? r.name + ' is now ' + r.personality + ' · ' : '') + changes.length + ' changes'
+    list.tabIndex = 0
+    list.setAttribute('aria-label','Changes to this character')
+    detail.append(summary, list)
+    for (const key of changes) {
+      const row = document.createElement('li')
+      row.textContent = changeLine(before,key)
+      list.append(row)
+    }
+    result.replaceChildren(detail)
+    result.hidden = false
+  }
   let populated='', nameVersion, inspectedPart=''
   function paint(refreshTiles = false) {
     if(nameVersion!==r.version){
@@ -288,9 +326,15 @@ export function mount(host, { home, close }) {
     if(root.dataset.step==='editor' && key!==populated) {
       const current=parts.contains(document.activeElement)?document.activeElement.dataset.part:null
       parts.innerHTML=appearance(tab,r)
+      parts.scrollTop=0
       populated=key
       refreshTiles=true
       if(current)parts.querySelector('[data-part="'+current+'"][data-pick="'+r[current]+'"]')?.focus({preventScroll:true})
+    }
+    const greeting = $('[name=subtype]')
+    if (greeting && greeting.dataset.for !== r.personality) {
+      greeting.replaceChildren(...looks.subtype.map(subtype => new Option(familiarLine({...r,subtype},3),subtype)))
+      greeting.dataset.for = r.personality
     }
     for (const el of all('select, .parts input')) {
       el.value = el.hasAttribute('data-temperament') ? personalityOf(r) : r[el.name]
@@ -303,7 +347,15 @@ export function mount(host, { home, close }) {
     view.update(r)
     const isModern = r.version === 3
     const fit = parts.querySelector('[name=fit]')
-    if(fit && isModern)fit.closest('label').hidden = r.hat==='None' && ['Gloves','None'].includes(r.prop) && r.detail!=='Flower'
+    if(fit){
+      const row=fit.closest('label')
+      if(isModern){
+        const after=parts.querySelector(r.hat==='None'?'[data-part=prop]':'[data-part=hat]').parentElement
+        if(after.nextElementSibling!==row)after.after(row)
+      }
+      row.hidden = isModern && r.hat==='None' && ['Gloves','None'].includes(r.prop) && r.detail!=='Flower'
+      row.querySelector('.fit-range').textContent = isModern ? r.hat==='None' ? 'Closer · Further' : 'Lower · Higher' : ''
+    }
     const panel = isModern && inspectedPart ? inspectedPart : tab
     view.focus(root.dataset.step==='editor'?panel:'')
     if (refreshTiles) view.tiles(all('.tiles canvas'))
@@ -340,14 +392,32 @@ export function mount(host, { home, close }) {
     status(saveDraft(r) ? '' : 'Your draft stays on this page while storage is off.')
     paint(tiles)
   }
+  function revealTrait(key) {
+    if(![...traits,'subtype','quirk'].includes(key))return
+    const control=parts.querySelector('[name="'+key+'"]')
+    const options=control?.closest('details')
+    if(options)options.open=true
+    control?.scrollIntoView({block:'nearest',behavior:'instant'})
+  }
   function history(from, to) {
     if (!from.length || busy) return
     stop()
     to.push(r)
     r = from.pop()
-    prior=Object.keys(r).filter(k=>r[k]!==to.at(-1)[k]).slice(0,8)
+    parts.scrollTop = 0
+    const before=to.at(-1)
+    const changes=Object.keys(r).filter(k=>r[k]!==before[k])
+    prior=changes.slice(0,8)
     group = null
     remember()
+    if (!$('.feedback').hidden) return
+    const action=from===prev?'Undid · ':'Redid · '
+    if(r.version!==before.version)status(action+'Restored '+r.name)
+    else if(changes.length>1)showChanges(before,changes,action)
+    else if(changes.length) {
+      status(action+changeLine(before, changes[0]))
+      revealTrait(changes[0])
+    }
   }
   function replay(event){
     const description=view.encounter(event)
@@ -355,8 +425,8 @@ export function mount(host, { home, close }) {
     if($('[data-reaction]'))$('[data-reaction]').textContent=description
     else status(description)
   }
-  function showTab(key, focus = false) {
-    inspectedPart=''
+  function showTab(key, focus = false, inspect = '') {
+    inspectedPart=inspect
     tab = key
     for (const b of all('[data-tab]')) {
       const active = key === b.dataset.tab
@@ -373,11 +443,11 @@ export function mount(host, { home, close }) {
     view.shape(['body', 'head'].includes(key))
     paint(true)
   }
-  function step(name) {
+  function step(name, inspect = '') {
     if (busy) return
     stop()
     root.dataset.step = name
-    if (name === 'editor') showTab(tab, true)
+    if (name === 'editor') showTab(tab, true, inspect)
     else {
       view.focus('')
       view.shape(false)
@@ -422,7 +492,7 @@ export function mount(host, { home, close }) {
       ? 'Shared · ' + remaining(own.expires)
       : full() || (shared && blocked)
         ? unavailable
-        : ''
+        : shared ? 'Everyone · ' + lifetime(hill.ttl) : 'Only you · This tab'
     $('[data-restore]').hidden = !own || same(own.recipe, r)
     $('[data-remove]').hidden = !mine()
     $('[data-remove]').disabled = busy || (!!own && !mine()?.private && (!hill.online || hill.paused))
@@ -435,14 +505,13 @@ export function mount(host, { home, close }) {
       el.disabled = busy
     persist.disabled = busy || !hill.ready
     $('[data-save]').disabled = busy || !hill.ready || full() || (shared && blocked)
-    $('[data-save]').textContent = busy ? 'Saving…' : 'Save'
+    $('[data-save]').textContent = busy ? 'Saving…' : shared ? (own ? 'Update' : 'Share') : 'Save'
     $('#persist-tip').textContent = own
-      ? 'Your shared guest has ' +
+      ? 'Your public character has ' +
         remaining(own.expires) +
         '. Turn off to try changes privately. The shared version stays as it is.'
-      : 'Turn this on to keep your little guy on the hill for everyone who visits. They’ll stay for ' +
-        lifetime(hill.ttl) +
-        ' after you save.'
+      : 'Save keeps your character on your hill in this tab. Turn on Public and choose Share to show them to everyone for ' +
+        lifetime(hill.ttl) + '.'
     const noModels = !online()
     $('[data-demo]').hidden = !hill.ready || !noModels
     const local=localTurn(prompt.value,{draft:r})
@@ -460,6 +529,7 @@ export function mount(host, { home, close }) {
             ? 'AI is offline.'
             : '')
     $('[data-manual]').textContent = request ? 'Stop' : 'Build by hand'
+    $('.composer').classList.toggle('working',!!request)
   }
   function stop() {
     request?.abort()
@@ -475,6 +545,7 @@ export function mount(host, { home, close }) {
       return
     }
     const changes=result.changes
+    const before=r
     if (changes.length) {
       persist.checked=false
       edit(result.recipe)
@@ -483,16 +554,19 @@ export function mount(host, { home, close }) {
     }
     lastAccepted=query
     if(result.event)tab='personality'
-    step('editor')
+    step('editor', changes.find(key=>['hat','tail','prop'].includes(key)&&editorTab(key)===tab))
     if(result.view){
       const angle={front:0,side:Math.PI/2,quarter:Math.PI/4,back:Math.PI}[result.view]
       view.turn(angle-view.settings().angle)
     }
-    const diffs=changes.slice(0,3).map(key=>label(key)+' · '+r[key])
-    if(changes.length>3)diffs.push('+'+(changes.length-3)+' more')
-    const message=result.alternatives.length?result.alternatives.join(' '):
-      diffs.length?diffs.join('    '):result.view||result.event?'':'Already wearing that look.'
-    if(message)status(message)
+    if(result.alternatives.length)status(result.alternatives.join(' '))
+    else if(changes.length>1)showChanges(before, changes)
+    else if(changes.length){
+      const key=changes[0]
+      status(changeLine(before,key))
+      revealTrait(key)
+    }
+    else if(!result.view&&!result.event)status('Already wearing that look.')
     if(result.event)replay(result.event)
   }
   async function generate(answer) {
@@ -509,6 +583,7 @@ export function mount(host, { home, close }) {
         history(from,undo?next:prev)
         lastAccepted=query
         step('editor')
+        if(prior.length===1)revealTrait(prior[0])
       }else{
         notice='Nothing to '+local.history+'.'
         availability()
@@ -568,6 +643,10 @@ export function mount(host, { home, close }) {
       busy = false
       availability()
     }
+  }
+  for (const b of all('[data-category]')) b.onclick = () => {
+    const at = tabs.indexOf(tab) + Number(b.dataset.category)
+    showTab(tabs[(at + tabs.length) % tabs.length],true)
   }
   for (const b of all('[data-tab]')) b.onclick = () => showTab(b.dataset.tab)
   $('.tabstrip').onkeydown = (e) => {
@@ -700,6 +779,17 @@ export function mount(host, { home, close }) {
     const event=$('[data-replay][aria-pressed=true]')?.dataset.replay
     if(event)replay(event)
   }
+  for (const b of all('[data-start-with]')) b.onclick = () => {
+    persist.checked = false
+    tab = 'body'
+    inspectedPart = selection = ''
+    view.turn(-view.settings().angle)
+    if (small) $('[data-size]').click()
+    const firstChoice = !edited && !resume && !hasSavedDraft()
+    edit({...residents[b.dataset.startWith]})
+    if (firstChoice) prev.length = 0
+    step('editor')
+  }
   $('[data-create=manual]').onclick = () => step('editor')
   $('[data-create=ai]').onclick = () => step('ai')
   $('[data-edit-ai]').onclick = () => {
@@ -718,12 +808,28 @@ export function mount(host, { home, close }) {
     status()
     availability()
   }
-  $('[data-help]').onclick = () => $('.help').classList.toggle('open')
-  $('[data-help]').onblur = () => $('.help').classList.remove('open')
+  const help = $('[data-help]')
+  help.onmousedown = e => {
+    if (document.activeElement === help) e.preventDefault()
+  }
+  help.onclick = () => {
+    help.focus({preventScroll:true})
+    $('.help').classList.remove('dismissed')
+    $('.help').classList.toggle('open')
+    if (!$('.help').classList.contains('open')) $('.help').classList.add('dismissed')
+  }
+  help.onblur = () => $('.help').classList.remove('open','dismissed')
   root.addEventListener('pointerdown', (e) => {
     if (!e.target.closest('.help')) $('.help').classList.remove('open')
   })
   root.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && $('#persist-tip').getClientRects().length) {
+      e.preventDefault()
+      e.stopPropagation()
+      $('.help').classList.remove('open')
+      $('.help').classList.add('dismissed')
+      return
+    }
     if (
       root.dataset.step === 'editor' &&
       (e.metaKey || e.ctrlKey) &&
@@ -749,6 +855,8 @@ export function mount(host, { home, close }) {
   $('[data-manual]').onclick = () => {
     if (request) {
       stop()
+      notice='Stopped. Nothing changed.'
+      status()
       availability()
     } else step('editor')
   }
@@ -776,7 +884,8 @@ export function mount(host, { home, close }) {
   events.addEventListener('change', availability)
   const end = start()
   refresh()
-  paint()
+  if (resume) step('editor')
+  else paint()
   return () => {
     closed = true
     rememberSettings()

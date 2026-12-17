@@ -144,7 +144,6 @@ try {
     })
     assert.ok(pointsAtGuest, 'Guest has a nearby pointer or a visible outline at ' + width)
     await p.click('.open-maker')
-    await p.click('[data-create=manual]')
     await p.waitForSelector('[data-save]')
     assert.equal(await p.inputValue('[name=name]'), 'Nori')
     const guest = await p.evaluate(() => JSON.parse(sessionStorage.getItem('little-guy-private')))

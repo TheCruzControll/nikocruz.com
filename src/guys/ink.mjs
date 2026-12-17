@@ -1,3 +1,4 @@
+import {frames,drawFrames} from './eyewear.mjs'
 import { irises, strands } from './kit.mjs'
 
 export function ellipse(c,x,y,w,h,color,angle=0) {
@@ -194,6 +195,7 @@ export function facePrint(c,r,state,gaze){
   c.translate(0,human?10.16:r.head==='Cat'?4.31:6.25)
   drawMouth(c,state==='gasp'?'Surprised':state==='joy'?'Smile':r.mouth,human?r.small?2.37:1.84:1.84)
   c.restore()
+  if(frames[r.hat])drawFrames(c,r.hat,50,48-r.fit,89)
   if(r.hat==='Glasses'){
     c.save();c.translate(50,48-r.fit)
     for(const s of [-1,1]){

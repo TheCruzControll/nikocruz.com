@@ -1,3 +1,4 @@
+import {frames,drawFrames} from './eyewear.mjs'
 import { colors, hairPalette, strands, fabrics, coats, complexions } from './kit.mjs'
 import { drawEye, drawMouth, drawNose, drawBrow, facePrint } from './ink.mjs'
 
@@ -190,17 +191,18 @@ function illustrate(ctx, part, pick, head, color, dye, r) {
       const hair=species==='Human'?complexions[r.skin]:part==='head'&&human?cat?'#b18059':'#e18a46':coat
       const mask=part==='portrait'?r.markings:part==='head'?cat?'Tabby':species==='Squirrel'?'Blaze':'Plain':pick
       const calico=mask==='Calico'
+      const blue=mask==='Blue point'?'#548fce':null
       if(cat) {
         for(const s of [-1,1]){
           ctx.save()
           ctx.translate(50,0)
           ctx.scale(s,1)
-          shape('M6 42L22 10Q24 6 25 12L31 52Z',calico?s>0?'#cc6d3a':dark:hair,trim)
+          shape('M6 42L22 10Q24 6 25 12L31 52Z',calico?s>0?'#cc6d3a':dark:blue||hair,trim)
           shape('M15 39L23 19L27 44Z',blush)
           ctx.restore()
         }
       }else if(species==='Squirrel') mirror(()=>{
-        oval(22,30,13,13,hair,trim)
+        oval(22,30,13,13,blue||hair,trim)
         oval(22,30,8.5,8.5,blush)
       })
       else mirror(()=>oval(17,59,7,8,hair))
@@ -223,7 +225,8 @@ function illustrate(ctx, part, pick, head, color, dye, r) {
         stroke('M50 26V42',dark,4)
       }else if(mask==='Mask')mirror(()=>oval(36,55,14,11,dark))
       else if(mask==='Blaze')shape('M47 24L37 69L63 69L53 24Z',paw)
-      if(species!=='Human')oval(50,76,24,13,paw)
+      if(blue)shape('M18 58Q24 44 50 46Q76 44 82 58Q85 76 50 77Q15 76 18 58Z',blue)
+      else if(species!=='Human')oval(50,76,24,13,paw)
       ctx.restore()
       if(part==='portrait'){
         ctx.translate(16,25)
@@ -295,6 +298,18 @@ function illustrate(ctx, part, pick, head, color, dye, r) {
       if(pick==='Spikes'||pick==='Pixie')shape('M17 53L12 31L29 36L28 17L40 24L52 12L58 27L75 18L74 34L85 29L82 54Z',dye)
       shape('M18 64Q8 20 50 20Q92 20 82 64'+silhouettes[pick]+'Z',dye,trim)
       stroke('M27 39Q34 27 48 27','#ffffff30',3)
+      return
+    }
+    if(part==='outfit'&&pick==='Gumdrop dress'){
+      const dress='M37 16Q50 28 63 16L80 25L89 42L74 48L67 39L84 80Q50 90 16 80L33 39L26 48L11 42L20 25Z'
+      shape(dress,color||'#f4c9c1',trim)
+      ctx.save()
+      ctx.clip(new Path2D(dress))
+      const dots=['#f57365','#73c495','#fbac2e','#e7639c','#8a65be']
+      for(let row=0;row<6;row++)for(let col=0;col<6;col++)
+        oval(10+col*16+(row%2)*8,18+row*13,7.8,7.8,dots[(row*3+col)%dots.length])
+      ctx.restore()
+      stroke('M37 16Q50 32 63 16',cream,3)
       return
     }
     if(part==='outfit'&&pick==='Overall dress'){
@@ -636,7 +651,8 @@ function illustrate(ctx, part, pick, head, color, dye, r) {
     const runner = pick === 'Trainers' || pick === 'Runner'
     const high = pick === 'High tops' || pick === 'DJ'
     const fighter = pick === 'Muay Thai'
-    const shoe = combat ? '#25252a' : moc ? '#94522d' : runner
+    const sneaker = r.version===3 && (runner || high)
+    const shoe = sneaker ? (high ? '#ed5a47' : '#405d8b') : combat ? '#25252a' : moc ? '#94522d' : runner
       ? orange
       : high
         ? '#8271b8'
@@ -653,7 +669,7 @@ function illustrate(ctx, part, pick, head, color, dye, r) {
         oval(16, 15, 7, 4, blush)
         for (let j = -1; j <= 1; j++) oval(16 + 7 * j, 5 + Math.abs(j) * 2, 2.6, 3, blush)
       } else {
-        const sole = combat?'#121216':moc ? '#dca862' : runner ? '#aaca3c' : high ? '#4c377d' : fighter ? '#ae693a' : '#805339'
+        const sole = sneaker ? '#fff1d8' : combat?'#121216':moc ? '#dca862' : runner ? '#aaca3c' : high ? '#4c377d' : fighter ? '#ae693a' : '#805339'
         shape('M1 14H37V21Q27 27 5 24Q0 24 1 14Z', sole)
         const top = combat?-20:boot ? -12 : high ? -6 : 0
         shape(`M1 17Q-1 10 10 7L18 ${top}H36L37 18Q12 23 1 17Z`, shoe, '#231c2933', 1)
@@ -670,8 +686,8 @@ function illustrate(ctx, part, pick, head, color, dye, r) {
           stroke('M2 17Q20 20 37 17','#5a595f',1.5)
         }
         if(moc) stroke('M5 13Q8 10 16 13M15 4L22 7M18 0L25 3',cream,1.55)
-        if (runner || pick === 'Tech') stroke('M12 9L21 10M15 6L24 7', runner ? cream : '#b19969', 1.7)
-        if (runner) stroke('M25 14L34 8', '#bddc29', 2.6)
+        if (sneaker || runner || pick === 'Tech') stroke('M12 9L21 10M15 6L24 7', sneaker || runner ? cream : '#b19969', 1.7)
+        if (runner && !sneaker) stroke('M25 14L34 8', '#bddc29', 2.6)
       }
       ctx.restore()
     }
@@ -705,6 +721,8 @@ function illustrate(ctx, part, pick, head, color, dye, r) {
         oval(20, 62, 7, 13, '#69549d', '#b9a7ee', 1.4)
         star(20, 62, 6, '#ffdc56')
       })
+    } else if (frames[pick]) {
+      drawFrames(ctx,pick,50,52,96)
     } else if (pick === 'Glasses') {
       mirror(() => {
         oval(30, 53, 16, 15, null, '#322633', 4.4)

@@ -3,6 +3,11 @@ import test from 'node:test'
 import {cadence,choose,familiarLine,fatigueChange,Reservations} from '../src/guys/interests.mjs'
 import {newDraft,valid,residents,looks,disposition} from '../src/guys/kit.mjs'
 
+test('the calico tracks a butterfly, greets sleepily and plays ball',()=>{
+  const r=residents['Boh Boh']
+  assert.deepEqual(['butterfly','neighbor','ball'].map(e=>choose(r,e,{tired:.16})),['watch','doze','nudge'])
+})
+
 test('all species can use all eight personalities, with distinct familiar replies for A and B',()=>{
   const greetings=new Map()
   for(const name of looks.personality){

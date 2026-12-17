@@ -104,6 +104,7 @@ try {
   const ai = () => p.click('[data-create=ai]')
   const back = () => p.click('[data-back]')
   assert.deepEqual(await p.locator('.studio button:visible').allTextContents(), [
+    'Niko', 'Yuzu', 'Boh Boh', 'Mitzi', 'Tech', 'Muay Thai',
     'Build from premade parts',
     'Create with AI',
   ])

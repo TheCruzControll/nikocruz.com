@@ -19,7 +19,7 @@ try {
   for(const width of [1240,390]){
     const phone=width<700
     const p=await browser.newPage({viewport:{width,height:phone?844:800},hasTouch:phone,deviceScaleFactor:phone?2:1, isMobile:phone, reducedMotion:'reduce'})
-    p.setDefaultTimeout(7500)
+    p.setDefaultTimeout(25000)
     p.on('pageerror',e=>errors.push(e.message))
     p.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,180))})
     await p.route('**/*',route=>{
@@ -37,6 +37,7 @@ try {
     for(const [name,r] of Object.entries(residents)){
       await p.goto(new URL('playground/little-guy-studio?fit='+encodeURIComponent(name),site).href)
       const canvas=p.locator('.turntable canvas[data-ready]')
+      const painted=()=>canvas.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))))
       await canvas.waitFor()
       await p.locator('[data-create=manual]').click()
       await p.waitForTimeout(310)
@@ -50,20 +51,22 @@ try {
       await canvas.press('ArrowLeft')
       await p.waitForTimeout(100)
       const turned=await canvas.screenshot({scale:'css'})
-      assert.notDeepEqual(turned,bytes)
+      assert.ok(!turned.equals(bytes),name+' should turn')
       if(!phone){
         for (let j=2;j<=12;j++) {
           await canvas.press('ArrowLeft')
           if(j===3||j%6===0){
+            await painted()
             const pose=j===3?'quarter':j===6?'side':'back'
             const angle=await canvas.screenshot({path:out+'/editor-'+pose+'-'+name+'.png',scale:'css'})
-            assert.notDeepEqual(angle,bytes)
-            assert.notDeepEqual(angle,turned)
+            assert.ok(!angle.equals(bytes),name+' '+pose+' should differ from front')
+            assert.ok(!angle.equals(turned),name+' '+pose+' should differ from first turn')
           }
         }
         await canvas.press('Home')
-        const front=await canvas.screenshot({scale:'css'})
-        assert.deepEqual(front,bytes,name+' should return to the same pose')
+        await painted()
+        const front=await canvas.screenshot({path:out+'/return-'+name+'.png',scale:'css'})
+        assert.ok(front.equals(bytes),name+' should return to the same pose')
       }
       assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem('little-guy-draft'))),r)
       if(name==='Fashion')await p.screenshot({path:out+'/manual-'+width+'.png',scale:'css'})

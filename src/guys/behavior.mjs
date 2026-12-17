@@ -51,7 +51,7 @@ export const response = {
   surprise: 'looks startled',
   dance: 'dances a little',
   doze: 'nods off',
-  rest: 'settles into the grass',
+  rest: 'takes it easy',
   walk: 'keeps wandering',
   watch: 'watches it drift by',
   jump: 'jumps after it',

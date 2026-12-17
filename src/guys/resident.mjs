@@ -6,6 +6,7 @@ import {complexions, coats, strands, fabrics} from './kit.mjs'
 import {surfaceFinish} from './textiles.mjs'
 import {headwear,flowerPin} from './headwear.mjs'
 import {hairline,haircut} from './haircuts.mjs'
+import {frames} from './eyewear.mjs'
 import {facePrint} from './ink.mjs'
 
 const {PI,sin,cos,abs,max,min,pow}=Math
@@ -367,49 +368,58 @@ function facePoint(head,x,y) {
 // in the canvas points down, so the raised pupil sits above this line.
 const faceCenter=head=>head==='Cat'?1.682:head==='Squirrel'?1.768:1.711
 function readingGlasses(r,fine) {
-  const p=new Piece(), frame=paint('#45302c')
-  const y=faceCenter(r.head)+(r.head==='Human'?.049:.022)+r.fit*.0114
+  const shape=frames[r.hat]
+  const p=new Piece(), frame=paint(shape?.color ?? '#45302c')
+  const y=faceCenter(r.head)+(r.head==='Human'?(shape?.003:.049):.022)+r.fit*.022
   const lift=(x,h,space=.016)=>{
     const point=facePoint(r.head,x,h)
     point.z+=space*(1+1.86*x*x)
     return point.toArray()
   }
+  const lensX=x=>r.head==='Squirrel'?.246+.91*(x-.246):x
   for(const s of sides){
     const ring=t=>lift(s*.246+.148*sin(t),y+.149*cos(t))
-    p.line(Array.from({length:33},(_,j)=>ring(j*tau/32)),frame,fine?.009:.0123,48)
-    const hinge=ring(s*(PI/2-.13))
+    const map=([x,h])=>lift(s*lensX(x),y+h,.023)
+    if(shape){
+      const radius=fine?.016:.019, rim=shape.rim.map(map)
+      p.line(rim,frame,radius,60)
+      if(r.hat==='Star frames')for(let i=0;i<rim.length-1;i+=2)p.ball(rim[i],[radius,radius,radius],frame,8,6)
+    }else p.line(Array.from({length:33},(_,j)=>ring(j*tau/32)),frame,fine?.009:.0123,48)
+    const hinge=shape?map(shape.hinge):ring(s*(PI/2-.13))
     const arc=[hinge]
-    if(r.head==='Squirrel'){
+    if(r.head!=='Human'){
+      const cat=r.head==='Cat'
       // Follow the skull from hinge to ear in one arc. Interpolating
       // world-space positions here cuts into the cheek as fit changes.
       const edge=cheek(r.head,PI/2,latitude(r.head,hinge[1]))
       const start=Math.asin(pow(abs(hinge[0])/edge.x,1/.93))
       for(let i=1;i<=18;i++){
         const t=i/18
-        const a=T.MathUtils.lerp(start,1.767,t)
+        const a=T.MathUtils.lerp(start,cat?1.697:1.767,t)
         // Rise gently from the hinge then hook under the lower edge
         // of the ear. The earpiece is fine warm wire behind the rim.
-        const h=T.MathUtils.lerp(hinge[1],2.061,t*(.074+.926*t*t))
+        const h=T.MathUtils.lerp(hinge[1],cat?1.966:2.099,t*(.074+.926*t*t))
         const pt=cheek(r.head,a,latitude(r.head,h))
-        const reach=.0053-.024*T.MathUtils.smoothstep(t,.925,1)
+        const reach=cat?.006-.029*T.MathUtils.smoothstep(t,.82,1):.009+.019*t*t
         arc.push([s*(pt.x+reach*sin(a)),pt.y,pt.z+reach*cos(a)])
       }
-      arc.push([s*.369,2.089,-.082])
+      arc.push(cat?[s*.32,2.011,-.044]:[s*.313,2.052,-.067])
     }else{
       for(let i=1;i<=5;i++){
         const t=i/5
-        arc.push(lift(s*(.393+.096*t),hinge[1]+.02*t,.016-.014*t))
+        arc.push(lift(s*T.MathUtils.lerp(abs(hinge[0]),.489,t),hinge[1]+.02*t,.016-.014*t))
       }
       const end=arc.at(-1)
       arc.push([s*.5,y+.032,end[2]-.076],[s*.468,y+.005,.036])
     }
-    p.line(arc,r.head==='Squirrel'?paint('#925834'):frame,r.head==='Squirrel'?.0078:.009,21)
+    p.line(arc,r.head==='Squirrel'&&!shape?paint('#925834'):frame,r.head==='Squirrel'?.0078:.009,21)
     p.ball(hinge,[.015,.016,.017],brass)
   }
   p.line(Array.from({length:9},(_,j)=>{
     const t=j/4-1
+    if(shape)return lift(lensX(shape.bridge[0])*t,y+shape.bridge[1]+.029*(1-t*t),.023)
     return lift(.096*t,y+.044-.018*t*t,.02)
-  }),frame,.009,12)
+  }),frame,shape?.014:.009,12)
   return p
 }
 
@@ -798,7 +808,7 @@ function tail(r,skin,rig,fine){
     // Sweep a single, uninterrupted surface from the sacrum into the curl.
     // Ring depth and height are independent because Tiny has a short torso.
     const stations=[
-      [-.11,0,.055,.087], [.021,0,.068,.10], [.16,.005,.086,.129],
+      [-.14,0,.002,.002], [.021,0,.068,.10], [.16,.005,.086,.129],
       [.286,.023,.109,.164], [.396,.045,.158,.258], [.496,.07,.242,.432],
       [.649,.087,.337,.593], [.832,.099,.377,.643], [1.019,.108,.356,.61],
       [1.166,.115,.288,.504], [1.265,.119,.219,.361], [1.325,.124,.124,.216],
@@ -1094,8 +1104,15 @@ export function resident(r,indoors=false,mono=false){
     attach(face,button,finish(12))
   }
   if(!mono && typeof document!=='undefined')features(r,rig,indoors,coatMat,own)
-  if(r.hat==='Glasses')rig.glasses=attach(face,readingGlasses(r,indoors),finish(12))
-  const cap=headwear(r,indoors)
+  if(r.hat==='Glasses'||frames[r.hat])rig.glasses=attach(face,readingGlasses(r,indoors),finish(12))
+  const throughCap = r.hat==='Track cap' && r.ears==='Round'
+  const earBase=s=>new T.Vector3(
+    s*(cat?.246:throughCap?.394:r.hat==='Track cap'?.237:.342),
+    cat?2.005:throughCap?2.196+.008*r.fit:2.112,
+    cat?-.033:-.074,
+  )
+  const ears=human?[]:sides.map(s=>({piece:ear(r,skin,s),base:earBase(s)}))
+  const cap=headwear(r,indoors,ears.at(-1))
   if(cap.indices.length)rig.headwear=attach(face,cap,finish(12))
   if(r.detail==='Flower'){
     const {piece,anchor}=flowerPin(r,face.children.filter(m=>m.isMesh&&m!==rig.glasses))
@@ -1122,7 +1139,7 @@ export function resident(r,indoors=false,mono=false){
   }
   if(importedTop){
     const material=mono?finish(0):garmentFinish(finish(20),own,importedTop,fabrics[r.color])
-    rig.jacket=attach(torso,longSleeves(importedTop),material)
+    rig.jacket=attach(torso,longSleeves(importedTop,!human),material)
     drapeGarment(rig.jacket,rig,importedTop)
     if(importedTop!=='jacket')drapeHem(rig.jacket)
     // The shirt is open from neck to waist. A fitted backing inside the
@@ -1134,7 +1151,7 @@ export function resident(r,indoors=false,mono=false){
     inside.cap('top',24,[0,1.216,-.03],lining)
     rig.facing=attach(torso,inside)
   }else if(jacketOn){
-    const shell=drape(denimJacket(fabric,indoors),true)
+    const shell=drape(denimJacket(fabric,indoors,human),true)
     if(human&&painters){
       // Cut a straighter side seam over the wide trousers. Spread the
       // attached panels and hardware with the shell, leaving the neck alone.
@@ -1170,7 +1187,13 @@ export function resident(r,indoors=false,mono=false){
   const combat=r.shoes==='Combat boots'
   const leather=combat?(mono?mat:garmentFinish(finish(18),own,'boots')):null
   const cloth=r.bottoms==='Fur'?skin:r.bottoms==='Trunks'?charcoal:short?paint('#784939'):denim
-  if(r.bottoms==='Fur')bottom.loft([[.405,.064,.055],[.447,.199,.146],[.497,.251,.176],[.567,.283,.191],[.66,.249,.161]],cloth)
+  if(r.bottoms==='Fur'){
+    bottom.rings(indoors?40:24,indoors?14:9,(a,t)=>{
+      const latitude=-1.48+2.03*t
+      const tucked=(!human&&(jacketOn||r.outfit==='Denim jacket'))?1-.14*T.MathUtils.smoothstep(t,.67,1):1
+      bottom.add(new T.Vector3(.274*sin(a)*cos(latitude)*tucked,.571+.166*sin(latitude),.186*cos(a)*cos(latitude)*tucked),cloth)
+    })
+  }
   else if(jeans){
     // A shallow arch between the legs continues the two inseams. Bring
     // the fly smoothly out across the lap above it.
@@ -1226,13 +1249,13 @@ export function resident(r,indoors=false,mono=false){
     if(thai)material.defines.TRAINING_SHORTS=1
     rig.pantJoints=drapeGarment(rig.pants,rig)
   }else{
-    const waist=rig.waist=attach(body,bottom)
+    const waist=rig.waist=attach(body,bottom,r.bottoms==='Fur'?fiber:mat)
     if(skirt)rig.skirt=waist
   }
   for(const [i,s] of sides.entries()){
     if(!human){
-      const joint=group(face,s*(cat?.246:.342),cat?2.005:2.112,cat?-.033:-.074)
-      const shell=attach(joint,ear(r,skin,s),cat?finish(8):fiber)
+      const joint=group(face,...ears[i].base.toArray())
+      const shell=attach(joint,ears[i].piece,cat?finish(8):fiber)
       if(cat){
         shell.material.uniforms.coat.value=coatMat.uniforms.coat.value
         shell.material.uniforms.fur.value.copy(skin.rgb)
@@ -1387,8 +1410,9 @@ export function resident(r,indoors=false,mono=false){
       // the cuff before it meets the shaft. A full shin under the leather
       // pokes through the side of the boot, especially at a bent ankle.
       const ankle=r.shoes==='Wraps' ? [[-.38,.071,.071]] :
-        rolled&&(combat||r.shoes==='Moc toes'||r.shoes==='Boots') ?
-          (combat?[[-.334,.067,.068],[-.315,.088,.093]]:[[-.347,.059,.062],[-.312,.084,.087]]) :
+        combat ? (rolled ? [[-.334,.067,.068],[-.315,.088,.093]] :
+          [[-.423,.048,.05,-.008*s],[-.383,.059,.061,-.008*s],[-.354,.077,.078,-.004*s],[-.31,.09,.093]]) :
+        rolled&&(r.shoes==='Moc toes'||r.shoes==='Boots') ? [[-.347,.059,.062],[-.312,.084,.087]] :
           [[-.47,.075,.077],[-.402,.081,.083],[-.342,.089,.091],[-.308,.092,.095]]
       const legRows=wide?
         [[combat?-.284:-.276,.118,.125],[combat?-.255:-.249,.128,.135],
@@ -1479,12 +1503,17 @@ export function resident(r,indoors=false,mono=false){
       attach(foot,bare)
     }else{
       const shoe=new Piece()
-      calf.loft([[-.229,.095,.1],[-.122,.111,.112]],milk)
+      const high=r.shoes==='High tops'
+      if(high){
+        calf.loft([[-.237,.1,.107],[-.177,.113,.123],[-.11,.116,.118],[-.095,.114,.116],[-.087,.103,.105],[-.092,.092,.095]],coral,.9,18)
+        calf.loft([[-.119,.117,.119],[-.108,.117,.119]],milk,.9,18)
+      }else calf.loft([[-.229,.095,.1],[-.122,.111,.112]],milk)
       shoe.loft([[-.158,.114,.157,0,.038],[-.144,.133,.178,0,.038],[-.075,.134,.181,0,.041],[-.016,.104,.12],[.015,.076,.078]],milk,.83,14)
       shoe.cap('bottom',14,[0,-.158,.038],milk)
-      shoe.loft([[-.123,.137,.188,0,.04],[-.087,.142,.189,0,.04],[-.061,.135,.177,0,.041],[r.shoes==='High tops'?.072:0,.115,.137]],r.shoes==='High tops'?coral:denim,.81,14)
-      for(const y of [-.059,-.029]){
-        shoe.line([[-.067,y,.191+y*-.23],[0,y+.004,.197+y*-.23],[.067,y,.191+y*-.23]],milk,.008,5)
+      shoe.loft([[-.123,.137,.188,0,.04],[-.087,.142,.189,0,.04],[-.061,.135,.177,0,.041],[high?.047:0,.115,.137]],high?coral:denim,.81,14)
+      for(const y of high?[-.061,-.034,-.007]:[-.063,-.042]){
+        const z=.218-(y+.061)*(high?.75:1.31)
+        shoe.line([[-.064,y,z-.015],[0,y+.003,z],[.064,y,z-.015]],milk,.008,5)
       }
       attach(foot,shoe)
     }

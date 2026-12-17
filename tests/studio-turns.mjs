@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { automaticModel, generate } from '../server/generate.mjs'
 import { disposition, residents, valid } from '../src/guys/kit.mjs'
+import { familiarLine } from '../src/guys/interests.mjs'
 
 const origin = new URL(process.env.BASE || 'http://localhost:8796')
 assert.ok(['localhost','127.0.0.1'].includes(origin.hostname))
@@ -98,10 +99,31 @@ try{
   assert.deepEqual(manual,{...jacket,iris:'Amber',sociability:63})
   const reserved=await ask('03-aloof','Make her a little more aloof. Keep her coat.',[set('sociability','-8','adjust')])
   assert.deepEqual(reserved,{...manual,sociability:55})
+  assert.equal(await page.innerText('.feedback'),'Sociability · 63 → 55')
+  assert.ok(await page.isVisible('[name=sociability]'))
   assert.deepEqual(await ask('04-undo','Undo that.'),manual)
+  assert.equal(await page.innerText('.feedback'),'Undid · Sociability · 55 → 63')
   assert.deepEqual(await ask('04-redo','Redo.'),reserved)
+  assert.equal(await page.innerText('.feedback'),'Redid · Sociability · 63 → 55')
+  assert.ok(await page.isVisible('[name=sociability]'))
   const peppy=await ask('05-peppy','Try Peppy B, but keep her energy low and her hobby the same.',[set('personality','Peppy'),set('subtype','B'),set('energy','15')])
   assert.deepEqual(peppy,{...reserved,...disposition('Peppy'),subtype:'B',energy:15})
+  await page.click('.feedback summary')
+  const rail=await page.locator('.tabstrip').evaluate(el=>el.scrollHeight-el.clientHeight)
+  assert.ok(rail<=1,'A change list should leave all eleven desktop tabs in view, overflow '+rail)
+  assert.doesNotMatch(await page.innerText('.feedback'),/Subtype/)
+  const differences=Object.keys(peppy).filter(key=>peppy[key]!==reserved[key])
+  assert.equal(await page.locator('.feedback li').count(),differences.length)
+  for(const key of differences){
+    const value=r=>key==='subtype'?familiarLine(r,3):r[key]
+    assert.ok((await page.innerText('.feedback')).includes(value(reserved)+' → '+value(peppy)))
+  }
+  assert.ok(await page.locator('.feedback ul').evaluate(el=>el.scrollHeight<=el.clientHeight+1))
+  await snap('05-changes')
+  await page.click('[data-undo]')
+  assert.deepEqual(await draft(),reserved)
+  await page.click('[data-redo]')
+  assert.deepEqual(await draft(),peppy)
   assert.deepEqual(await ask('06-replay','Show me how she reacts to a butterfly.',[set('event','butterfly','show')]),peppy)
   const response=await page.innerText('[data-reaction]')
   assert.ok(response.length>0)

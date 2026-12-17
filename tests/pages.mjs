@@ -312,6 +312,10 @@ for (const vp of [DESKTOP, PHONE]) {
           await checkPage(s.page, spec)
           await s.page.reload({ waitUntil: 'load' })
           await checkPage(s.page, spec)
+          if (spec.path === STUDIO) {
+            await s.page.locator('[data-start-with]').first().waitFor()
+            assert.equal(await s.page.locator('[data-start-with]').count(), 6)
+          }
           clean(s.errors)
         } finally {
           await s.close()

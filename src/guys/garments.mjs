@@ -164,7 +164,7 @@ export function shoulderFit(kind){
   return kind==='jacket'?humanSleeve:catSleeve
 }
 
-export function longSleeves(kind){
+export function longSleeves(kind, animal=false){
   const g=surface(data[kind==='gumdrop'?'dress':kind],true)
   const {x,y,z,angle}=shoulderFit(kind)
   if(kind==='jacket'){
@@ -184,6 +184,12 @@ export function longSleeves(kind){
     const weight=armWeight.getX(i)+armWeight.getY(i)+armWeight.getZ(i)+armWeight.getW(i)
     const turn=side*(angle-Math.PI/2)*weight
     point.fromBufferAttribute(position,i)
+    if(kind==='jacket' && animal){
+      const band=(1-weight)*(1-T.MathUtils.smoothstep(point.y,.69,1.09))
+      point.y-=band*.168
+      point.x*=1+.083*band
+      point.z*=1+.07*band
+    }
     if(kind!=='jacket'){
       const drop=1-T.MathUtils.smoothstep(point.y,.812,1.008)
       point.y-=drop*(kind==='aran'?.132:.104)

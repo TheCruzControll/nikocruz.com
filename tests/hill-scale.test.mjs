@@ -4,7 +4,7 @@ import { Box3, Group } from 'three'
 import { residents } from '../src/guys/kit.mjs'
 import { resident } from '../src/guys/resident.mjs'
 import { shadowEdge } from '../src/guys/footprints.mjs'
-import { hillUnit, meadowUnit, residentUnit, wildflower, desktop, portrait } from '../src/guys/positions.mjs'
+import { guestSize, hillUnit, meadowUnit, residentUnit, wildflower, desktop, portrait } from '../src/guys/positions.mjs'
 
 test('both humans stand above the animals on the same baseline, on desktop and phone', () => {
   const figures = Object.entries(residents).map(([name,recipe])=>[name,resident(recipe,false)])
@@ -16,6 +16,8 @@ test('both humans stand above the animals on the same baseline, on desktop and p
       const size = (tall?portrait:desktop)[name][2]
       const rig = model.userData.rig
       const unit = residentUnit(layout,size,rig)
+      const visitor = residentUnit(layout,guestSize(tall,rig),rig)
+      assert.ok(Math.abs(visitor/unit-1)<.04, name+' remix uses its resident scale')
       assert.equal(residentUnit(layout,size,{...rig,modern:false}),hillUnit(layout,size,false))
       assert.ok(Math.abs(residentUnit(layout,size*.8,rig)/unit-.8)<1e-6)
       model.scale.setScalar(unit)

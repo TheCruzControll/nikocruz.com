@@ -54,7 +54,7 @@ Running is one of Niko’s hobbies.
 
 Who’s the DJ?
 
-The DJ is a character from the original lineup. Look for the headphones and the record.
+The DJ was a character from the original lineup. The record player stayed on the hill. Niko loves music and played tuba through high school.
 
 [Meet the cast](/projects/little-guy-studio#chapter-4)
 
@@ -78,7 +78,7 @@ That’s Niko in his denim jacket.
 
 Who are the little guys?
 
-You’ll find Niko, his hobbies, his cats Boh Boh and Yuzu, and their neighbor Mitzi.
+There’s Niko in denim, a Muay Thai version of him and Tech, the squirrel with a handheld. Boh Boh and Yuzu are his cats. Mitzi is his fiancée’s favorite villager.
 
 [Meet the cast](/projects/little-guy-studio#chapter-4)
 
@@ -86,7 +86,7 @@ You’ll find Niko, his hobbies, his cats Boh Boh and Yuzu, and their neighbor M
 
 What is Little Guy Studio?
 
-It’s a character builder for the hill.
+It’s a character builder for the hill. Start with a resident or make your own human, cat or squirrel. You can change their look and preview how they react to a visitor or a butterfly.
 
 [Try Little Guy Studio](/playground/little-guy-studio)
 
@@ -118,15 +118,15 @@ Personality changes how a character reacts to things like butterflies.
 
 How does AI make a character?
 
-AI picks from the same parts you can choose by hand.
+Type what you want to change. Studio turns that request into edits using the same parts you can choose by hand. You can undo the whole request in one step.
 
 [How it works](/projects/little-guy-studio#chapter-8)
 
 ## persist
 
-What does Persist do?
+How do I share my character?
 
-Persist shares your character with other visitors for the time shown in Studio.
+Save lets you try your character privately in this tab. Turn on Public and choose Share to put them on the hill for everyone. Studio shows how long they’ll stay.
 
 [Sharing a character](/projects/little-guy-studio#chapter-9)
 
@@ -174,9 +174,9 @@ The desktop grass test averaged about 60 frames per second in Chrome.
 
 What has Niko built?
 
-Try Little Guy Studio and Grass Letters.
+Niko built Little Guy Studio, this interactive hill and a training app called Performance Coach. He also made Dungeon Masters and a Discord card game called Boris.
 
-[Visit the Playground](/playground)
+[Visit Projects](/projects)
 
 ## contact
 

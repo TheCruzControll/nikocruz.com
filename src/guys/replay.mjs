@@ -72,7 +72,10 @@ export function rehearsal(world){
       else villagePose(rig,action,progress)
       if(visitor){
         const spin=t*Math.PI
-        root.position.set(1.74-2.94*t,rig.neck+.4+.42*Math.sin(spin*1.3)+.056*Math.sin(spin*6),.82)
+        const x=still ? .92 : 1.74-2.94*t
+        const flyOver=1-T.MathUtils.smoothstep(Math.abs(x),.37,.94)
+        const y=rig.neck+.4+.42*Math.sin(spin*1.3)+.056*Math.sin(spin*6)
+        root.position.set(x,y+flyOver*(action==='jump'?.82:.57),.82)
         root.rotation.z=.29*Math.cos(spin*2)
         visitor.flap(.65+.55*Math.sin(age*27))
       }else if(friend){

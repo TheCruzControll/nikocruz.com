@@ -7,7 +7,7 @@ import { paused, onPause } from '../motion'
 import { ranges } from './kit.mjs'
 import { rehearsal } from './replay.mjs'
 import { cadence } from './interests.mjs'
-import { guestSize, hillUnit } from './positions.mjs'
+import { guestSize, residentUnit } from './positions.mjs'
 
 const clamp = T.MathUtils.clamp
 export function viewer(stage, dragEdit) {
@@ -93,13 +93,14 @@ export function viewer(stage, dragEdit) {
     let height = Math.max(span,2.55/ratio)/zoom+(high?.54:0)
     if(hillSize){
       const tall=innerWidth<=innerHeight
-      const unit=hillUnit({width:innerWidth,height:innerHeight,scale:1,tall},guestSize(tall),recipe.version===3)
+      const rig=model.userData.rig
+      const unit=residentUnit({width:innerWidth,height:innerHeight,scale:1,tall},guestSize(tall,rig),rig)
       return [y,canvas.clientHeight/unit]
     }
     if(recipe.version===3 && !act) {
       const chin=headBox.min.y
       if(facePanels.includes(panel)){
-        const extra=panel==='eyes'||panel==='mouth' ? 1.11 : 1.23
+        const extra=panel==='eyes'||panel==='mouth' ? 1.11 : panel==='hat' ? 1.34 : 1.23
         const length=headBox.max.y-chin
         y=chin+length*.49-.014
         height=Math.max(length*extra,(headBox.max.x-headBox.min.x)*1.13/ratio)/zoom
@@ -119,7 +120,7 @@ export function viewer(stage, dragEdit) {
         height=Math.max(panel==='shoes'?.78:1.04,(panel==='shoes'?.98:1.38)/ratio)/zoom
       }
     }
-    if(act?.event)height=Math.max(height,(act.event==='neighbor'?3.71:3.06)/ratio)
+    if(act?.event)height=Math.max(height,(act.event==='neighbor'?4.5:3.06)/ratio)
     return [y,height]
   }
   function fail() {
@@ -133,8 +134,9 @@ export function viewer(stage, dragEdit) {
     stage.querySelector('.load-note').hidden = false
     stage.querySelector('.load-note').textContent = recipe?.version===3?'3D unavailable. Showing facial features only.':'3D unavailable. Showing the starting face only.'
   }
+  const needsClassicMeshes = () => recipe.version !== 3 && !source
   function refresh() {
-    if (closed || !render || !recipe || !source) return
+    if (closed || !render || !recipe || needsClassicMeshes()) return
     if (dirty) {
       if (model) {
         base.remove(model)
@@ -188,7 +190,7 @@ export function viewer(stage, dragEdit) {
   }
   function paint(now) {
     scheduled = 0
-    if (closed || !source || !render || !recipe || canvas.hidden) return
+    if (closed || !render || !recipe || canvas.hidden || needsClassicMeshes()) return
     if (dirty || !act) refresh()
     if(act?.event){
       const t=paused?(act.event==='ball'?(.51+.49*act.delay/act.time):.46):clamp((now-act.start)/act.time,0,1)
@@ -227,6 +229,10 @@ export function viewer(stage, dragEdit) {
     }
     if (floor.visible) floor.follow(model.userData.rig)
     render.render(world, lens)
+    if (!canvas.dataset.ready) {
+      stage.querySelector('.load-note').hidden = true
+      canvas.dataset.ready = 'true'
+    }
   }
   function queue() {
     if (!closed && !scheduled) scheduled = requestAnimationFrame(paint)
@@ -240,13 +246,36 @@ export function viewer(stage, dragEdit) {
     dirty = true
     queue()
   }
+  let loadingClassic = false
   function update(next) {
     stop()
     // A new tab can reuse the assembled figure. Recipe edits are immutable.
     if (next === recipe && !dirty) return
     recipe = next
     dirty = true
-    if (canvas.hidden) fail()
+    if (!render || low) return fail()
+    if (needsClassicMeshes()) {
+      delete canvas.dataset.ready
+      const note = stage.querySelector('.load-note')
+      note.hidden = false
+      note.textContent = 'Loading classic character…'
+      if (!loadingClassic) {
+        loadingClassic = true
+        loadFigures().then(data => {
+          source = data
+          if (!closed && recipe.version !== 3) update(recipe)
+        }).catch(() => {
+          if (!closed && recipe.version !== 3) fail()
+        }).finally(() => { loadingClassic = false })
+      }
+      return
+    }
+    if (canvas.hidden) {
+      canvas.hidden = false
+      fallback.hidden = true
+      stage.classList.remove('flat')
+      delete canvas.dataset.ready
+    }
     queue()
   }
   function gesture(action,event) {
@@ -269,7 +298,8 @@ export function viewer(stage, dragEdit) {
       act={event,action,start:performance.now(),delay,time:delay+seconds[action]*1000}
       queue()
     }else gesture(action,event)
-    return recipe.name + ' ' + response[action] + '.'
+    const line = event === 'ball' && action === 'watch' ? 'watches the ball roll by' : response[action]
+    return recipe.name + ' ' + line + '.'
   }
   function turn(delta) {
     if(act?.event)stop()
@@ -351,24 +381,17 @@ export function viewer(stage, dragEdit) {
     dirty = true
     queue()
   })
-  loadFigures()
-    .then((data) => {
-      if (closed) return
-      source = data
-      if (!window.WebGL2RenderingContext) throw Error('3D unavailable')
-      render = new T.WebGLRenderer({
-        canvas,
-        alpha: true,
-        antialias: true,
-        powerPreference: 'low-power',
-      })
-      stage.querySelector('.load-note').hidden = true
-      canvas.dataset.ready = 'true'
-      queue()
+  try {
+    if (!window.WebGL2RenderingContext) throw Error('3D unavailable')
+    render = new T.WebGLRenderer({
+      canvas,
+      alpha: true,
+      antialias: true,
+      powerPreference: 'low-power',
     })
-    .catch(() => {
-      if (!closed) fail()
-    })
+  } catch {
+    fail()
+  }
   return {
     update,
     focus,

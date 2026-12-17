@@ -59,7 +59,7 @@ const parts=[
   [/\b(?:coat|jacket|shirt|top|sweater|clothes|outfit|dress|hoodie|vest)\b/,['outfit','color']],
   [/\b(?:shoes?|boots?|footwear|paws)\b/,['shoes']],
   [/\b(?:ears?|tail|nose|mouth|brow|skin|hobby|energy|sociability|curiosity|bravery|personality|pose)\b/,null],
-  [/\b(?:glasses|hat|headphones)\b/,['hat']],
+  [/\b(?:glasses|frames|hat|headphones)\b/,['hat']],
   [/\b(?:prop|computer|flower|gloves)\b/,['prop']],
 ]
 function mentioned(s){
@@ -101,6 +101,9 @@ const aliases=[
   [/\b(?:painter'?s pants|wide jeans)\b/,'bottoms',"Painter's pants"],
   [/\b(?:boots? (?:like|as) niko|niko's boots?|combat boots?)\b/,'shoes',residents.Fashion.shoes],
   [/\bglasses\b/,'hat','Glasses'],[/\bheadphones\b/,'hat','Headphones'],
+  [/\bheart(?:[- ]shaped)? (?:frames|glasses)\b/,'hat','Heart frames'],
+  [/\bstar(?:[- ]shaped)? (?:frames|glasses)\b/,'hat','Star frames'],
+  [/\b(?:add|carry|hold|holding) (?:a )?(?:daisy|flower)\b/,'prop','Flower'],
   [/\b(?:pocket computer|tablet|laptop)\b/,'prop','Computer'],
   [/\b(?:playing|play|plays|ball)\b/,'hobby','Play'],
   [/\b(?:education|studying)\b/,'hobby','Education'],[/\b(?:nature|gardening)\b/,'hobby','Nature'],

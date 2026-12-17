@@ -190,7 +190,7 @@ export async function meet(scene, dimensions, queue) {
       let [u, d, size, turn] = (tall ? portrait : desktop)[a.guest ? 'Guest' : a.role]
       if (a.guest) {
         ;[u, d] = (tall ? small : spots)[spot]
-        size = guestSize(tall)
+        size = guestSize(tall, a.rig)
       }
       if (!tall && width < 1180 && name === 'DJ') d = 0.35
       if (!tall && height < 610) {

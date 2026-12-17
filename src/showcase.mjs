@@ -125,7 +125,7 @@ function ensureStage() {
   return stage
 }
 
-function openExperiment(key, { origin = null, trigger = null, push = true } = {}) {
+function openExperiment(key, { origin = null, trigger = null, push = true, resume = null } = {}) {
   const meta = EXPERIMENTS[key]
   if (!meta) return false
   if (active) {
@@ -153,6 +153,7 @@ function openExperiment(key, { origin = null, trigger = null, push = true } = {}
 
   const session = {
     key,
+    resume,
     meta,
     origin,
     trigger,
@@ -357,6 +358,7 @@ async function mountStudio(session, host) {
   status.className = 'showcase__status'
   status.setAttribute('role', 'status')
   status.textContent = 'Loading the studio…'
+  status.setAttribute('aria-busy', 'true')
   host.append(status)
 
   try {
@@ -364,6 +366,7 @@ async function mountStudio(session, host) {
     if (session.closed) return // closed while the module loaded: never mount
     status.remove()
     const api = {
+      resume: session.resume,
       close: () => {
         if (active === session) closeExperiment()
       },
@@ -376,11 +379,13 @@ async function mountStudio(session, host) {
     }
     session.dispose = typeof dispose === 'function' ? dispose : null
   } catch (error) {
-    report(error)
-    if (!session.closed) {
+    requestAnimationFrame(() => {
+      if (session.closed || !host.isConnected) return
+      report(error)
+      status.removeAttribute('aria-busy')
       status.textContent = 'The studio did not load. Reload the page to try again.'
       host.replaceChildren(status)
-    }
+    })
   }
 }
 
@@ -630,13 +635,15 @@ export function setup() {
     'keydown',
     (event) => {
       if (!event.metaKey && !event.ctrlKey && !event.altKey) lastInput = 'keyboard'
-      if (event.key === 'Escape' && active && stage.open && !event.defaultPrevented) {
-        event.preventDefault()
-        closeExperiment()
-      }
     },
     true,
   )
+  document.addEventListener('keydown', function closeOnUnhandledEscape(event) {
+    if (event.key === 'Escape' && active && stage.open && !event.defaultPrevented && !event.isComposing) {
+      event.preventDefault()
+      closeExperiment()
+    }
+  })
   document.addEventListener('keydown', cycle)
   window.addEventListener('popstate', onPopState)
 
@@ -647,7 +654,7 @@ export function setup() {
 }
 
 // Opens Little Guy Studio in this tab from a hero or owner button.
-export function openStudio(originElement = null) {
+export function openStudio(originElement = null, resume = null) {
   const origin = originElement?.closest?.('[data-window]') ?? originElement
-  return openExperiment('studio', { origin, trigger: originElement, push: true })
+  return openExperiment('studio', { origin, trigger: originElement, push: true, resume })
 }

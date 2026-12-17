@@ -130,7 +130,7 @@ export function interpret(input, last = 'none', previousProp = '', context = '')
         /where (does|is).*(work|employed)|current (job|role|company)|works? (now|today|currently)|where do you work/,
       work: /where.*worked|career|job history|companies|employers?|work experience|work history|professional background|experience|worked|postman|\bmeta\b|\bblend\b|employment|\bjob\b/,
       persist:
-        /persist|how long.*(character|visit|stay)|shared hill|share (a|my) (guest|character)/,
+        /persist|how long.*(character|visit|stay)|shared hill|share (a|my) (guest|character)|public (switch|toggle|button)|(?:save|share).*privately/,
       letters: /grass letters|name.*(made of|in) grass|early homepage/,
       testing: /tested|performance test|frame rate|fps|benchmark|how fast.*site/,
       grass: /grass|shader|blades/,

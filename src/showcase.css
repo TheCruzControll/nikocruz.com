@@ -128,9 +128,24 @@
 
 .showcase__status {
   margin: 0;
+  flex: 1;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  gap: 16px;
+  background: var(--grain) center/24px 24px, radial-gradient(ellipse, #fffef8, #e0eade);
   padding: 24px clamp(16px, 3vw, 32px);
   font-size: 15px;
   color: rgb(31 29 24 / 0.7);
+}
+.showcase__status[aria-busy]::before {
+  content: "";
+  width: 96px;
+  height: 96px;
+  margin: auto;
+  border-radius: 50%;
+  background: #f8f8f4 url('/bloom.svg') center/48% no-repeat;
+  box-shadow: 0 2px 12px #394d2014;
 }
 
 /* ---------- Zoom lightbox ---------- */

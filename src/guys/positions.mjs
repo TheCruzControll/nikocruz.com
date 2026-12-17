@@ -2,7 +2,11 @@ export const bladeHeight = 100
 // The orthographic hill camera is at z=4. Leave space on both sides of
 // the carried figure for its limbs, props and tail to occlude each other.
 export const carryDepth = 2
-export const guestSize = tall => tall ? 26 : 48
+export function guestSize(tall, rig) {
+  if (!rig.modern) return tall ? 26 : 48
+  const role = rig.head === 'Human' ? 'Fashion' : rig.head === 'Cat' ? 'Mitzi' : 'Tech'
+  return (tall ? portrait : desktop)[role][2]
+}
 
 // Keep a shared scale for guests, residents and the props they touch.
 // The hill camera is orthographic. Enlarging the root keeps each rig's

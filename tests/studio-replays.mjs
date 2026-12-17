@@ -43,6 +43,17 @@ try{
       await snap(event)
       await p.click('.studio [data-size]')
       assert.equal(await p.innerText('[data-reaction]'),result)
+      const contrast=await p.locator('.studio [data-size]').evaluate(el=>{
+        function luminance(rgb) {
+          const [r,g,b]=rgb.match(/\d+/g).map(v=>v/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4)
+          return .2126*r+.7152*g+.0722*b
+        }
+        const style=getComputedStyle(el)
+        const ink=luminance(style.color), surface=luminance(style.backgroundColor)
+        return (Math.max(ink,surface)+.05)/(Math.min(ink,surface)+.05)
+      })
+      assert.ok(contrast>=4.5,'Active size toggle contrast ratio '+contrast)
+      console.log(width,event,'Studio size contrast',contrast.toFixed(2),'saved recipe unchanged')
       await snap(event+'-small')
       await p.click('.studio [data-size]')
       assert.deepEqual(await current(),before)
