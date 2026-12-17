@@ -153,16 +153,51 @@
   display: grid;
   place-items: center;
   box-sizing: border-box;
-  padding: clamp(16px, 4vw, 40px);
+  padding: 64px clamp(0px, 5vw - 21px, 40px) 16px;
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .showcase-lightbox__figure {
-  display: grid;
-  justify-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   gap: 12px;
   margin: 0;
   width: 100%;
+  max-height: 100%;
   min-width: 0;
+}
+
+.showcase-lightbox__viewport {
+  max-width: 100%;
+  min-height: 0;
+}
+.showcase-lightbox[data-enlarged] .showcase-lightbox__viewport {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.showcase-lightbox[data-enlarged] .showcase-lightbox__img {
+  max-width: none;
+  max-height: none;
+  cursor: zoom-out;
+}
+.showcase-lightbox__zoom {
+  position: absolute;
+  top: 12px;
+  right: 64px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 24px;
+  background: #e9eee5;
+  font-size: 15px;
+  font-weight: 540;
+  transition: background-color 140ms ease, scale 100ms var(--ease-out);
+}
+.showcase-lightbox__zoom:active {
+  scale: .96;
+}
+@media (hover: hover) and (pointer: fine) {
+  .showcase-lightbox__zoom:hover { background: #d9e5d2; }
 }
 
 .showcase-lightbox__img {
@@ -173,16 +208,23 @@
   width: auto;
   max-width: min(100%, 1200px);
   height: auto;
-  max-height: calc(100dvh - 140px);
+  max-height: calc(100dvh - 136px);
+  cursor: zoom-in;
   object-fit: contain;
 }
 
 .showcase-lightbox__caption {
-  max-width: 60ch;
+  max-width: min(60ch, 92vw);
   font-size: 14px;
   line-height: 1.5;
   color: rgb(31 29 24 / 0.72);
   text-align: center;
+}
+
+@media (max-height: 480px) and (orientation: landscape) {
+  .showcase-lightbox[open] { padding: 12px 100px 12px 12px; }
+  .showcase-lightbox__img { max-height: calc(100dvh - 82px); }
+  .showcase-lightbox__zoom { top: 68px; right: 8px; padding: 0 12px; }
 }
 
 .showcase-lightbox__caption[hidden] {
@@ -219,6 +261,8 @@
 }
 
 .showcase__close:focus-visible,
+.showcase-lightbox__zoom:focus-visible,
+.showcase-lightbox__viewport:focus-visible,
 .showcase-lightbox__close:focus-visible,
 :where([data-zoom]):focus-visible {
   outline: 2px solid var(--focus);

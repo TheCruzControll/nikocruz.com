@@ -225,11 +225,15 @@
     transform: translateX(3px);
   }
 }
+#visitor-chat .from-notes,
+#visitor-chat #guide-privacy {
+  font-size: 13px;
+  color: #48534a;
+  line-height: 1.38;
+}
 #visitor-chat .from-notes {
   display: block;
   margin-top: 5px;
-  font-size: 12px;
-  color: var(--muted-foreground);
 }
 :root[data-chat='full'] {
   overflow: hidden;
@@ -310,6 +314,7 @@
 @media (max-width: 959px) {
   #visitor-chat {
     --travel: 100%;
+    --closed-opacity: 1;
   }
 }
 #visitor-chat button {
@@ -344,14 +349,14 @@
       display 260ms allow-discrete;
   }
   :root:not([data-paused], [data-keyboard]) #visitor-chat[hidden] {
-    opacity: 0;
+    opacity: var(--closed-opacity, 0);
     transform: translateX(var(--travel));
     transition-duration: 210ms, 155ms, 210ms;
     pointer-events: none;
   }
   @starting-style {
     :root:not([data-paused], [data-keyboard]) #visitor-chat:not([hidden]) {
-      opacity: 0;
+      opacity: var(--closed-opacity, 0);
       transform: translateX(var(--travel));
     }
   }

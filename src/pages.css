@@ -255,8 +255,25 @@ header.showcase__bar::after {
 .page-about .lead p {
   max-width: 25em;
 }
+@media (min-width: 1024px) {
+  :is(.page-projects, .page-playground) .opening:not(:only-child) {
+    min-height: 0;
+    padding-block: calc(var(--bar) + clamp(32px, 2.65vw, 62px)) clamp(36px, 3vw, 72px);
+  }
+  :is(.page-projects, .page-playground) .lead {
+    grid-column: 1 / span 8;
+  }
+  :is(.page-projects, .page-playground) .lead h1 {
+    font-size: clamp(48px, 4.8vw, 100px);
+  }
+  :is(.page-projects, .page-playground) .crop {
+    background-size: min(88vw, 120svh) auto;
+    background-position: right -3vw bottom max(-12vw, -16svh);
+    mask-image: linear-gradient(to right, transparent 56%, black 79%);
+  }
+}
 .collection {
-  padding-block: clamp(68px, 7vw, 128px) 15svh;
+  padding-block: clamp(34px, 3vw, 74px) 15svh;
   align-items: start;
 }
 [data-index] {
@@ -377,7 +394,7 @@ figcaption {
   display: block;
 }
 .case {
-  padding: clamp(60px, 6vw, 116px) 0;
+  padding: clamp(44px, 4.2vw, 88px) 0;
 }
 .finished,
 .outro {
@@ -435,6 +452,7 @@ figure {
   margin: 0;
 }
 .plates [data-window] {
+  overflow: visible;
   padding: 0;
   background: #f4f5f1;
 }
@@ -443,13 +461,15 @@ figure {
   box-shadow: none;
   border-radius: 0;
 }
-.plates .expand {
-  right: 8px;
-  top: 8px;
+.plates [data-window] .expand {
+  right: 0;
+  top: calc(100% + 9px);
   width: 34px;
   height: 34px;
 }
 .plates figcaption {
+  min-height: 36px;
+  padding-right: 46px;
   font-size: 0.9em;
   margin-top: 0.87em;
 }
@@ -491,6 +511,11 @@ figure {
   margin: 0.8em 0 0.25em;
   pointer-events: auto;
   font-size: clamp(16px, 1.3vw, 25px);
+}
+.page-contact .address {
+  background: var(--paper);
+  border-radius: 16px;
+  box-shadow: 0 0 0 6px var(--paper), 0 0 18px 8px var(--paper);
 }
 .page-contact .brush-note {
   display: none;

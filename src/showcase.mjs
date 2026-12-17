@@ -314,14 +314,10 @@ const tabbables = (root) =>
   )
 function cycle(event) {
   if (event.key !== 'Tab') return
-  if (lightbox?.open) {
-    event.preventDefault()
-    lightbox.querySelector('.showcase-lightbox__close').focus()
-    return
-  }
-  if (!active || !stage.open) return
-  const controls = tabbables(stage)
-  const frame = stage.querySelector('iframe')
+  const dialog = lightbox?.open ? lightbox : active && stage.open ? stage : null
+  if (!dialog) return
+  const controls = tabbables(dialog)
+  const frame = dialog.querySelector('iframe')
   if (frame && document.activeElement === controls[0] && frame.contentDocument?.body) {
     const items = tabbables(frame.contentDocument)
     event.preventDefault()
@@ -425,16 +421,45 @@ function goHome(session) {
 
 // ---------- Zoom lightbox ----------
 
+function sizeImage(dialog, enlarge, point) {
+  const image = dialog.querySelector('img')
+  const viewport = image.parentElement
+  const from = image.getBoundingClientRect()
+  for (const animation of image.getAnimations()) animation.cancel()
+  const width = image.offsetWidth
+  dialog.toggleAttribute('data-enlarged', enlarge)
+  dialog.querySelector('.showcase-lightbox__zoom').textContent = enlarge ? 'Fit image' : 'Zoom in'
+  image.style.width = enlarge ? width * 2 + 'px' : ''
+  viewport.tabIndex = enlarge ? 0 : -1
+  if (enlarge) {
+    const x = point ? (point.clientX - from.left) / from.width : 0.5
+    const y = point ? (point.clientY - from.top) / from.height : 0.5
+    viewport.scrollLeft = x * image.offsetWidth - viewport.clientWidth / 2
+    viewport.scrollTop = y * image.offsetHeight - viewport.clientHeight / 2
+  }
+  if (!skipMotion() && dialog.open && from.width && from.height) {
+    const transform = boxTransform(image.getBoundingClientRect(), from)
+    image.animate([{ transform }, { transform: 'none' }], { duration: 190, easing: EASE })
+  }
+}
+
 function ensureLightbox() {
   if (lightbox) return lightbox
   lightbox = document.createElement('dialog')
   lightbox.className = 'showcase-lightbox'
   lightbox.innerHTML = `
+    <button type="button" class="showcase-lightbox__close" aria-label="Close"><span aria-hidden="true">×</span></button>
+    <button type="button" class="showcase-lightbox__zoom">Zoom in</button>
     <figure class="showcase-lightbox__figure">
-      <img class="showcase-lightbox__img" alt="">
+      <div class="showcase-lightbox__viewport" role="region" aria-label="Image detail" tabindex="-1">
+        <img class="showcase-lightbox__img" alt="">
+      </div>
       <figcaption class="showcase-lightbox__caption"></figcaption>
-    </figure>
-    <button type="button" class="showcase-lightbox__close" aria-label="Close"><span aria-hidden="true">×</span></button>`
+    </figure>`
+  lightbox.setAttribute('aria-label', 'Image viewer')
+  const toggle = point => sizeImage(lightbox, !lightbox.hasAttribute('data-enlarged'), point)
+  lightbox.querySelector('.showcase-lightbox__zoom').onclick = () => toggle()
+  lightbox.querySelector('img').onclick = toggle
   const leave = () => {
     if (history.state?.media != null) history.back()
     else lightbox.close()
@@ -443,9 +468,17 @@ function ensureLightbox() {
     e.preventDefault()
     leave()
   })
-  lightbox.querySelector('.showcase-lightbox__close').addEventListener('click', leave)
+  const close = lightbox.querySelector('.showcase-lightbox__close')
+  close.addEventListener('click', leave)
+  lightbox.addEventListener('focusout', event => {
+    if (event.relatedTarget) return
+    requestAnimationFrame(() => {
+      if (lightbox.open && document.activeElement === document.body && !lightbox.hasAttribute('data-closing'))
+        close.focus({ preventScroll: true })
+    })
+  })
   lightbox.addEventListener('click', (event) => {
-    if (event.target === lightbox) leave() // click outside the image
+    if (event.target === lightbox || event.target.matches('.showcase-lightbox__figure')) leave()
   })
   lightbox.addEventListener('close', () => {
     track(lightbox, false)
@@ -464,8 +497,10 @@ function openLightbox(zoom, push = true) {
   const caption = zoom.dataset.zoomCaption ?? alt
 
   const out = dialog.querySelector('.showcase-lightbox__img')
+  if (dialog.hasAttribute('data-enlarged')) sizeImage(dialog, false)
   dialog.removeAttribute('data-closing')
   for (const animation of out.getAnimations()) animation.cancel()
+  out.style.aspectRatio = img.style.getPropertyValue('--image-ratio')
   out.src = zoom.dataset.zoomSrc || img.src
   out.alt = alt
   const cap = dialog.querySelector('.showcase-lightbox__caption')
@@ -478,9 +513,10 @@ function openLightbox(zoom, push = true) {
     history.pushState({ media, scrollY: window.scrollY }, '')
   }
   lightboxTrigger = zoom
-  if (!dialog.open) dialog.showModal() // focus lands on Close
+  if (!dialog.open) dialog.showModal()
+  dialog.querySelector('.showcase-lightbox__close').focus({ preventScroll: true })
   track(dialog, true)
-  const from = zoom.getBoundingClientRect()
+  const from = img.getBoundingClientRect()
   if (push && !skipMotion()) {
     const start = boxTransform(out.getBoundingClientRect(), from)
     out.animate(
@@ -530,7 +566,8 @@ function onPopState(event) {
     const out = lightbox.querySelector('img')
     if (!lightboxTrigger || skipMotion()) lightbox.close()
     else {
-      const anim = returnToTrigger(out, lightboxTrigger.getBoundingClientRect())
+      if (lightbox.hasAttribute('data-enlarged')) sizeImage(lightbox, false)
+      const anim = returnToTrigger(out, lightboxTrigger.querySelector('img').getBoundingClientRect())
       anim.onfinish = () => {
         if (history.state?.media == null) lightbox.close()
       }

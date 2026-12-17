@@ -455,7 +455,7 @@ function describeError(reply) {
     return fail('denied', 'This visit could not be confirmed. Reload the page and try again.')
   if (reply.status === 400)
     return fail('invalid', 'That description could not be used. Shorten it and try again.')
-  return fail('unavailable', 'Your character is unchanged. Retry or describe one change at a time.')
+  return fail('unavailable', 'We couldn’t apply that change. Your character is unchanged.')
 }
 
 // Resolves a validated partial recipe. The caller decides how to apply it and must drop stale results.

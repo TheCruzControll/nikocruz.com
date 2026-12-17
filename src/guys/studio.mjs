@@ -392,7 +392,9 @@ export function mount(host, { home, close, resume }) {
     status(saveDraft(r) ? '' : 'Your draft stays on this page while storage is off.')
     paint(tiles)
   }
-  function revealTrait(key) {
+  function revealSelection(key) {
+    const selected = parts.querySelector('.tiles [data-part="' + key + '"][aria-pressed=true]')
+    selected?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
     if(![...traits,'subtype','quirk'].includes(key))return
     const control=parts.querySelector('[name="'+key+'"]')
     const options=control?.closest('details')
@@ -416,7 +418,7 @@ export function mount(host, { home, close, resume }) {
     else if(changes.length>1)showChanges(before,changes,action)
     else if(changes.length) {
       status(action+changeLine(before, changes[0]))
-      revealTrait(changes[0])
+      revealSelection(changes[0])
     }
   }
   function replay(event){
@@ -444,6 +446,9 @@ export function mount(host, { home, close, resume }) {
     parts.scrollTop = 0
     view.shape(['body', 'head'].includes(key))
     paint(true)
+    const section = parts.querySelector('.tiles')
+    if (section && section === parts.firstElementChild)
+      revealSelection(section.querySelector('[data-part]').dataset.part)
   }
   function step(name, inspect = '') {
     if (busy) return
@@ -526,6 +531,7 @@ export function mount(host, { home, close, resume }) {
     $('[data-ai]').disabled = !!request || !prompt.value.trim() || (!immediate && (noModels || full()))
     $('[data-ai]').innerHTML = request ? 'Working…' : (retry?'Retry ':'Generate ') + icon('send')
     for(const b of all('[data-answer]'))b.hidden=!clarifying
+    $('[data-message]').toggleAttribute('data-error', retry)
     $('[data-message]').textContent =
       notice ||
       (!hill.ready
@@ -571,7 +577,7 @@ export function mount(host, { home, close, resume }) {
     else if(changes.length){
       const key=changes[0]
       status(changeLine(before,key))
-      revealTrait(key)
+      revealSelection(key)
     }
     else if(!result.view&&!result.event)status('Already wearing that look.')
     if(result.event)replay(result.event)
@@ -590,7 +596,7 @@ export function mount(host, { home, close, resume }) {
         history(from,undo?next:prev)
         lastAccepted=query
         step('editor')
-        if(prior.length===1)revealTrait(prior[0])
+        if(prior.length===1)revealSelection(prior[0])
       }else{
         notice='Nothing to '+local.history+'.'
         availability()
@@ -692,6 +698,7 @@ export function mount(host, { home, close, resume }) {
         edit(value)
         if(changes.length)status('Adjusted '+changes.map(k=>label(k).toLowerCase()).join(', ')+' to fit. Undo restores the previous look.')
       }else edit({ ...r, [part]:pick })
+      if (b.isConnected) revealSelection(part)
     }
     if(e.target.closest('[data-modern]')){
       persist.checked=false

@@ -130,7 +130,8 @@ function navigation(button, container, input, onClose) {
   const viewport = window.visualViewport
   const entry = () => history.state?.visitorChat === performance.timeOrigin
   let savedY,
-    pushed = false
+    pushed = false,
+    returningToAsk = false
 
   function fitKeyboard() {
     if (!viewport || root.dataset.chat !== 'full' || viewport.scale !== 1) return
@@ -158,6 +159,7 @@ function navigation(button, container, input, onClose) {
     }
   }
   function open() {
+    returningToAsk = false
     container.inert = false
     container.hidden = false
     button.setAttribute('aria-expanded', 'true')
@@ -171,6 +173,7 @@ function navigation(button, container, input, onClose) {
     container.hidden = true
     button.setAttribute('aria-expanded', 'false')
     layout()
+    returningToAsk = pushed && restoreFocus
     if (restoreFocus) button.focus({ preventScroll: true })
     if (pushed && entry()) history.back()
     pushed = false
@@ -178,6 +181,13 @@ function navigation(button, container, input, onClose) {
   window.addEventListener('popstate', () => {
     if (entry() && container.hidden) open()
     else if (!entry() && pushed) close()
+    if (returningToAsk && !entry()) {
+      returningToAsk = false
+      requestAnimationFrame(() => {
+        if (container.hidden && (document.activeElement === document.body || document.activeElement?.matches(':target')))
+          button.focus({ preventScroll: true })
+      })
+    }
   })
   viewport?.addEventListener('resize', fitKeyboard)
   viewport?.addEventListener('scroll', fitKeyboard)
@@ -308,7 +318,8 @@ export function openChat(button, view) {
   }
   function cancel(restore = false) {
     if (!pending) return
-    pending.abort()
+    const { controller, topic } = pending
+    controller.abort()
     if (restore) {
       const question = log.lastElementChild
       const text = question.querySelector('p').textContent
@@ -319,7 +330,9 @@ export function openChat(button, view) {
       retry.onclick = () => {
         if (pending) return
         const draft = input.value
-        ask(text)
+        input.focus({ preventScroll: true })
+        question.remove()
+        ask(text, topic)
         if (draft !== text) {
           input.value = draft
           composer()
@@ -361,7 +374,7 @@ export function openChat(button, view) {
   }
   actions.firstElementChild.onclick = () => reset(false)
   actions.lastElementChild.onclick = () => reset(true)
-  async function ask(text) {
+  async function ask(text, previous = context) {
     if (pending || !text) return
     if (document.activeElement === send || document.activeElement === document.body)
       input.focus({ preventScroll: true })
@@ -370,7 +383,7 @@ export function openChat(button, view) {
     composer()
     $('.ideas').hidden = true
     say(text, 'question')
-    const match = interpret(text, last, previousProp, context)
+    const match = interpret(text, last, previousProp, previous)
     if (match.refuse) {
       context = ''
       if (match.reason) say(match.reason)
@@ -386,16 +399,15 @@ export function openChat(button, view) {
       }
     }
     const controller = new AbortController()
-    pending = controller
+    pending = { controller, topic: previous }
     send.disabled = false
     send.dataset.busy = 'true'
-    if (document.activeElement?.matches('.ask-retry')) scroll.focus({ preventScroll: true })
     for (const button of log.querySelectorAll('.ask-retry')) button.disabled = true
     send.setAttribute('aria-label', 'Stop')
     try {
       let response
       let fallback = ''
-      const useAI = canAnswer(text, match, context)
+      const useAI = canAnswer(text, match, previous)
       if (useAI) {
         try {
           status.textContent = 'Looking that up…'
@@ -407,7 +419,7 @@ export function openChat(button, view) {
               method: 'POST',
               signal,
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ prompt: text, previous: context || undefined }),
+              body: JSON.stringify({ prompt: text, previous: previous || undefined }),
             })
             if (res.ok) {
               const data = await res.json()
@@ -424,7 +436,6 @@ export function openChat(button, view) {
       if (changes.includes('reset') || changes.includes('undo'))
         return reset(changes.includes('reset'))
       if (!changes.length) {
-        const previous = context
         const topic = response?.topic ?? match.topic
         context = ['unknown', 'help', 'tools', 'sources', 'contact'].includes(topic) ? '' : topic
         const [answer, source, href] = reply(topic, base)
@@ -474,7 +485,7 @@ export function openChat(button, view) {
           '/',
         )
     } finally {
-      if (pending === controller) idle()
+      if (pending?.controller === controller) idle()
     }
   }
   for (const chip of container.querySelectorAll('.ideas button')) {
@@ -495,7 +506,11 @@ export function openChat(button, view) {
   }
   $('form').onsubmit = (e) => {
     e.preventDefault()
-    ask(input.value.trim())
+    const text = input.value.trim()
+    const question = log.lastElementChild
+    const retry = question?.querySelector('.ask-retry')
+    if (retry && text === question.querySelector('p').textContent) retry.click()
+    else ask(text)
   }
   navigation(button, container, input, () => cancel(true))
 }

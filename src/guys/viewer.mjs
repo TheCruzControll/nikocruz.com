@@ -111,7 +111,7 @@ export function viewer(stage, dragEdit) {
         y=chin*(plume?1.025:.767)
         height=Math.max(plume?2.16:1.62,chin*(plume?2.25:1.76),3.38/ratio)/zoom
       }
-      if(panel==='tops') {
+      if(panel==='tops' && canvas.clientHeight >= 200) {
         y=chin*.75
         height=Math.max(1.16,chin*1.045,1.62/ratio)/zoom
       }

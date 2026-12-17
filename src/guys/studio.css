@@ -341,6 +341,10 @@
   text-decoration: none;
   padding-inline: 20px;
 }
+.ai-note [data-error] {
+  color: #8c350e;
+  font-weight: 580;
+}
 .ai-note [data-message]:empty {
   display: none;
 }
@@ -1038,7 +1042,9 @@
 @media (max-width: 370px) and (orientation: portrait) {
   .studio[data-step='editor'] { grid-template-rows: 36% minmax(0, 1fr); }
   .studio .tiles[aria-label="Accessories"] { grid-template-columns: repeat(3,minmax(0,1fr)); }
-  .studio [data-part=hat] canvas { aspect-ratio: 1.94; }
+  .studio [data-part=hat] canvas { aspect-ratio: 2.5; }
+  .studio [data-part=shoes] canvas { aspect-ratio: 1.55; }
+  .studio [data-part=outfit] canvas { aspect-ratio: 1.85; }
   .studio .parts { padding-bottom: 18px; }
   .studio [data-part=prop] canvas { aspect-ratio: 2; }
   .studio [name=subtype] { width: 100%; max-width: none; }

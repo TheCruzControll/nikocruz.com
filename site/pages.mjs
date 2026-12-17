@@ -157,6 +157,7 @@ ${path === '404' ? '<meta name="robots" content="noindex">' : `<link rel="canoni
 <meta property="og:title" content="${title}"><meta property="og:type" content="website"><meta property="og:url" content="${url}">
 <meta property="og:description" content="${summary}"><meta property="og:image" content="https://nikocruz.com/art/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="/src/assets/meadow-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/src/style.css">
 ${frame ? '<meta name="robots" content="noindex">' : '<link rel="stylesheet" href="/src/hills.css"><link rel="stylesheet" href="/src/guys/meet.css"><link rel="stylesheet" href="/src/pages.css">'}
 </head>

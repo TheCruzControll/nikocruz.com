@@ -471,10 +471,22 @@ for (const vp of [DESKTOP, PHONE]) {
           'zoomed still loads',
           10000,
         )
-        for (const key of ['Tab', 'Shift+Tab']) {
-          await page.keyboard.press(key)
-          assert.ok(await page.locator('.showcase-lightbox__close').evaluate(el => el === document.activeElement))
-        }
+        const close = page.locator('.showcase-lightbox__close')
+        await close.evaluate(el => el.blur())
+        await until(() => close.evaluate(el => el === document.activeElement), 'viewer recovers focus when it falls to the body')
+        const detail = page.locator('.showcase-lightbox__img')
+        const fit = await detail.evaluate(el => el.offsetWidth)
+        await page.keyboard.press('Tab')
+        assert.ok(await page.getByRole('button', { name: 'Zoom in', exact: true }).evaluate(el => el === document.activeElement))
+        await page.keyboard.press('Enter')
+        assert.ok(await detail.evaluate(el => el.offsetWidth) >= fit * 2 - 1)
+        await page.keyboard.press('Tab')
+        assert.ok(await page.locator('.showcase-lightbox__viewport').evaluate(el => el === document.activeElement))
+        await page.keyboard.press('Shift+Tab')
+        await page.keyboard.press('Enter')
+        assert.equal(await detail.evaluate(el => el.offsetWidth), fit)
+        await page.keyboard.press('Shift+Tab')
+        assert.ok(await page.locator('.showcase-lightbox__close').evaluate(el => el === document.activeElement))
         await page.keyboard.press('Escape')
         await until(async () => !(await lightboxOpen(page)), 'Escape closes the lightbox')
         await until(
