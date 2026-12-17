@@ -30,6 +30,17 @@
   outline-offset: 2px;
   box-shadow: 0 0 0 5px #1828113d;
 }
+.neighbors .speaker-name {
+  position: absolute;
+  padding: 2px 7px;
+  border-radius: 12px;
+  white-space: nowrap;
+  background: #fffefa;
+  color: #253b20;
+  font: 700 12px/1.25 Body, Arial, sans-serif;
+  box-shadow: 0 2px 4px #2736192e;
+  pointer-events: none;
+}
 #greeting.speech {
   position: absolute;
   z-index: 1;
@@ -80,6 +91,10 @@
 .speech .hint svg {
   color: #dc5018;
   stroke-width: 2.4;
+}
+.speech[data-person='Guest'] .speak:not(.open-maker) .hint {
+  position: absolute;
+  clip-path: inset(50%);
 }
 .speech .story-link {
   color: inherit;

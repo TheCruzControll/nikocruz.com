@@ -38,6 +38,9 @@ export function dialogue(people, dimensions) {
     link = layer.querySelector('.story-link'),
     hint = action.querySelector('.hint span')
   const line = () => (link.hidden ? action : link).querySelector('.line')
+  const tag = document.createElement('span')
+  tag.className = 'speaker-name'
+  tag.setAttribute('aria-hidden', 'true')
 
   const pages = new Map()
   const mobile = matchMedia('(pointer:coarse)')
@@ -50,11 +53,30 @@ export function dialogue(people, dimensions) {
     mode = mobile.matches ? 'Tap' : 'Click',
     recall
   let requested = new URLSearchParams(location.search).get('meet') === 'guest'
+  function labelSpeaker(speaker, obstacles, safe, width, height) {
+    const { x, y, width: span, height: high } = speaker.box
+    tag.textContent = speaker.guest.recipe.name
+    speaker.button.append(tag)
+    const w = tag.offsetWidth, h = tag.offsetHeight
+    const left = clamp(x - w / 2, 4, width - w - 4)
+    const foot = y + high
+    const clear = ([l, t]) => l >= 4 && l + w <= width - 4 && t >= safe && t + h <= height - 2 &&
+      !obstacles.some(b => b.actor !== speaker.box && l < b.right + 2 && l + w + 2 > b.left &&
+        t < b.bottom + 2 && t + h + 2 > b.top)
+    const [l, t] = [
+      [left, foot - 3],
+      [x - span / 2 - w + 2, foot - h - 2],
+      [x + span / 2 - 2, foot - h - 2],
+      [left, y - h + 3],
+    ].find(clear) ?? [left, foot - h - 2]
+    tag.style.left = l - x + span / 2 + 'px'
+    tag.style.top = t - y + 'px'
+  }
   function position() {
-    const box = people.get(showing)?.box
-    if (!box) return
+    const speaker = people.get(showing)
+    if (!speaker?.box) return
     const { width, height, tall } = dimensions()
-    const { x, y, width: span, height: high } = box
+    const { x, y, width: span, height: high } = speaker.box
     const w = speech.offsetWidth,
       h = speech.offsetHeight
     const safe = document.querySelector('header').offsetHeight + 9
@@ -96,31 +118,30 @@ export function dialogue(people, dimensions) {
     px = clamp(px, edge, width - w - edge)
     py = clamp(py, safe, height - h - 6)
     let detached = false
+    const obstacles = []
     if (showing !== 'Fashion') {
-      const actors = [...people.values()].filter((a) => a.box)
       const copy = document.querySelector('.hills-copy')
       const floor = copy.offsetTop + copy.offsetHeight + 9
       const speechEdge = copy.offsetLeft + copy.querySelector('h1').offsetWidth
       const origin = layer.getBoundingClientRect()
-      const props = [...layer.querySelectorAll('[data-prop]')].map(el => {
-        const b = el.getBoundingClientRect()
-        return { x: b.left - origin.left, y: b.top - origin.top, w: b.width, h: b.height }
-      })
+      for (const { box: b } of people.values()) {
+        if (!b) continue
+        obstacles.push({ actor: b, left: b.x - b.width / 2, right: b.x + b.width / 2, top: b.y, bottom: b.y + b.height })
+      }
+      for (const prop of layer.querySelectorAll('[data-prop]')) {
+        const b = prop.getBoundingClientRect()
+        if (!b.width) continue
+        obstacles.push({ left: b.left - origin.left, right: b.right - origin.left,
+          top: b.top - origin.top, bottom: b.bottom - origin.top })
+      }
       const blocked = (left, top) =>
         left < edge ||
         left + w > width - edge ||
         top < safe ||
         top + h > height - 6 ||
         (top < floor && left < speechEdge && top + h > copy.offsetTop) ||
-        props.some(b => b.w && left < b.x+b.w+4 && left+w+4 > b.x && top < b.y+b.h+4 && top+h+4 > b.y) ||
-        actors.some(({ box: b, name }) => {
-          return (
-            name !== showing &&
-            Math.abs(b.x - left - w / 2) < (w + b.width) / 2 + 4 &&
-            top < b.y + b.height &&
-            top + h + 5 > b.y
-          )
-        })
+        obstacles.some(b => left < b.right + 4 && left + w + 4 > b.left &&
+          top < b.bottom + 4 && top + h + 5 > b.top)
       if (blocked(px, py)) {
         const mid = clamp(y + high * 0.33 - h / 2, safe, height - h - 8)
         const options = []
@@ -133,26 +154,37 @@ export function dialogue(people, dimensions) {
         }
         let choice = options.find(([left, top]) => !blocked(left, top))
         if (!choice) {
-          const left = clamp(x - w * 0.45, edge, width - w - edge)
-          const nearby = actors.filter(
-            (a) =>
-              a.name !== 'Runner' && Math.abs(a.box.x - left - w / 2) < (w + a.box.width) / 2 + 7,
-          )
-          const clear = Math.min(y, ...nearby.map((a) => a.box.y)) - h - 20
-          choice = [left, Math.max(safe, clear), 'below']
-          if (blocked(choice[0],choice[1])) {
-            const gaps = [edge,width-w-edge,speechEdge+6,left,...props.flatMap(b=>[b.x-w-6,b.x+b.w+6])]
-            const rows = [safe,floor,...actors.map(a=>a.box.y-h-8),...props.flatMap(b=>[b.y-h-7,b.y+b.h+7])]
-            const free = gaps.flatMap(l=>rows.map(t=>[l,t,'below'])).filter(([l,t])=>!blocked(l,t))
-            const distance = ([l,t])=>Math.hypot(x-l-w/2,y-t-h)
-            choice = free.sort((a,b)=>distance(a)-distance(b))[0] ?? [left,Math.max(floor,clear),'below']
+          // A clear pocket beside or below the speaker can be much closer
+          // than the open sky above the entire group.
+          const center = clamp(x - w / 2, edge, width - w - edge)
+          const columns = [center, edge, width - w - edge, speechEdge + 6]
+          const rows = [mid, safe, floor, height - h - 6]
+          for (const b of obstacles) {
+            columns.push(b.left - w - 8, b.right + 8)
+            rows.push(b.top - h - 10, b.bottom + 10)
           }
+          let nearest = Infinity
+          const face = y + high * .32
+          for (const left of columns) for (const top of rows) {
+            if (blocked(left, top)) continue
+            const dx = x - clamp(x, left, left + w)
+            const dy = face - clamp(face, top, top + h)
+            const distance = Math.hypot(dx, dy) + Math.abs(left - center) * .1
+            if (distance >= nearest) continue
+            nearest = distance
+            choice = [left, top, 'below']
+          }
+          choice ??= [center, clamp(floor, safe, height - h - 6), 'below']
           detached = true
         }
         ;[px, py, tail] = choice
       }
     }
     home.classList.toggle('distant-speaker', detached)
+    if (detached && speaker.guest) {
+      obstacles.push({ left: px, top: py, right: px + w, bottom: py + h })
+      labelSpeaker(speaker, obstacles, safe, width, height)
+    } else tag.remove()
     const sideways = tail === 'left' || tail === 'right'
     speech.style.left = px + 'px'
     speech.style.top = py + 'px'
@@ -214,6 +246,7 @@ export function dialogue(people, dimensions) {
     for (const actor of people.values())
       actor.button.setAttribute('aria-expanded', String(actor === a))
     speech.hidden = !a
+    tag.remove()
     if (!a) return
     if (previous !== name) a.button.after(speech)
     speech.dataset.person = a.guest ? 'Guest' : name

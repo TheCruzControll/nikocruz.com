@@ -233,7 +233,7 @@ export async function meet(scene, dimensions, queue) {
       const b = new T.Box3().setFromObject(model)
       const y = (h - b.max.y) * scale
       const x = (0.5 * w + (b.min.x + b.max.x) * 0.5) * scale
-      const bw = Math.max(42, Math.min((b.max.x - b.min.x) * scale, unit * scale * 1.78))
+      const bw = Math.max(44, Math.min((b.max.x - b.min.x) * scale, unit * scale * 1.78))
       const bh = Math.max(44, (b.max.y - b.min.y) * scale)
       a.box = { x, y, width: bw, height: bh }
       a.height = bh / scale
@@ -271,7 +271,7 @@ export async function meet(scene, dimensions, queue) {
     const span = a.perch?.span
     const x = span ? dims.width / 2 + a.base.position.x * dims.scale
       : a.x + (a.base.position.x - a.sx) * dims.scale
-    const width = span ?? a.standingWidth
+    const width = span ? Math.max(44, span) : a.standingWidth
     const dy = (a.sy - a.base.position.y - a.body.position.y * a.size) * dims.scale
     if (a.box.x === x && a.box.y === a.y + dy && a.box.width === width) return
     if (a.box.width !== width) {

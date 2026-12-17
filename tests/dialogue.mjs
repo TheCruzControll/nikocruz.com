@@ -131,7 +131,7 @@ try {
             if (destination===photos) assert.equal(await tab.title(),'Test destination')
             else {
               assert.equal(await tab.locator('h1').textContent(),'Performance Coach')
-              assert.equal(await tab.locator('.lead a').getAttribute('href'),'/projects')
+              assert.equal(await tab.getByRole('link',{name:/All projects/i}).getAttribute('href'),'/projects')
               assert.ok(await tab.locator('h1').evaluate(el=>el.scrollWidth<=el.clientWidth+1))
               if (out) await tab.screenshot({path:out+'/coach-'+width+'.png'})
             }

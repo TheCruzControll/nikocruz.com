@@ -42,6 +42,7 @@ try{
           const key=el.dataset.guy==='Guest'?'guest-'+visible.indexOf(el):el.dataset.guy||el.dataset.prop
           const r=el.getBoundingClientRect()
           frames[key]=[r.x,r.y,r.width,r.height].map(Math.round)
+          if(el.dataset.guy && Math.min(r.width,r.height)<43.9)problems.push(key+' has a small hit target')
           if(r.x<-.5||r.right>innerWidth+.5||r.top<-.5||r.bottom>innerHeight+.5)problems.push(key+' runs off screen')
           const front=document.elementFromPoint(r.x+r.width*.5,r.y+r.height*.5)
           if(!el.contains(front))problems.push(key+' behind '+(front?.dataset.guy||front?.dataset.prop||front?.className))
@@ -56,7 +57,33 @@ try{
             if(overlap>.1*Math.min(w*h,v*z))problems.push(id+' overlaps '+name)
           }
         }
-        return {frames,problems}
+        const greetings=[]
+        const speech=document.querySelector('#greeting')
+        for(const guest of visible.filter(el=>el.dataset.guy==='Guest')){
+          guest.focus({preventScroll:true})
+          guest.click()
+          const name=guest.getAttribute('aria-label').slice('Meet '.length)
+          const r=speech.getBoundingClientRect(), b=guest.getBoundingClientRect()
+          const gap=Math.round(Math.hypot(Math.max(0,r.left-b.right,b.left-r.right),Math.max(0,r.top-b.bottom,b.top-r.bottom)))
+          if(!r.width||!speech.textContent.includes(name)||guest.getAttribute('aria-expanded')!=='true')problems.push('Missing greeting for '+name)
+          const tag=guest.querySelector('.speaker-name')
+          if(gap>30 && tag?.textContent!==name)problems.push(name+' missing speaker label')
+          if(innerWidth>=1024 && gap>30)problems.push(name+' too far from greeting: '+gap)
+          for(const node of [speech,tag].filter(Boolean)){
+            const a=node.getBoundingClientRect()
+            if(a.left<0||a.right>innerWidth||a.top<0||a.bottom>innerHeight)problems.push(name+' greeting outside hill')
+            for(const other of visible){
+              if(other===guest && node===tag)continue
+              const o=other.getBoundingClientRect()
+              if(a.left<o.right && a.right>o.left && a.top<o.bottom && a.bottom>o.top)
+                problems.push(name+' '+(node===tag?'label':'greeting')+' covers '+(other.dataset.guy||other.dataset.prop))
+            }
+          }
+          greetings.push({name,gap,tagged:!!tag})
+          speech.querySelector('.dismiss').click()
+          if(document.querySelector('.speaker-name'))problems.push('Stale speaker after closing '+name)
+        }
+        return {frames,problems,greetings}
       })
       if(result.problems.length)console.log(fixture,width,height,result.problems)
       bounds.push({fixture,width,height,...result})
@@ -70,5 +97,5 @@ try{
     assert.deepEqual(result.problems,[],result.fixture+' '+result.width+'×'+result.height)
     assert.equal(Object.keys(result.frames).length,12)
   }
-  console.log(bounds.length,'full-hill layouts checked')
+  console.log(bounds.length,'full-hill layouts and',bounds.flatMap(b=>b.greetings).length,'guest greetings checked')
 }finally{await browser.close()}
