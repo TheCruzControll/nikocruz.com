@@ -396,14 +396,13 @@ function readingGlasses(r,fine) {
       for(let i=1;i<=18;i++){
         const t=i/18
         const a=T.MathUtils.lerp(start,cat?1.697:1.767,t)
-        // Rise gently from the hinge then hook under the lower edge
-        // of the ear. The earpiece is fine warm wire behind the rim.
-        const h=T.MathUtils.lerp(hinge[1],cat?1.966:2.099,t*(.074+.926*t*t))
+        // Hook around a cat's ear, or tuck into the squirrel's cheek fur.
+        const h=cat?T.MathUtils.lerp(hinge[1],1.966,t*(.074+.926*t*t)):hinge[1]+.052*t
         const pt=cheek(r.head,a,latitude(r.head,h))
-        const reach=cat?.006-.029*T.MathUtils.smoothstep(t,.82,1):.009+.019*t*t
+        const reach=cat?.006-.029*T.MathUtils.smoothstep(t,.82,1):.008-.012*t*t
         arc.push([s*(pt.x+reach*sin(a)),pt.y,pt.z+reach*cos(a)])
       }
-      arc.push(cat?[s*.32,2.011,-.044]:[s*.313,2.052,-.067])
+      if(cat)arc.push([s*.32,2.011,-.044])
     }else{
       for(let i=1;i<=5;i++){
         const t=i/5
@@ -1071,6 +1070,7 @@ export function resident(r,indoors=false,mono=false){
     mesh.add(rim)
   }
   const headMesh=attach(face,headShape(r,skin,indoors),coatMat)
+  let crownSurface=headMesh
   const fiber=finish(8),seam=finish(10)
   const clothes=finish(jacketOn?3:r.outfit==='Sweater'?5:r.outfit==='Singlet'?6:r.outfit==='Vest'?9:7)
   if(r.style==='Fringe'&&r.head==='Squirrel'){
@@ -1079,7 +1079,7 @@ export function resident(r,indoors=false,mono=false){
     coatMat.defines={...coatMat.defines,FORELOCK:1}
     coatMat.uniforms.fringeDye={value:new T.Color(strands[r.hair])}
     coatMat.needsUpdate=true
-  }else if(r.style!=='None')attach(face,crown(r,indoors),finish(2))
+  }else if(r.style!=='None')crownSurface=attach(face,crown(r,indoors),finish(2))
   plush(headMesh)
   // A shallow half disc retains the flat top of Niko's chosen nose. Round
   // only its leading edge so it still catches the key light in profile.
@@ -1112,7 +1112,7 @@ export function resident(r,indoors=false,mono=false){
     cat?-.033:-.074,
   )
   const ears=human?[]:sides.map(s=>({piece:ear(r,skin,s),base:earBase(s)}))
-  const cap=headwear(r,indoors,ears.at(-1))
+  const cap=headwear(r,indoors,ears.at(-1),crownSurface)
   if(cap.indices.length)rig.headwear=attach(face,cap,finish(12))
   if(r.detail==='Flower'){
     const {piece,anchor}=flowerPin(r,face.children.filter(m=>m.isMesh&&m!==rig.glasses))
@@ -1439,7 +1439,11 @@ export function resident(r,indoors=false,mono=false){
         })
         thigh.cap('top',56,[-.006*s,.17,0],cloth,.86)
       }else{
-        thigh.loft([[-.176,.168,.171,.027*s],[-.087,.159,.174,.017*s],[.065,.149,.154],
+        // Turn the hem back inside the thigh so lifting a knee reveals
+        // the shaded underside of the cloth all the way around the leg.
+        thigh.loft([[-.143,.092,.093,0,0,.42],[-.168,.128,.139,.011*s,0,.62],
+          [-.176,.151,.162,.022*s,0,.78],[-.172,.161,.17,.025*s],
+          [-.157,.163,.171,.024*s],[-.087,.159,.174,.017*s],[.065,.149,.154],
           [.116,.133,.122],[.141,.094,.085]],cloth,.83)
         thigh.cap('top',20,[0,.155,0],cloth,.86)
       }

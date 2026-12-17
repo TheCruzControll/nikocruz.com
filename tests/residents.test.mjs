@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Box3, Mesh, Raycaster, Vector3, Matrix4 } from 'three'
+import { Box3, DoubleSide, Mesh, Raycaster, Vector3, Matrix4 } from 'three'
 import { seconds, villagePose } from '../src/guys/village-motion.mjs'
 import { sitOnGrass } from '../src/guys/seat.mjs'
 import { resident } from '../src/guys/resident.mjs'
@@ -206,6 +206,47 @@ test('Niko has one closed crown without detached locks or open boundaries', () =
     assert.equal(reached.size,n)
     assert.equal(n-edges.size/2+indices.length/3,2)
     model.userData.dispose()
+  }
+})
+
+test('the shorts turn under around each thigh, including the inside seam', () => {
+  const ray = new Raycaster()
+  for (const fine of [false,true]) {
+    const model = resident({...residents.Fashion,bottoms:'Shorts'},fine)
+    for (const leg of model.userData.rig.legs) {
+      const hem = leg.children.find(m=>m.isMesh && m.geometry.boundingBox.max.y>0)
+      for (let i=0;i<16;i++) {
+        const angle = i * Math.PI / 8
+        ray.set(new Vector3(.127*Math.cos(angle),-.25,.127*Math.sin(angle)),new Vector3(0,1,0))
+        const [hit] = ray.intersectObject(hem,false)
+        assert.ok(hit)
+        within(hit.point.y,-.18,-.145)
+      }
+    }
+    model.userData.dispose()
+  }
+})
+
+test('headphone padding meets the worn crown while the cups move with Fit', () => {
+  for (const fine of [false,true]) for (const role of ['Fashion','Boh Boh','Tech']) {
+    for (const style of ['Fringe','Crop','Bob','None']) {
+      const cups = []
+      for (const fit of [-3,0,3]) {
+        const model = resident({...residents[role],style,fit,hat:'Headphones'},fine)
+        const {headwear,face} = model.userData.rig
+        const pad = new Mesh(headwear.geometry)
+        pad.material.side = DoubleSide
+        const ray = new Raycaster(new Vector3(0,1.9,role==='Fashion'?.051:.145),new Vector3(0,1,0))
+        const band = ray.intersectObject(pad,false)[0]
+        const surfaces = face.children.filter(c=>c.isMesh&&c!==headwear).map(c=>new Mesh(c.geometry,pad.material))
+        const crown = ray.intersectObjects(surfaces,false).at(-1)
+        within(band.point.y-crown.point.y,-.01,.003)
+        cups.push(headwear.geometry.boundingBox.min.y)
+        pad.material.dispose()
+        model.userData.dispose()
+      }
+      assert.ok(cups[0]<cups[1] && cups[1]<cups[2])
+    }
   }
 })
 

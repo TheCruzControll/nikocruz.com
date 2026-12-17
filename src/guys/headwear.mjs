@@ -105,13 +105,17 @@ function earOpening({piece,base},heightAt){
   })
 }
 
-function headphones(p,r,fine){
+function headphones(p,r,fine,surface){
   const rubber=ink('#342c46'), pads=ink('#221e2d'), lilac=ink('#a996d1'), violet=ink('#705da3')
   const tall=r.style!=='None'&&!(r.head==='Squirrel'&&r.style==='Fringe')
   const width=tall?.626:.578
   const y=(r.head==='Cat'?1.654:1.69)+.022*r.fit
-  const top=tall?2.397:r.head==='Cat'?2.246:2.321
   const depth=r.head==='Human'?.018:.112
+  // Seat the inside of the band on the hair or fur directly beneath it.
+  // The Fit slider moves the cups without lifting the band off the head.
+  const ray=new T.Raycaster(new T.Vector3(0,3,depth+.033),new T.Vector3(0,-1,0))
+  const [hit]=ray.intersectObject(surface,false)
+  const top=(hit?.point.y??surface.geometry.boundingBox.max.y)+.039
   function arc(gap){
     return Array.from({length:21},(_,j)=>{
       const a=(j/20-.5)*PI
@@ -138,10 +142,10 @@ function headphones(p,r,fine){
   }
 }
 
-export function headwear(r,fine,ear){
+export function headwear(r,fine,ear,surface){
   const p=new Piece()
   if(r.hat==='Track cap')trackCap(p,r,fine,ear)
-  if(r.hat==='Headphones')headphones(p,r,fine)
+  if(r.hat==='Headphones')headphones(p,r,fine,surface)
   return p
 }
 
