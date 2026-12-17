@@ -19,16 +19,24 @@ function userPaused() {
   }
 }
 export let paused = reduceMotion || userPaused()
+const root = document.documentElement
+root.toggleAttribute('data-paused', paused)
+document.addEventListener('pointerdown', () => root.removeAttribute('data-keyboard'), true)
+document.addEventListener('keydown', (event) => {
+  if (!event.metaKey && !event.ctrlKey && !event.altKey) root.setAttribute('data-keyboard', '')
+}, true)
 const button = document.querySelector<HTMLButtonElement>('#wind')
 export function showMotionControl() {
   if (!button) return
+  button.removeAttribute('title')
   button.hidden = reduceMotion || !document.querySelector('#art[role="button"],.clearing.live')
   button.setAttribute('aria-pressed', String(paused))
-  button.setAttribute('aria-label', (button.title = paused ? 'Resume motion' : 'Pause motion'))
+  button.setAttribute('aria-label', paused ? 'Resume motion' : 'Pause motion')
 }
 const listeners: (() => void)[] = []
 function setPause(value: boolean) {
   paused = value
+  root.toggleAttribute('data-paused', value)
   showMotionControl()
   for (const update of listeners) update()
 }

@@ -6,7 +6,7 @@ const HOME_MEET = '/?meet=guest'
 const LETTERS_SRC = '/letters'
 const EASE = 'cubic-bezier(.23,1,.32,1)'
 const OPEN_MS = 220
-const CLOSE_MS = 155
+const CLOSE_MS = 200
 
 const EXPERIMENTS = {
   studio: { title: 'Little Guy Studio', path: '/playground/little-guy-studio' },
@@ -22,7 +22,6 @@ let active = null // session of the experiment currently open
 let inFlight = null // { anim, finish } while a close animation runs
 let guestPending = false // home() chose the hillside: announce the guest on close
 let returning = null
-let lastInput = 'pointer' // 'keyboard' skips FLIP motion
 let baseTitle = 'Playground'
 let sessionSeq = 0
 let lockPadding = ''
@@ -43,7 +42,7 @@ function callSafely(fn) {
   }
 }
 
-const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+const skipMotion = () => document.documentElement.matches('[data-keyboard], [data-paused]')
 
 function keyFromPath(pathname) {
   const clean = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
@@ -62,6 +61,18 @@ function boxTransform(to, from) {
   const dx = from.left - to.left
   const dy = from.top - to.top
   return `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`
+}
+
+function returnToTrigger(node, destination) {
+  const start = getComputedStyle(node).transform
+  for (const animation of node.getAnimations()) animation.cancel()
+  const end = boxTransform(node.getBoundingClientRect(), destination)
+  node.closest('dialog').setAttribute('data-closing', '')
+  return node.animate([{ transform: start }, { transform: end }], {
+    duration: CLOSE_MS,
+    easing: EASE,
+    fill: 'forwards',
+  })
 }
 
 function restoreScroll(y) {
@@ -138,6 +149,7 @@ function openExperiment(key, { origin = null, trigger = null, push = true, resum
   if (!keyFromPath(originPath)) baseTitle = document.title
 
   const dialog = ensureStage()
+  dialog.removeAttribute('data-closing')
   const prevState = history.state
   const prevUrl = originPath + location.search + location.hash
   const underScroll = window.scrollY
@@ -181,7 +193,7 @@ function openExperiment(key, { origin = null, trigger = null, push = true, resum
   track(dialog, true)
 
   const from = origin?.isConnected ? origin.getBoundingClientRect() : null
-  if (from?.width && lastInput !== 'keyboard' && !reduceMotion()) {
+  if (from?.width && !skipMotion()) {
     const panel = dialog.querySelector('.showcase__panel')
     const to = panel.getBoundingClientRect()
     panel.animate([{ transform: boxTransform(to, from) }, { transform: 'none' }], {
@@ -209,14 +221,9 @@ function closeExperiment({ navigate = true, animate = true } = {}) {
 
   const finish = () => finishClose(session)
   const from = animate && session.origin?.isConnected ? session.origin.getBoundingClientRect() : null
-  if (from?.width && lastInput !== 'keyboard' && !reduceMotion()) {
+  if (from?.width && !skipMotion()) {
     const panel = stage.querySelector('.showcase__panel')
-    const to = panel.getBoundingClientRect()
-    const anim = panel.animate([{ transform: 'none' }, { transform: boxTransform(to, from) }], {
-      duration: CLOSE_MS,
-      easing: EASE,
-      fill: 'forwards',
-    })
+    const anim = returnToTrigger(panel, from)
     inFlight = { anim, finish }
     anim.onfinish = () => {
       if (inFlight?.anim === anim) {
@@ -306,7 +313,13 @@ const tabbables = (root) =>
       el.ownerDocument.defaultView.getComputedStyle(el).visibility === 'visible',
   )
 function cycle(event) {
-  if (event.key !== 'Tab' || !active || !stage.open) return
+  if (event.key !== 'Tab') return
+  if (lightbox?.open) {
+    event.preventDefault()
+    lightbox.querySelector('.showcase-lightbox__close').focus()
+    return
+  }
+  if (!active || !stage.open) return
   const controls = tabbables(stage)
   const frame = stage.querySelector('iframe')
   if (frame && document.activeElement === controls[0] && frame.contentDocument?.body) {
@@ -451,6 +464,8 @@ function openLightbox(zoom, push = true) {
   const caption = zoom.dataset.zoomCaption ?? alt
 
   const out = dialog.querySelector('.showcase-lightbox__img')
+  dialog.removeAttribute('data-closing')
+  for (const animation of out.getAnimations()) animation.cancel()
   out.src = zoom.dataset.zoomSrc || img.src
   out.alt = alt
   const cap = dialog.querySelector('.showcase-lightbox__caption')
@@ -466,7 +481,7 @@ function openLightbox(zoom, push = true) {
   if (!dialog.open) dialog.showModal() // focus lands on Close
   track(dialog, true)
   const from = zoom.getBoundingClientRect()
-  if (push && !reduceMotion() && lastInput !== 'keyboard') {
+  if (push && !skipMotion()) {
     const start = boxTransform(out.getBoundingClientRect(), from)
     out.animate(
       [
@@ -484,7 +499,7 @@ function onClick(event) {
   if (event.defaultPrevented || event.button !== 0) return
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return // new tab keeps native behavior
   if (!(event.target instanceof Element)) return
-  if (event.detail === 0) lastInput = 'keyboard' // click without a pointer: keyboard or assistive tech
+  if (event.detail === 0) document.documentElement.setAttribute('data-keyboard', '')
 
   const zoom = event.target.closest('[data-zoom]')
   if (zoom) {
@@ -513,20 +528,12 @@ function onPopState(event) {
   }
   if (lightbox?.open) {
     const out = lightbox.querySelector('img')
-    if (!lightboxTrigger || reduceMotion() || lastInput === 'keyboard') lightbox.close()
+    if (!lightboxTrigger || skipMotion()) lightbox.close()
     else {
-      const to = boxTransform(out.getBoundingClientRect(), lightboxTrigger.getBoundingClientRect())
-      out
-        .animate(
-          [
-            { transform: 'none', transformOrigin: '0 0' },
-            { transform: to, transformOrigin: '0 0' },
-          ],
-          { duration: CLOSE_MS, easing: EASE },
-        )
-        .finished.then(() => {
-          if (history.state?.media == null) lightbox.close()
-        })
+      const anim = returnToTrigger(out, lightboxTrigger.getBoundingClientRect())
+      anim.onfinish = () => {
+        if (history.state?.media == null) lightbox.close()
+      }
     }
     return
   }
@@ -624,20 +631,6 @@ export function setup() {
   document.addEventListener('focusin', prepareStudio)
   document.addEventListener('pointerover', prepareStudio)
   document.addEventListener('click', onClick) // delegated: dynamically added triggers work
-  document.addEventListener(
-    'pointerdown',
-    () => {
-      lastInput = 'pointer'
-    },
-    true,
-  )
-  document.addEventListener(
-    'keydown',
-    (event) => {
-      if (!event.metaKey && !event.ctrlKey && !event.altKey) lastInput = 'keyboard'
-    },
-    true,
-  )
   document.addEventListener('keydown', function closeOnUnhandledEscape(event) {
     if (event.key === 'Escape' && active && stage.open && !event.defaultPrevented && !event.isComposing) {
       event.preventDefault()

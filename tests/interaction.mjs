@@ -142,7 +142,7 @@ try {
   }
   for (mode of ['limited', 'busy']) {
     await p.click('[data-ai]')
-    await wait(p, '[data-message]', mode === 'limited' ? 'again at' : 'couldn’t')
+    await wait(p, '[data-message]', mode === 'limited' ? 'again at' : 'Retry or describe one change')
     assert.equal((await stored(p)).shoes, 'Trainers')
     assert.equal(await p.inputValue('textarea'), ask)
   }

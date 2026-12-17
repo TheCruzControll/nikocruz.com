@@ -46,7 +46,7 @@ function Tools() {
 function EditLink() {
   return (
     <Button asChild>
-      <a href="/edit" id="owner-edit" aria-label="Edit this page" title="Edit this page">
+      <a href="/edit" id="owner-edit" aria-label="Edit this page">
         <Pencil aria-hidden="true" />
         <span>Edit</span>
       </a>
@@ -180,6 +180,7 @@ function Chat() {
             hidden
           >
             <ArrowDown aria-hidden="true" />
+            Latest
           </Button>
           <div className="visit-actions flex items-center justify-between" hidden>
             <Button variant="ghost" size="sm">

@@ -72,7 +72,7 @@ const paths = {
 const icon = (k) =>
   `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="${paths[k]}"/></svg>`
 const tool = (k, name, attr = 'data-' + k) =>
-  `<button ${attr} title="${name}" aria-label="${name}">${icon(k)}</button>`
+  `<button ${attr} data-hint aria-label="${name}">${icon(k)}</button>`
 const fields = {
   headSize: 'Size', eyeset:'Eyes', head:'Species',
   cheeks: 'Width',
@@ -421,9 +421,11 @@ export function mount(host, { home, close, resume }) {
   }
   function replay(event){
     const description=view.encounter(event)
+    const caption=$('[data-reaction]')
     for(const b of all('[data-replay]'))b.setAttribute('aria-pressed',String(event===b.dataset.replay))
-    if($('[data-reaction]'))$('[data-reaction]').textContent=description
-    else status(description)
+    if (!caption) return status(description)
+    caption.textContent = description
+    caption.scrollIntoView({ block: 'nearest', behavior: 'instant' })
   }
   function showTab(key, focus = false, inspect = '') {
     inspectedPart=inspect
@@ -492,13 +494,17 @@ export function mount(host, { home, close, resume }) {
       ? 'Shared · ' + remaining(own.expires)
       : full() || (shared && blocked)
         ? unavailable
-        : shared ? 'Everyone · ' + lifetime(hill.ttl) : 'Only you · This tab'
+        : shared ? 'Will share for ' + lifetime(hill.ttl) : 'Only you · This tab'
     $('[data-restore]').hidden = !own || same(own.recipe, r)
     $('[data-remove]').hidden = !mine()
     $('[data-remove]').disabled = busy || (!!own && !mine()?.private && (!hill.online || hill.paused))
     $('[data-remove]').textContent = mine()?.private && own ? 'Remove private' : 'Remove'
-    $('[data-undo]').disabled = busy || !prev.length
-    $('[data-redo]').disabled = busy || !next.length
+    const undo = $('[data-undo]'), redo = $('[data-redo]')
+    const focus = document.activeElement
+    undo.disabled = busy || !prev.length
+    redo.disabled = busy || !next.length
+    if (focus === undo && undo.disabled && !redo.disabled) redo.focus({ preventScroll: true })
+    if (focus === redo && redo.disabled && !undo.disabled) undo.focus({ preventScroll: true })
     for (const el of all(
       '[data-back],[data-cancel],[data-shuffle],[data-reset],[data-restore],[data-edit-ai],[name=name]',
     ))
@@ -516,6 +522,7 @@ export function mount(host, { home, close, resume }) {
     $('[data-demo]').hidden = !hill.ready || !noModels
     const local=localTurn(prompt.value,{draft:r})
     const immediate=local.history || local.notice || local.operations?.[0]?.op==='ask'
+    if (request && document.activeElement === $('[data-ai]')) $('[data-manual]').focus({ preventScroll: true })
     $('[data-ai]').disabled = !!request || !prompt.value.trim() || (!immediate && (noModels || full()))
     $('[data-ai]').innerHTML = request ? 'Working…' : (retry?'Retry ':'Generate ') + icon('send')
     for(const b of all('[data-answer]'))b.hidden=!clarifying
@@ -612,6 +619,9 @@ export function mount(host, { home, close, resume }) {
       if (!closed && ac === request) {
         notice = error.message
         retry = true
+        if (document.activeElement === document.body || document.activeElement === root.closest('dialog') ||
+            document.activeElement === $('[data-manual]'))
+          prompt.focus({ preventScroll: true })
         if (error.code === 'unavailable') refresh()
       }
     } finally {
@@ -691,7 +701,9 @@ export function mount(host, { home, close, resume }) {
     }
     if (e.target.closest('[data-village]')) {
       persist.checked = false
+      const previous = r.name
       edit({ ...villageLook })
+      status('Replaced ' + previous + ' with Classic Niko. Undo to restore.')
       availability()
       view.gesture('wave')
     }
@@ -809,6 +821,12 @@ export function mount(host, { home, close, resume }) {
     availability()
   }
   const help = $('[data-help]')
+  const placeTip = new ResizeObserver(() => {
+    const tip = $('#persist-tip')
+    if (tip.offsetWidth) tip.style.setProperty('--arrow', help.offsetLeft + help.offsetWidth / 2 - tip.offsetLeft + 'px')
+  })
+  placeTip.observe($('#persist-tip'))
+  placeTip.observe($('.release'))
   help.onmousedown = e => {
     if (document.activeElement === help) e.preventDefault()
   }
@@ -895,6 +913,7 @@ export function mount(host, { home, close, resume }) {
     events.removeEventListener('change', availability)
     window.removeEventListener('online', refresh)
     if (!document.querySelector('#top .neighbors')) end()
+    placeTip.disconnect()
     view.dispose()
   }
 }

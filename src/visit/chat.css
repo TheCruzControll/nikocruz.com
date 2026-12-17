@@ -1,4 +1,4 @@
-:root[data-chat='side'] {
+:root {
   --sidebar-width: clamp(324px, 30vw, 448px);
 }
 :root[data-chat='side'] body {
@@ -57,6 +57,7 @@
   color: var(--foreground);
   border-left: 1px solid var(--border);
   background: var(--card);
+  --ring: var(--focus);
 }
 #visitor-chat .ask-head {
   flex-shrink: 0;
@@ -114,9 +115,7 @@
   background: transparent;
   box-shadow: none;
 }
-#visitor-chat .ideas button:hover {
-  background-color: var(--muted);
-}
+
 #visitor-chat .ideas svg {
   color: #46694b;
   flex-shrink: 0;
@@ -148,11 +147,20 @@
   margin: 12px 0 0 10px;
 }
 #visitor-chat .latest {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: calc(100% + 6px);
-  box-shadow: 0 2px 8px #18241424;
+  align-self: center;
+  width: auto;
+  padding: 0 14px;
+  height: 40px;
+  box-shadow: 0 2px 8px #1824140d;
+}
+#visitor-chat .ask-retry {
+  color: var(--muted-foreground);
+  align-self: end;
+  padding-inline: 8px;
+  border-radius: 10px;
+  min-height: 40px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 #visitor-chat textarea {
   display: block;
@@ -169,14 +177,14 @@
   resize: none;
 }
 #visitor-chat textarea:focus {
-  outline: 2px solid var(--ring);
+  outline: 2px solid var(--focus);
   outline-offset: 1px;
   box-shadow: none;
 }
 #visitor-chat button:focus-visible,
 #visitor-chat a:focus-visible,
 #visitor-chat input:focus-visible {
-  outline: 2px solid var(--ring);
+  outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 #visitor-chat form button[data-busy] .lucide-arrow-up,
@@ -207,9 +215,15 @@
   content: '↳';
   color: #53735b;
 }
-#visitor-chat .follow-ups button:hover {
-  background: var(--secondary);
-  color: var(--foreground);
+@media (hover: hover) and (pointer: fine) {
+  #visitor-chat :is(.ideas, .follow-ups) button:hover,
+  #visitor-chat .ask-retry:enabled:hover {
+    background: var(--secondary);
+    color: var(--foreground);
+  }
+  #visitor-chat .follow-ups button:hover::before {
+    transform: translateX(3px);
+  }
 }
 #visitor-chat .from-notes {
   display: block;
@@ -221,40 +235,41 @@
   overflow: hidden;
   overscroll-behavior: none;
 }
-:root[data-chat='full'] #visitor-chat {
-  width: 100%;
-  border: 0;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
-    env(safe-area-inset-left);
-}
-:root[data-chat='full'] .ask-head {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  gap: 4px;
-  padding: 6px 8px;
-}
-:root[data-chat='full'] #visitor-chat :is(.ask-head img, .ask-close .lucide-x) {
-  display: none;
-}
-:root[data-chat='full'] #visitor-chat .ask-clear[hidden] + .ask-close,
-:root[data-chat='full'] #visitor-chat .ask-close {
-  order: -1;
-  margin: 0;
-  padding-inline: 6px;
-  gap: 5px;
-  width: fit-content;
-  height: 44px;
-  font-size: 15px;
-}
-:root[data-chat='full']
+@media (max-width: 959px) {
+  #visitor-chat {
+    width: 100%;
+    border: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+      env(safe-area-inset-left);
+  }
+  #visitor-chat .ask-head {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 4px;
+    padding: 6px 8px;
+  }
+  #visitor-chat :is(.ask-head img, .ask-close .lucide-x) {
+    display: none;
+  }
+  #visitor-chat .ask-clear[hidden] + .ask-close,
+  #visitor-chat .ask-close {
+    order: -1;
+    margin: 0;
+    padding-inline: 6px;
+    gap: 5px;
+    width: fit-content;
+    height: 44px;
+    font-size: 15px;
+  }
   #visitor-chat
-  :is(.ask-close span, .ask-close .lucide-arrow-left, .view-page) {
-  display: inline-flex;
-}
-:root[data-chat='full'] #visitor-chat .visit-actions button {
-  min-height: 38px;
-  padding: 0 7px;
-  font-size: 13px;
+    :is(.ask-close span, .ask-close .lucide-arrow-left, .view-page) {
+    display: inline-flex;
+  }
+  #visitor-chat .visit-actions button {
+    min-height: 38px;
+    padding: 0 7px;
+    font-size: 13px;
+  }
 }
 @media (max-width: 355px) {
   #visitor-chat .visit-actions svg {
@@ -286,5 +301,58 @@
   #visitor-chat .ideas > div:last-child {
     display: grid;
     grid-template-columns: 1fr 1fr;
+  }
+}
+
+#visitor-chat {
+  --travel: min(20vw, 72px);
+}
+@media (max-width: 959px) {
+  #visitor-chat {
+    --travel: 100%;
+  }
+}
+#visitor-chat button {
+  touch-action: manipulation;
+  transition: color 130ms ease, background-color 130ms ease, scale 100ms var(--ease-out);
+}
+#visitor-chat button:enabled:active {
+  transition-duration: 100ms;
+  scale: .97;
+}
+#visitor-chat .follow-ups button::before {
+  transition: transform 160ms var(--ease-out);
+}
+#visitor-chat .ask-status:not(:empty) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#visitor-chat .ask-status:not(:empty)::before {
+  content: '';
+  width: 18px;
+  height: 18px;
+  flex: none;
+  background: url('/bloom.svg') center / contain no-repeat;
+  animation: waiting-flower 1.8s linear infinite;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-paused], [data-keyboard]) #visitor-chat {
+    transition:
+      transform 260ms var(--ease-drawer),
+      opacity 180ms ease-out,
+      display 260ms allow-discrete;
+  }
+  :root:not([data-paused], [data-keyboard]) #visitor-chat[hidden] {
+    opacity: 0;
+    transform: translateX(var(--travel));
+    transition-duration: 210ms, 155ms, 210ms;
+    pointer-events: none;
+  }
+  @starting-style {
+    :root:not([data-paused], [data-keyboard]) #visitor-chat:not([hidden]) {
+      opacity: 0;
+      transform: translateX(var(--travel));
+    }
   }
 }

@@ -48,6 +48,9 @@ try {
     await snap('home')
     await open()
     await page.waitForSelector('#visitor-chat:not([hidden])')
+    await page.locator('#visitor-chat').evaluate(el =>
+      Promise.allSettled(el.getAnimations().map(a => a.finished)),
+    )
     await snap('ask')
     const input = page.locator('#visitor-chat textarea')
     const full = width < 960
@@ -275,6 +278,7 @@ try {
     assert.equal(await paper(), '')
     assert.equal(await page.locator('.visit-actions').isVisible(), false)
     assert.match(await ask('What was Boris?'), /Discord/)
+    assert.match(await page.locator('.from-notes').last().innerText(), /limit reached/)
     assert.match(await ask('What is Little Guy Studio?'), /character builder/)
     assert.equal(await page.locator('.guide .from-notes').count(), 4)
     assert.match(await ask('Ask something unusual'), /I don’t know/)
@@ -288,6 +292,15 @@ try {
     await page.getByRole('button', { name: 'Stop', exact: true }).click()
     await page.getByRole('button', { name: 'Send question' }).waitFor()
     assert.equal(await page.locator('.guide').count(), beforeStop)
+    assert.equal(await input.inputValue(), 'What did Niko build at Blend?')
+    assert.match(await page.innerText('.ask-retry'), /Stopped/)
+    await input.fill('A different draft')
+    await page.click('.ask-retry')
+    await page.waitForFunction(n => document.querySelectorAll('.guide').length > n, beforeStop)
+    assert.match(await page.locator('.guide').last().innerText(), /home insurance/)
+    assert.equal(await input.inputValue(), 'A different draft')
+    await clear.click()
+    assert.equal(await page.locator('.ask-retry').count(), 0)
     await page.click('.ask-close')
     await page.waitForFunction(() => !history.state?.visitorChat)
     await page.locator('nav a[href="/about"]').click()

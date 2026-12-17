@@ -359,6 +359,34 @@ for (const vp of [DESKTOP, PHONE]) {
       }
     })
 
+    it('project headings open case studies and experiment headings return focus on Escape', async () => {
+      const s = await session(vp)
+      const { page } = s
+      try {
+        await open(page, '/projects')
+        for (const [id, slug] of [['studio','little-guy-studio'], ['home','nikocruz'], ['coach','performance-coach']]) {
+          const heading = page.locator('#' + id + ' h2 a')
+          const path = '/projects/' + slug
+          assert.equal(await heading.getAttribute('href'), path)
+          await press(heading, vp)
+          await page.waitForURL(url => url.pathname === path)
+          await page.goBack()
+        }
+        await open(page, '/playground')
+        for (const id of ['letters', 'studio']) {
+          const heading = page.locator('#' + id + ' h2 a')
+          await press(heading, vp)
+          await until(() => dialogOpen(page), 'experiment from heading')
+          await page.keyboard.press('Escape')
+          await until(closedTo(page, '/playground'), 'experiment returns')
+          await until(() => heading.evaluate(a => a === document.activeElement), 'focus returns to heading')
+        }
+        clean(s.errors)
+      } finally {
+        await s.close()
+      }
+    })
+
     it('/projects sidebar: jumps, underline, clearance, scroll follows', async () => {
       const s = await session(vp)
       try {
@@ -443,6 +471,10 @@ for (const vp of [DESKTOP, PHONE]) {
           'zoomed still loads',
           10000,
         )
+        for (const key of ['Tab', 'Shift+Tab']) {
+          await page.keyboard.press(key)
+          assert.ok(await page.locator('.showcase-lightbox__close').evaluate(el => el === document.activeElement))
+        }
         await page.keyboard.press('Escape')
         await until(async () => !(await lightboxOpen(page)), 'Escape closes the lightbox')
         await until(
@@ -640,7 +672,7 @@ describe('reduced motion', () => {
         const result = await s.page.evaluate(() => ({
           panel: document.querySelector('dialog.showcase .showcase__panel').getAnimations().length,
           backdrop: getComputedStyle(document.querySelector('dialog.showcase'), '::backdrop')
-            .animationName,
+            .transitionDuration,
         }))
         clean(s.errors)
         return result
@@ -648,9 +680,9 @@ describe('reduced motion', () => {
         await s.close()
       }
     }
-    assert.deepEqual(await motion(true), { panel: 0, backdrop: 'none' })
+    assert.deepEqual(await motion(true), { panel: 0, backdrop: '0s' })
     const standard = await motion(false)
-    assert.equal(standard.backdrop, 'showcase-fade')
+    assert.equal(standard.backdrop, '0.2s')
     // Timing-sensitive: the 220 ms FLIP must still be running when the probe reads it.
     assert.ok(standard.panel > 0, 'the FLIP runs when motion is allowed')
   })

@@ -21,13 +21,19 @@ export function startEdition() {
     const tools = header.querySelector('.page-tools')
     if (!document.body.classList.contains('page-404')) watchOwner(tools)
     const link = tools.querySelector('#ask-niko')
+    const chat = () => import('./visit/chat.mjs')
+    const prepare = () => chat().catch(() => {})
+    for (const type of ['pointerenter', 'focus', 'pointerdown'])
+      link.addEventListener(type, prepare, { once: true })
     link.onclick = async () => {
       link.disabled = true
+      link.setAttribute('aria-busy', 'true')
       try {
-        ;(await import('./visit/chat.mjs')).openChat(link, view)
+        ;(await chat()).openChat(link, view)
       } catch {
         link.title = 'Could not open. Try again.'
       } finally {
+        link.removeAttribute('aria-busy')
         link.disabled = false
       }
     }
@@ -120,11 +126,12 @@ export function startEdition() {
         node.className = 'example-work'
         node.tabIndex = -1
         node.innerHTML =
-          '<a data-window><img loading="lazy" width="1200" height="800" alt=""></a><div class="under"><div><h2></h2><p></p></div><div class="related"><a class="text-link">Visit ↗</a></div></div>'
+          '<a data-window><img loading="lazy" width="1200" height="800" alt=""></a><div class="under"><div><h2><a></a></h2><p></p></div><div class="related"><a class="text-link">Visit ↗</a></div></div>'
       }
-      if (item.title) node.querySelector('h2').textContent = item.title
+      const heading = node.querySelector('h2 a')
+      if (item.title) heading.textContent = item.title
       if (item.description != null) node.querySelector('p').textContent = item.description
-      const title = node.querySelector('h2').textContent
+      const title = heading.textContent
       const image = node.querySelector('img')
       if (item.image) {
         image.removeAttribute('srcset')
@@ -135,6 +142,8 @@ export function startEdition() {
       }
       if (item.alt || item.image) image.alt = item.alt || title
       if (item.link) {
+        heading.removeAttribute('data-experiment')
+        heading.href = item.link
         const open = node.querySelector('[data-window]')
         const anchor = document.createElement('a')
         anchor.setAttribute('data-window', '')

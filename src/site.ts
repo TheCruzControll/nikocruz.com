@@ -1,6 +1,7 @@
 import { startEdition } from './edition.mjs'
 
 import './ui.css'
+import './hints'
 import './showcase.css'
 import { setup } from './showcase.mjs'
 import { kineticType } from './kinetic'
@@ -85,6 +86,7 @@ function contactPage(clearing: HTMLElement) {
     try {
       await navigator.clipboard.writeText(address.textContent!.trim())
       status.textContent = 'Copied!'
+      copyResult.classList.add('sr')
       copyResult.textContent = 'Email address copied.'
       if (event.detail) {
         wave(1)
@@ -97,15 +99,17 @@ function contactPage(clearing: HTMLElement) {
       selection?.removeAllRanges()
       selection?.addRange(range)
       status.textContent = 'Selected'
+      copyResult.classList.remove('sr')
       copyResult.textContent = 'Email address selected. Use your device’s copy command.'
     }
     copy.classList.add('copied')
     clearTimeout(reset)
     reset = window.setTimeout(() => {
       status.textContent = 'Copy'
+      copyResult.classList.add('sr')
       copyResult.textContent = ''
       copy.classList.remove('copied')
-    }, 2100)
+    }, copyResult.classList.contains('sr') ? 2100 : 5100)
   }
 }
 const clearing = select('.clearing')

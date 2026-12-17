@@ -84,9 +84,10 @@ function play(key) {
 const studioLink = `<a class="text-link" href="/playground/little-guy-studio" data-experiment="studio">Try it <span aria-hidden="true">↗</span></a>`
 function card(key, lab = false) {
   const p = projects[key]
+  const target = lab ? `href="/playground/${p.link}" data-experiment="${key}"` : `href="/projects/${p.case}"`
   return `<section id="${key}" tabindex="-1" class="example-work">
   ${p.link ? play(key) : shot(p.image, p.alt)}
-  <div class="under"><div><h2>${p.name}</h2><p>${p.hint}</p></div>
+  <div class="under"><div><h2><a ${target}>${p.name}</a></h2><p>${p.hint}</p></div>
   ${lab ? '' : `<div class="related">${key === 'coach' ? coachLink : key === 'studio' ? studioLink : ''}<a class="text-link" href="/projects/${p.case}">Read case study <span aria-hidden="true">→</span></a></div>`}</div>
  </section>`
 }
@@ -96,7 +97,10 @@ function selection(lab) {
   return `<div class="collection grid"><aside data-index aria-label="${lab ? 'Experiments' : 'Projects'}">${keys.map((k) => `<a href="#${k}">${projects[k].name}</a>`).join('')}</aside><div class="items">${keys.map((k) => card(k, lab)).join('')}${lab ? '' : `<p class="endnote">${later}</p>`}</div></div>`
 }
 function intro(route) {
-  const [title, sub] = pages[route]
+  const [title, description] = pages[route]
+  const sub = route === '404'
+    ? description.replace('Playground', '<a class="hill-link" href="/playground">Playground</a>')
+    : description
   return `<div class="opening grid"><div class="lead"><span class="eyebrow">${route === '404' ? '404' : names[route.split('/')[0]]}</span><h1>${title}</h1><p>${sub}</p>
  ${route === 'about' ? `<p>On the <a class="hill-link" href="/">homepage</a>, I’m the one in denim. Boh Boh the calico and Yuzu the tabby are my cats.</p><a class="text-link" href="/contact">Say hello →</a>` : ''}
 

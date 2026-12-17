@@ -158,6 +158,7 @@ function navigation(button, container, input, onClose) {
     }
   }
   function open() {
+    container.inert = false
     container.hidden = false
     button.setAttribute('aria-expanded', 'true')
     layout()
@@ -166,6 +167,7 @@ function navigation(button, container, input, onClose) {
   function close(restoreFocus = true) {
     if (container.hidden) return
     onClose()
+    container.inert = true
     container.hidden = true
     button.setAttribute('aria-expanded', 'false')
     layout()
@@ -253,6 +255,15 @@ export function openChat(button, view) {
       if (!pending) input.form.requestSubmit()
     }
   }
+  function arrive(element) {
+    const root = document.documentElement
+    if (root.hasAttribute('data-paused') || (!following && element !== log.lastElementChild)) return
+    const start = root.hasAttribute('data-keyboard') ? {} : { transform: 'translateY(6px)' }
+    element.animate([{ opacity: 0, ...start }, { opacity: 1, transform: 'none' }], {
+      duration: 170,
+      easing: getComputedStyle(root).getPropertyValue('--ease-out').trim(),
+    })
+  }
   function say(text, from = 'guide', source, url) {
     suggestions.hidden = true
     clear.hidden = false
@@ -265,6 +276,7 @@ export function openChat(button, view) {
       a.hidden = false
     } else a?.remove()
     log.append(line)
+    arrive(line)
     if (log.childElementCount > 40) log.firstChild.remove()
     if (following || from === 'question') bottom()
   }
@@ -282,21 +294,61 @@ export function openChat(button, view) {
       suggestions.append(button)
     }
     suggestions.hidden = false
+    arrive(suggestions)
     if (following) bottom()
   }
+  function idle() {
+    pending = null
+    for (const button of log.querySelectorAll('.ask-retry')) button.disabled = false
+    if (document.activeElement === send) input.focus({ preventScroll: true })
+    delete send.dataset.busy
+    send.setAttribute('aria-label', 'Send question')
+    status.textContent = ''
+    composer()
+  }
+  function cancel(restore = false) {
+    if (!pending) return
+    pending.abort()
+    if (restore) {
+      const question = log.lastElementChild
+      const text = question.querySelector('p').textContent
+      const retry = document.createElement('button')
+      retry.type = 'button'
+      retry.className = 'ask-retry'
+      retry.textContent = 'Stopped · Retry'
+      retry.onclick = () => {
+        if (pending) return
+        const draft = input.value
+        ask(text)
+        if (draft !== text) {
+          input.value = draft
+          composer()
+        }
+      }
+      question.querySelector('[data-slot=bubble]').append(retry)
+      if (!input.value) input.value = text
+      if (following) bottom()
+    }
+    idle()
+  }
   clear.onclick = () => {
-    pending?.abort()
+    cancel()
+    status.textContent = ''
     log.replaceChildren()
     clear.hidden = suggestions.hidden = true
     $('.ideas').hidden = false
     input.value = context = previousProp = ''
     last = 'none'
     composer()
-    scroll.scrollTop = 0
+    following = true
+    latest.hidden = true
+    scroll.scrollTop = lastTop = 0
+    arrive($('.ideas'))
     input.focus({ preventScroll: true })
   }
   function reset(all) {
-    pending?.abort()
+    cancel()
+    status.textContent = ''
     const entries = all ? edits.splice(0).reverse() : edits.splice(-1)
     for (const entry of entries) {
       for (const undo of entry.reverse.slice().reverse()) undo()
@@ -311,6 +363,9 @@ export function openChat(button, view) {
   actions.lastElementChild.onclick = () => reset(true)
   async function ask(text) {
     if (pending || !text) return
+    if (document.activeElement === send || document.activeElement === document.body)
+      input.focus({ preventScroll: true })
+    status.textContent = ''
     input.value = ''
     composer()
     $('.ideas').hidden = true
@@ -330,12 +385,16 @@ export function openChat(button, view) {
         return say(card[0], 'guide', card[1], card[2])
       }
     }
-    const controller = (pending = new AbortController())
+    const controller = new AbortController()
+    pending = controller
     send.disabled = false
     send.dataset.busy = 'true'
+    if (document.activeElement?.matches('.ask-retry')) scroll.focus({ preventScroll: true })
+    for (const button of log.querySelectorAll('.ask-retry')) button.disabled = true
     send.setAttribute('aria-label', 'Stop')
     try {
       let response
+      let fallback = ''
       const useAI = canAnswer(text, match, context)
       if (useAI) {
         try {
@@ -353,10 +412,11 @@ export function openChat(button, view) {
             if (res.ok) {
               const data = await res.json()
               if (validReply(data, answers)) response = data
-            }
+            } else if (res.status === 429) fallback = 'AI limit reached'
+            if (!response && !fallback) fallback = 'AI unavailable'
           }
         } catch {
-          /* The local guide still works when inference is unavailable. */
+          fallback = 'Connection interrupted'
         }
       }
       if (controller.signal.aborted) return
@@ -375,7 +435,7 @@ export function openChat(button, view) {
         if (useAI && !response) {
           const label = document.createElement('small')
           label.className = 'from-notes'
-          label.textContent = 'From Niko’s notes'
+          label.textContent = fallback ? fallback + ' · From Niko’s notes' : 'From Niko’s notes'
           log.lastElementChild.querySelector('p').after(label)
         }
         return suggest(topic, previous)
@@ -414,11 +474,7 @@ export function openChat(button, view) {
           '/',
         )
     } finally {
-      status.textContent = ''
-      pending = null
-      composer()
-      delete send.dataset.busy
-      send.setAttribute('aria-label', 'Send question')
+      if (pending === controller) idle()
     }
   }
   for (const chip of container.querySelectorAll('.ideas button')) {
@@ -433,12 +489,13 @@ export function openChat(button, view) {
   send.onclick = (e) => {
     if (pending) {
       e.preventDefault()
-      pending.abort()
+      cancel(true)
+      input.focus({ preventScroll: true })
     }
   }
   $('form').onsubmit = (e) => {
     e.preventDefault()
     ask(input.value.trim())
   }
-  navigation(button, container, input, () => pending?.abort())
+  navigation(button, container, input, () => cancel(true))
 }

@@ -23,21 +23,17 @@
 }
 
 .showcase-lightbox::backdrop {
-  background: rgb(248 248 244 / 0.96);
+  background: var(--paper);
 }
 
-.showcase[open]::backdrop,
-.showcase-lightbox[open]::backdrop {
-  animation: showcase-fade 220ms cubic-bezier(0.23, 1, 0.32, 1) both;
+:root:not([data-keyboard], [data-paused]) :is(.showcase, .showcase-lightbox)[open]::backdrop {
+  transition: opacity 200ms var(--ease-out);
 }
-
-@keyframes showcase-fade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+:is(.showcase, .showcase-lightbox)[data-closing]::backdrop {
+  opacity: 0;
+}
+@starting-style {
+  :is(.showcase, .showcase-lightbox)[open]::backdrop { opacity: 0; }
 }
 
 /* ---------- Experiment stage ---------- */
@@ -96,14 +92,16 @@
   background: none;
   color: inherit;
   font: inherit;
+  transition: background-color 140ms ease, scale 100ms var(--ease-out);
   font-size: 26px;
   line-height: 1;
   cursor: pointer;
 }
 
-.showcase__close:hover,
-.showcase-lightbox__close:hover {
-  background: rgb(31 29 24 / 0.06);
+@media (hover: hover) and (pointer: fine) {
+  :is(.showcase__close, .showcase-lightbox__close):hover {
+    background: rgb(31 29 24 / 0.07);
+  }
 }
 
 /* The host below the header: fills the remaining height and scrolls on its own. */
@@ -144,6 +142,7 @@
   height: 96px;
   margin: auto;
   border-radius: 50%;
+  animation: waiting-flower 1.8s linear infinite;
   background: #f8f8f4 url('/bloom.svg') center/48% no-repeat;
   box-shadow: 0 2px 12px #394d2014;
 }
@@ -168,6 +167,9 @@
 
 .showcase-lightbox__img {
   display: block;
+  transform-origin: top left;
+  border-radius: 4px;
+  box-shadow: 0 12px 42px #1e271620, 0 0 0 1px #26311b12;
   width: auto;
   max-width: min(100%, 1200px);
   height: auto;
@@ -219,7 +221,7 @@
 .showcase__close:focus-visible,
 .showcase-lightbox__close:focus-visible,
 :where([data-zoom]):focus-visible {
-  outline: 2px solid currentColor;
+  outline: 2px solid var(--focus);
   outline-offset: 3px;
 }
 .showcase__close:focus-visible {
