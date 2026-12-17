@@ -144,13 +144,20 @@ for (const file of files) {
   const url = 'https://nikocruz.com/' + (path === 'index' ? '' : path)
   const title = path === 'index' ? 'Niko Cruz — Software engineer' : names[path] + ' · Niko Cruz'
   const summary = pages[path]?.[1] || description
+  const links = index.map((key) => {
+    const current = key === section
+    const line = current ? '<span class="section-line" aria-hidden="true"></span>' : ''
+    return `<a href="/${key}"${current ? ' aria-current="page"' : ''}>${names[key]}${line}</a>`
+  })
   const nav = `<header class="main-head"><a class="mark" aria-label="Niko Cruz, home" href="/"><img src="/bloom.svg" width="44" height="44" alt=""><span>Niko Cruz</span></a>
- <nav aria-label="Main">${index.map((k) => `<a href="/${k}" ${k === section ? 'aria-current="page"' : ''}>${names[k]}</a>`).join('')}</nav>
+ <nav aria-label="Main">${links.join('')}</nav>
  ${['index', 'contact'].includes(section) ? fragment('wind') : ''}</header>`
+  // Opt in before external styles load so a fast Back can capture both pages.
+  const transition = frame ? '' : '<style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>'
   const content = `<!doctype html>
 <html lang="en" class="${frame ? '' : 'sans'}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title}</title>
+<title>${title}</title>${transition}
 <meta name="theme-color" content="#f8f8f4"><meta name="description" content="${summary}">
 ${path === '404' ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${url}">`}<link rel="icon" href="/bloom.svg" type="image/svg+xml">
 <meta property="og:title" content="${title}"><meta property="og:type" content="website"><meta property="og:url" content="${url}">

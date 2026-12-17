@@ -54,6 +54,13 @@ function syncMotion() {
 }
 onMotionChange(syncMotion)
 window.addEventListener('pageshow', syncMotion)
+window.addEventListener('pageswap', ({ viewTransition }) => {
+  if (!viewTransition) return
+  // The outgoing snapshot's ready promise rejects when the document is hidden or skipped.
+  viewTransition.ready.catch(() => {})
+  if (paused || root.matches('[data-keyboard], [data-chat]') || document.querySelector('dialog[open]'))
+    viewTransition.skipTransition()
+})
 window.addEventListener('storage', (e) => {
   if (e.key === preference) syncMotion()
 })

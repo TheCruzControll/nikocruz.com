@@ -538,6 +538,55 @@ for (const vp of [DESKTOP, PHONE]) {
   })
 }
 
+function recordPageChange() {
+  window.addEventListener('pagereveal', async ({ viewTransition }) => {
+    if (!viewTransition) {
+      window.pageChange = { animated: false }
+      return
+    }
+    await viewTransition.ready
+    const effects = document.getAnimations().map((animation) => animation.effect)
+    const line = effects.find((effect) => effect.pseudoElement === '::view-transition-group(section-line)')
+    const positions = line?.getKeyframes().map((frame) => frame.transform)
+    const result = {
+      animated: effects.some((effect) => effect.pseudoElement === '::view-transition-new(root)'),
+      moved: positions?.[0] !== positions?.at(-1),
+      headerTop: document.querySelector('.main-head').getBoundingClientRect().top,
+    }
+    await viewTransition.finished
+    window.pageChange = result
+  })
+}
+
+describe('page transitions', () => {
+  for (const vp of [DESKTOP, PHONE]) {
+    it(`${label(vp)}: navigation moves the underline and respects keyboard, pause and reduced motion`, async () => {
+      const { page, errors, close } = await session(vp, { init: [recordPageChange] })
+      try {
+        await open(page, '/about')
+        const navigate = async (path, keyboard = false) => {
+          const link = page.locator(`.main-head a[href="${path}"]`)
+          if (keyboard) await link.press('Enter')
+          else await press(link, vp)
+          await page.waitForURL((url) => url.pathname === path)
+          await page.waitForFunction(() => window.pageChange)
+          return page.evaluate(() => window.pageChange)
+        }
+        assert.deepEqual(await navigate('/projects'), { animated: true, moved: true, headerTop: 0 })
+        assert.deepEqual(await navigate('/playground', true), { animated: false })
+        await page.emulateMedia({ reducedMotion: 'reduce' })
+        assert.deepEqual(await navigate('/contact'), { animated: false })
+        await page.emulateMedia({ reducedMotion: 'no-preference' })
+        await press(page.locator('#wind'), vp)
+        assert.deepEqual(await navigate('/about'), { animated: false })
+        clean(errors)
+      } finally {
+        await close()
+      }
+    })
+  }
+})
+
 describe('keyboard', () => {
   it('Enter opens the studio, focus stays in the modal, Escape and Enter on Close return to the trigger', async () => {
     const s = await session(DESKTOP)

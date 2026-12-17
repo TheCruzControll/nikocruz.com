@@ -17,10 +17,48 @@
     var(--grain) var(--pad) 0/24px 24px,
     var(--paper);
 }
-.main-head a[aria-current] {
-  text-decoration: underline;
-  text-underline-offset: 0.33em;
-  text-decoration-thickness: 1px;
+@media (prefers-reduced-motion: no-preference) {
+  .main-head {
+    view-transition-name: masthead;
+  }
+  .section-line {
+    view-transition-name: section-line;
+  }
+  ::view-transition {
+    pointer-events: none;
+    background: var(--paper);
+  }
+  ::view-transition-group(root),
+  ::view-transition-group(masthead),
+  ::view-transition-group(section-line) {
+    animation-duration: 240ms;
+    animation-timing-function: var(--ease-out);
+  }
+  ::view-transition-group(masthead) {
+    z-index: 1;
+  }
+  ::view-transition-group(section-line) {
+    z-index: 2;
+  }
+  ::view-transition-old(masthead),
+  ::view-transition-new(masthead),
+  ::view-transition-old(section-line),
+  ::view-transition-new(section-line) {
+    animation: none;
+  }
+  ::view-transition-old(root) {
+    animation: page-out 200ms ease both;
+  }
+  ::view-transition-new(root) {
+    animation: page-in 240ms var(--ease-drawer) both;
+  }
+}
+@keyframes page-out {
+  to { opacity: .45; transform: translateY(-8px); }
+}
+@keyframes page-in {
+  from { clip-path: ellipse(125% var(--bar) at 50% 0); transform: translateY(10px); }
+  to { clip-path: ellipse(125% 110% at 50% 0); transform: translateY(0); }
 }
 .main-head nav {
   font-size: clamp(14px, 1.15vw, 21px);
@@ -950,14 +988,18 @@ figure {
   position: relative;
   touch-action: manipulation;
 }
+.section-line,
 .main-head nav a:not([aria-current])::after {
-  content: '';
   position: absolute;
   width: 100%;
   left: 0;
   top: calc(50% + .78em);
   height: 1px;
   background-color: currentColor;
+  pointer-events: none;
+}
+.main-head nav a:not([aria-current])::after {
+  content: '';
   transform: scaleX(0);
   transform-origin: left;
   transition: transform 165ms var(--ease-out);
