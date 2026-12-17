@@ -107,6 +107,14 @@ try {
       await p.click('[data-tab=accessories]')
       await p.waitForTimeout(320)
       await shot(p,'categories-'+width)
+      await p.click('[data-pick="Heart frames"]')
+      const visible = await p.locator('.fit-range').evaluate(label => {
+        const area = label.closest('.parts').getBoundingClientRect()
+        const item = document.querySelector('[data-pick="Heart frames"]').getBoundingClientRect()
+        return item.top >= area.top - 1 && label.getBoundingClientRect().bottom <= area.bottom + 1
+      })
+      assert.ok(visible, 'Both the selected frames and Fit directions should be in view')
+      await p.click('[data-part=hat][data-pick=None]')
       const last=p.locator('[data-part=prop]').last()
       await last.scrollIntoViewIfNeeded()
       const clearance=await last.evaluate(el=>document.querySelector('.release').getBoundingClientRect().top-el.getBoundingClientRect().bottom)

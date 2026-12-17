@@ -111,13 +111,14 @@ export function viewer(stage, dragEdit) {
         y=chin*(plume?1.025:.767)
         height=Math.max(plume?2.16:1.62,chin*(plume?2.25:1.76),3.38/ratio)/zoom
       }
-      if(panel==='tops' && canvas.clientHeight >= 200) {
+      if(panel==='tops') {
         y=chin*.75
         height=Math.max(1.16,chin*1.045,1.62/ratio)/zoom
       }
       if(panel==='shoes'||panel==='bottoms'){
-        y=chin*(panel==='shoes'?.22:.395)
-        height=Math.max(panel==='shoes'?.78:1.04,(panel==='shoes'?.98:1.38)/ratio)/zoom
+        const shoes = panel === 'shoes'
+        y=shoes ? .19 : chin*.395
+        height=Math.max(shoes ? .62 : 1.04, (shoes ? 1.06 : 1.38) / ratio) / zoom
       }
     }
     if(act?.event)height=Math.max(height,(act.event==='neighbor'?4.5:3.06)/ratio)

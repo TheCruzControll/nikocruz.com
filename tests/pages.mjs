@@ -359,7 +359,7 @@ for (const vp of [DESKTOP, PHONE]) {
       }
     })
 
-    it('project headings open case studies and experiment headings return focus on Escape', async () => {
+    it('project headings recover focus on Back and experiment headings on Escape', async () => {
       const s = await session(vp)
       const { page } = s
       try {
@@ -371,6 +371,7 @@ for (const vp of [DESKTOP, PHONE]) {
           await press(heading, vp)
           await page.waitForURL(url => url.pathname === path)
           await page.goBack()
+          await until(() => heading.evaluate(a => a === document.activeElement), 'Back returns to ' + id)
         }
         await open(page, '/playground')
         for (const id of ['letters', 'studio']) {

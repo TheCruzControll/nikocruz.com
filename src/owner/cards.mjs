@@ -3,7 +3,7 @@ export const projects = {
     name: 'Little Guy Studio',
     hint: 'Make a neighbor for my cats. Try a new look, pick a personality and see who turns up on the hill.',
     image: 'studio',
-    alt: 'Niko in denim above the six starter portraits in Little Guy Studio',
+    alt: 'Niko in dark denim between Boh Boh and Yuzu in Little Guy Studio',
     case: 'little-guy-studio',
     link: 'little-guy-studio',
   },

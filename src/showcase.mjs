@@ -56,19 +56,18 @@ function previewFor(key) {
 
 // Transform that maps the panel's current box onto `from` (transform-origin: 0 0).
 function boxTransform(to, from) {
-  const sx = from.width / to.width
-  const sy = from.height / to.height
-  const dx = from.left - to.left
-  const dy = from.top - to.top
-  return `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`
+  const scale = Math.min(from.width / to.width, from.height / to.height)
+  const dx = from.left - to.left + (from.width - to.width * scale) / 2
+  const dy = from.top - to.top + (from.height - to.height * scale) / 2
+  return `translate(${dx}px, ${dy}px) scale(${scale})`
 }
 
 function returnToTrigger(node, destination) {
-  const start = getComputedStyle(node).transform
+  const { transform, opacity } = getComputedStyle(node)
   for (const animation of node.getAnimations()) animation.cancel()
   const end = boxTransform(node.getBoundingClientRect(), destination)
   node.closest('dialog').setAttribute('data-closing', '')
-  return node.animate([{ transform: start }, { transform: end }], {
+  return node.animate([{ transform, opacity }, { transform: end, opacity: 0 }], {
     duration: CLOSE_MS,
     easing: EASE,
     fill: 'forwards',
@@ -196,7 +195,7 @@ function openExperiment(key, { origin = null, trigger = null, push = true, resum
   if (from?.width && !skipMotion()) {
     const panel = dialog.querySelector('.showcase__panel')
     const to = panel.getBoundingClientRect()
-    panel.animate([{ transform: boxTransform(to, from) }, { transform: 'none' }], {
+    panel.animate([{ transform: boxTransform(to, from), opacity: 0 }, { transform: 'none', opacity: 1 }], {
       duration: OPEN_MS,
       easing: EASE,
     })
@@ -429,7 +428,7 @@ function sizeImage(dialog, enlarge, point) {
   const width = image.offsetWidth
   dialog.toggleAttribute('data-enlarged', enlarge)
   dialog.querySelector('.showcase-lightbox__zoom').textContent = enlarge ? 'Fit image' : 'Zoom in'
-  image.style.width = enlarge ? width * 2 + 'px' : ''
+  image.style.width = enlarge ? Math.max(width * 2, image.naturalWidth) + 'px' : ''
   viewport.tabIndex = enlarge ? 0 : -1
   if (enlarge) {
     const x = point ? (point.clientX - from.left) / from.width : 0.5
@@ -533,6 +532,21 @@ function openLightbox(zoom, push = true) {
 
 // ---------- Deep links, history and input ----------
 
+function restoreProjectLink() {
+  const { projectLink, ...state } = history.state ?? {}
+  if (!projectLink) return
+  history.replaceState(state, '')
+  const card = document.getElementById(projectLink.card)
+  const link = card?.querySelectorAll('a')[projectLink.index]
+  if (!link || link.href !== projectLink.href) return
+  requestAnimationFrame(() => {
+    const current = document.activeElement
+    if (current !== document.body && current !== link && !current?.matches('.example-work:target')) return
+    restoreScroll(projectLink.scrollY)
+    link.focus({ preventScroll: true })
+  })
+}
+
 function onClick(event) {
   if (event.defaultPrevented || event.button !== 0) return
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return // new tab keeps native behavior
@@ -546,8 +560,21 @@ function onClick(event) {
     return
   }
 
-  const link = event.target.closest('a[data-experiment]')
+  const link = event.target.closest('a')
   if (!link) return
+  if (!link.hasAttribute('data-experiment')) {
+    const card = link.closest('.example-work')
+    if (card?.id && link.origin === location.origin && link.pathname !== location.pathname && !link.target) {
+      const projectLink = {
+        card: card.id,
+        index: [...card.querySelectorAll('a')].indexOf(link),
+        href: link.href,
+        scrollY: window.scrollY,
+      }
+      history.replaceState({ ...history.state, projectLink }, '')
+    }
+    return
+  }
   const meta = EXPERIMENTS[link.dataset.experiment]
   if (!meta || new URL(link.href, location.href).pathname !== meta.path) return
   event.preventDefault()
@@ -678,6 +705,7 @@ export function setup() {
   })
   document.addEventListener('keydown', cycle)
   window.addEventListener('popstate', onPopState)
+  window.addEventListener('pageshow', restoreProjectLink)
 
   setupSidebar()
 

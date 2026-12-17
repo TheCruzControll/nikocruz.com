@@ -60,7 +60,7 @@ const pages = {
 }
 const index = ['projects', 'playground', 'about', 'contact']
 const expand = `<span class="expand"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6m0 6 7-7"/></svg></span>`
-function still(key, alt) {
+function still(key, alt, priority = false) {
   const url = `/work/${key}.webp`
   const image = readFileSync('public' + url)
   // These stills are simple lossy WebP. The VP8 key frame stores its 14-bit dimensions after the sync code.
@@ -72,29 +72,28 @@ function still(key, alt) {
   const sources = existsSync('public' + thumb)
     ? `srcset="${thumb} 688w, ${url} ${width}w" sizes="auto, (max-width: 760px) 92vw, 62vw"`
     : ''
-  return `<img width="${width}" height="${height}" style="--image-ratio:${width}/${height}" src="${url}" alt="${alt}" loading="lazy" ${sources}>`
+  return `<img width="${width}" height="${height}" style="--image-ratio:${width}/${height}" src="${url}" alt="${alt}" ${priority ? 'fetchpriority="high"' : 'loading="lazy"'} ${sources}>`
 }
 function shot(key, alt, extra = '') {
   return `<button data-window data-zoom ${extra} aria-label="Enlarge image of ${alt}">${still(key, alt)}${expand}</button>`
 }
-function play(key) {
+function play(key, priority = false) {
   const p = projects[key]
-  return `<a data-window aria-label="Open ${p.name} full screen" data-experiment="${key}" href="/playground/${p.link}">${still(p.image, p.alt)}${expand}</a>`
+  return `<a data-window aria-label="Open ${p.name} full screen" data-experiment="${key}" href="/playground/${p.link}">${still(p.image, p.alt, priority)}${key === 'studio' ? '<span class="open-studio">Open Studio ↗</span>' : expand}</a>`
 }
 const studioLink = `<a class="text-link" href="/playground/little-guy-studio" data-experiment="studio">Try it <span aria-hidden="true">↗</span></a>`
-function card(key, lab = false) {
+function card(key, lab = false, list = false) {
   const p = projects[key]
   const target = lab ? `href="/playground/${p.link}" data-experiment="${key}"` : `href="/projects/${p.case}"`
-  return `<section id="${key}" tabindex="-1" class="example-work">
-  ${p.link ? play(key) : shot(p.image, p.alt)}
-  <div class="under"><div><h2><a ${target}>${p.name}</a></h2><p>${p.hint}</p></div>
-  ${lab ? '' : `<div class="related">${key === 'coach' ? coachLink : key === 'studio' ? studioLink : ''}<a class="text-link" href="/projects/${p.case}">Read case study <span aria-hidden="true">→</span></a></div>`}</div>
- </section>`
+  const preview = p.link ? play(key, list && key === 'studio') : shot(p.image, p.alt)
+  const details = `<div class="under"><div><h2><a ${target}>${p.name}</a></h2><p>${p.hint}</p></div>
+  ${lab ? '' : `<div class="related">${key === 'coach' ? coachLink : key === 'studio' ? studioLink : ''}<a class="text-link" href="/projects/${p.case}">Read case study <span aria-hidden="true">→</span></a></div>`}</div>`
+  return `<section id="${key}" tabindex="-1" class="example-work">${list ? details + preview : preview + details}</section>`
 }
 const later = 'Curious about an earlier project? Ask me about Boris, my Discord card game, or Dungeon Masters, a shooter I built on my own.'
 function selection(lab) {
   const keys = lab ? ['studio', 'letters'] : ['studio', 'home', 'coach']
-  return `<div class="collection grid"><aside data-index aria-label="${lab ? 'Experiments' : 'Projects'}">${keys.map((k) => `<a href="#${k}">${projects[k].name}</a>`).join('')}</aside><div class="items">${keys.map((k) => card(k, lab)).join('')}${lab ? '' : `<p class="endnote">${later}</p>`}</div></div>`
+  return `<div class="collection grid"><aside data-index aria-label="${lab ? 'Experiments' : 'Projects'}">${keys.map((k) => `<a href="#${k}">${projects[k].name}</a>`).join('')}</aside><div class="items">${keys.map((k) => card(k, lab, true)).join('')}${lab ? '' : `<p class="endnote">${later}</p>`}</div></div>`
 }
 function intro(route) {
   const [title, description] = pages[route]
@@ -109,7 +108,7 @@ function intro(route) {
 const coachLink = '<a class="text-link" href="https://github.com/TheCruzControll/performance-coach#performance-coach">Read the project on GitHub ↗</a>'
 function story(key) {
   const pic = projects[key]
-  return `<article class="case"><div class="finished">${pic.link ? play(key) : shot(pic.image, pic.alt)}
+  return `<article class="case"><div class="finished">${pic.link ? play(key, true) : shot(pic.image, pic.alt)}
  <div class="under">${key === 'coach' ? coachLink : key === 'studio' ? studioLink : '<a class="text-link" href="/">Visit the homepage →</a>'}</div></div>
  ${(stories[key] || []).map(([title, body, figures, mode], i) => `<section class="chapter grid" id="chapter-${i + 1}"><div class="note"><h2>${title}</h2><p>${body}</p></div><div class="plates ${mode || ''}">${figures.map(([file, alt, caption]) => `<figure>${shot(file, alt)}<figcaption>${caption}</figcaption></figure>`).join('')}</div></section>`).join('')}
  <div class="outro">${key === 'coach' ? coachLink : key === 'studio' ? studioLink : '<a class="text-link" href="/playground/grass-letters" data-experiment="letters">Play with Grass Letters ↗</a>'}<a class="text-link" href="/projects">All projects →</a></div></article>`

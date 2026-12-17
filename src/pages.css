@@ -305,6 +305,9 @@ main .example-work {
   scroll-margin-top: var(--showcase-clearance, calc(var(--bar) + 24px));
   outline: 0;
 }
+.items .under {
+  margin: 0 0 1.25em;
+}
 .items .example-work + .example-work {
   margin-top: clamp(80px, 10vw, 220px);
 }
@@ -330,6 +333,25 @@ main .example-work {
   border-radius: 4px;
   background: var(--paper);
 }
+[data-window][data-experiment="studio"] {
+  padding: 0;
+  background: radial-gradient(ellipse, #fffef6, #e1e9d7);
+}
+[data-window][data-experiment="studio"] img {
+  box-shadow: none;
+  border-radius: 0;
+}
+.open-studio {
+  position: absolute;
+  right: clamp(8px, 1.3vw, 20px);
+  top: clamp(8px, 1.3vw, 20px);
+  border-radius: 99px;
+  padding: .64em 1em;
+  background: #fffefa;
+  font: 600 clamp(12px, 1vw, 17px)/1.25 Body, sans-serif;
+  box-shadow: 0 2px 8px #252c1a12;
+  transition: background-color 150ms ease, color 150ms ease;
+}
 [data-window] .expand {
   position: absolute;
   right: 14px;
@@ -349,7 +371,7 @@ main .example-work {
   :root:not([data-paused]) [data-window]:hover img {
     transform: translateY(-3px) scale(1.009);
   }
-  [data-window]:hover .expand {
+  [data-window]:hover :is(.expand, .open-studio) {
     background: #263d20;
     color: white;
   }
@@ -704,6 +726,20 @@ figure {
     top: 28%;
   }
 }
+@media (max-width: 520px) {
+  .plates:is(.trio, .double) {
+    grid-template-columns: 1fr;
+  }
+  .plates.phones [data-window] {
+    padding: 20px;
+  }
+  .plates.phones img {
+    width: auto;
+    height: min(110vw, 52svh);
+    max-width: 100%;
+    object-fit: contain;
+  }
+}
 @media (max-width: 365px) {
   .main-head {
     padding-inline: 3.5%;
@@ -819,8 +855,12 @@ figure {
     gap: 0;
     flex: none;
   }
-  .main-head:has(#wind:not([hidden])) .page-tools {
-    margin-right: 0;
+  .main-head:has(#ask-niko) nav {
+    margin-inline: auto;
+  }
+  .main-head:not(:has(#wind)) .page-tools::before {
+    content: '';
+    width: 34px;
   }
   #ask-niko,
   #owner-edit {
@@ -865,6 +905,7 @@ figure {
     gap: 7px;
     padding-inline: 2px;
   }
+  .main-head:not(:has(#wind)) .page-tools::before,
   .main-head:has(#ask-niko) #wind,
   #ask-niko {
     width: 32px;
@@ -879,6 +920,7 @@ figure {
     gap: clamp(6px, 2vw, 9px);
     font-size: clamp(11.5px, 3.25vw, 14px);
   }
+  .main-head:has(#owner-edit):not(:has(#wind)) .page-tools::before,
   .main-head:has(#owner-edit) :is(#ask-niko, #owner-edit, #wind) {
     width: clamp(28px, 8.7vw, 34px);
   }

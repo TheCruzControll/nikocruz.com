@@ -149,6 +149,10 @@ function navigation(button, container, input, onClose) {
       if (!entry()) history.pushState({ ...history.state, visitorChat: performance.timeOrigin }, '')
       pushed = true
       back.focus({ preventScroll: true })
+      requestAnimationFrame(() => {
+        if (root.dataset.chat === 'full' && document.activeElement === document.body)
+          back.focus({ preventScroll: true })
+      })
       fitKeyboard()
     } else if (!full && savedY !== undefined) {
       for (const el of page) el.inert = false
@@ -326,7 +330,7 @@ export function openChat(button, view) {
       const retry = document.createElement('button')
       retry.type = 'button'
       retry.className = 'ask-retry'
-      retry.textContent = 'Stopped · Retry'
+      retry.innerHTML = 'Stopped · <span>Retry</span>'
       retry.onclick = () => {
         if (pending) return
         const draft = input.value

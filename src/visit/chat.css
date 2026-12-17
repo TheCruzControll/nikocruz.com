@@ -158,7 +158,12 @@
   align-self: end;
   padding-inline: 8px;
   border-radius: 10px;
-  min-height: 40px;
+  min-height: 44px;
+  font-size: 14px;
+}
+#visitor-chat .ask-retry span {
+  color: var(--foreground);
+  font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -308,13 +313,12 @@
   }
 }
 
-#visitor-chat {
-  --travel: min(20vw, 72px);
-}
-@media (max-width: 959px) {
-  #visitor-chat {
-    --travel: 100%;
-    --closed-opacity: 1;
+@media (min-width: 960px) and (prefers-reduced-motion: no-preference) {
+  :root:not([data-paused], [data-keyboard]) body:not(:has(#art, #border)) {
+    transition: margin-right 210ms var(--ease-drawer);
+  }
+  :root[data-chat='side']:not([data-paused], [data-keyboard]) body:not(:has(#art, #border)) {
+    transition-duration: 260ms;
   }
 }
 #visitor-chat button {
@@ -345,19 +349,16 @@
   :root:not([data-paused], [data-keyboard]) #visitor-chat {
     transition:
       transform 260ms var(--ease-drawer),
-      opacity 180ms ease-out,
       display 260ms allow-discrete;
   }
   :root:not([data-paused], [data-keyboard]) #visitor-chat[hidden] {
-    opacity: var(--closed-opacity, 0);
-    transform: translateX(var(--travel));
-    transition-duration: 210ms, 155ms, 210ms;
+    transform: translateX(100%);
+    transition-duration: 210ms;
     pointer-events: none;
   }
   @starting-style {
     :root:not([data-paused], [data-keyboard]) #visitor-chat:not([hidden]) {
-      opacity: var(--closed-opacity, 0);
-      transform: translateX(var(--travel));
+      transform: translateX(100%);
     }
   }
 }

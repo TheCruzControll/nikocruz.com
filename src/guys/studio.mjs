@@ -292,12 +292,15 @@ export function mount(host, { home, close, resume }) {
   }
   prompt.value = typeof saved.prompt === 'string' ? saved.prompt.slice(0, 220) : ''
   if (Number.isFinite(saved.angle)) view.turn(saved.angle)
+  let historyNotice = false
   function status(msg = '') {
+    historyNotice = false
     $('.feedback').textContent = msg
     $('.feedback').hidden = !msg
   }
   const changeLine=(before,key)=>label(key)+' · '+valueText(before,key)+' → '+valueText(r,key)
   function showChanges(before, changes, action = '') {
+    historyNotice = false
     const result = $('.feedback')
     const detail = document.createElement('details')
     const summary = document.createElement('summary')
@@ -394,6 +397,9 @@ export function mount(host, { home, close, resume }) {
   }
   function revealSelection(key) {
     const selected = parts.querySelector('.tiles [data-part="' + key + '"][aria-pressed=true]')
+    const fit = selected?.parentElement.nextElementSibling
+    if (fit?.matches('.scale:not([hidden])') && fit.querySelector('[name=fit]'))
+      fit.scrollIntoView({ block: 'nearest', behavior: 'instant' })
     selected?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
     if(![...traits,'subtype','quirk'].includes(key))return
     const control=parts.querySelector('[name="'+key+'"]')
@@ -420,8 +426,10 @@ export function mount(host, { home, close, resume }) {
       status(action+changeLine(before, changes[0]))
       revealSelection(changes[0])
     }
+    historyNotice = true
   }
   function replay(event){
+    if (historyNotice) status()
     const description=view.encounter(event)
     const caption=$('[data-reaction]')
     for(const b of all('[data-replay]'))b.setAttribute('aria-pressed',String(event===b.dataset.replay))
@@ -430,6 +438,7 @@ export function mount(host, { home, close, resume }) {
     caption.scrollIntoView({ block: 'nearest', behavior: 'instant' })
   }
   function showTab(key, focus = false, inspect = '') {
+    if (historyNotice && key !== tab) status()
     inspectedPart=inspect
     tab = key
     for (const b of all('[data-tab]')) {
@@ -456,6 +465,7 @@ export function mount(host, { home, close, resume }) {
     root.dataset.step = name
     if (name === 'editor') showTab(tab, true, inspect)
     else {
+      view.stop()
       view.focus('')
       view.shape(false)
       view.tiles([])
