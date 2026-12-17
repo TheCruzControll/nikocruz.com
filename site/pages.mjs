@@ -47,15 +47,15 @@ const pages = {
   ],
   'projects/little-guy-studio': [
     'Little Guy Studio',
-    'How can I introduce myself and let you leave a little piece of yourself here, too?',
+    'I made a tiny version of myself for this site. Then I wanted to see who you’d put next to me.',
   ],
   'projects/nikocruz': [
     'Making nikocruz.com',
-    'Could I make a portfolio that feels like the hills I grew up around?',
+    'I grew up in Union City, California. I wanted the first thing you see here to feel like the East Bay hills.',
   ],
   'projects/performance-coach': [
     'Performance Coach',
-    'I built this app to plan my workouts. When I told it my legs were tired, it took a few sets off my plan.',
+    'I built a training log that can answer a question my spreadsheets couldn’t. How much should I change when my legs are tired?',
   ],
 }
 const index = ['projects', 'playground', 'about', 'contact']
@@ -87,27 +87,28 @@ function card(key, lab = false) {
   return `<section id="${key}" tabindex="-1" class="example-work">
   ${p.link ? play(key) : shot(p.image, p.alt)}
   <div class="under"><div><h2>${p.name}</h2><p>${p.hint}</p></div>
-  ${lab ? '' : `<div class="related">${key === 'studio' ? studioLink : ''}<a class="text-link" href="/projects/${p.case}">Read case study <span aria-hidden="true">→</span></a></div>`}</div>
+  ${lab ? '' : `<div class="related">${key === 'coach' ? coachLink : key === 'studio' ? studioLink : ''}<a class="text-link" href="/projects/${p.case}">Read case study <span aria-hidden="true">→</span></a></div>`}</div>
  </section>`
 }
-const later = 'I’ve got a few more projects. I still owe them screenshots and a write-up.'
+const later = 'Curious about an earlier project? Ask me about Boris, my Discord card game, or Dungeon Masters, a shooter I built on my own.'
 function selection(lab) {
-  const keys = lab ? ['studio', 'letters'] : ['studio', 'home']
+  const keys = lab ? ['studio', 'letters'] : ['studio', 'home', 'coach']
   return `<div class="collection grid"><aside data-index aria-label="${lab ? 'Experiments' : 'Projects'}">${keys.map((k) => `<a href="#${k}">${projects[k].name}</a>`).join('')}</aside><div class="items">${keys.map((k) => card(k, lab)).join('')}${lab ? '' : `<p class="endnote">${later}</p>`}</div></div>`
 }
 function intro(route) {
   const [title, sub] = pages[route]
   return `<div class="opening grid"><div class="lead"><span class="eyebrow">${route === '404' ? '404' : names[route.split('/')[0]]}</span><h1>${title}</h1><p>${sub}</p>
  ${route === 'about' ? `<p>On the <a class="hill-link" href="/">homepage</a>, I’m the one in denim. Boh Boh the calico and Yuzu the tabby are my cats.</p><a class="text-link" href="/contact">Say hello →</a>` : ''}
- ${route === 'projects/performance-coach' ? '<a class="text-link" href="/projects">All projects →</a>' : ''}
+
  ${route === '404' ? '<a class="text-link" href="/">Back to the hill →</a>' : ''}</div><div aria-hidden="true" class="crop"></div></div>`
 }
-function story(key, route) {
+const coachLink = '<a class="text-link" href="https://github.com/TheCruzControll/performance-coach#performance-coach">Read the project on GitHub ↗</a>'
+function story(key) {
   const pic = projects[key]
   return `<article class="case"><div class="finished">${pic.link ? play(key) : shot(pic.image, pic.alt)}
- <div class="under">${key === 'studio' ? studioLink : '<a class="text-link" href="/">Visit the homepage →</a>'}</div></div>
+ <div class="under">${key === 'coach' ? coachLink : key === 'studio' ? studioLink : '<a class="text-link" href="/">Visit the homepage →</a>'}</div></div>
  ${(stories[key] || []).map(([title, body, figures, mode], i) => `<section class="chapter grid" id="chapter-${i + 1}"><div class="note"><h2>${title}</h2><p>${body}</p></div><div class="plates ${mode || ''}">${figures.map(([file, alt, caption]) => `<figure>${shot(file, alt)}<figcaption>${caption}</figcaption></figure>`).join('')}</div></section>`).join('')}
- <div class="outro">${key === 'studio' ? studioLink : '<a class="text-link" href="/playground/grass-letters" data-experiment="letters">Play with Grass Letters ↗</a>'}<a class="text-link" href="/projects">All projects →</a></div></article>`
+ <div class="outro">${key === 'coach' ? coachLink : key === 'studio' ? studioLink : '<a class="text-link" href="/playground/grass-letters" data-experiment="letters">Play with Grass Letters ↗</a>'}<a class="text-link" href="/projects">All projects →</a></div></article>`
 }
 function main(path) {
   const contact = fragment('contact')
@@ -116,7 +117,7 @@ function main(path) {
       fragment('hero') +
       `<div class="home-body">
  <section class="grid home-bio" id="introduction" tabindex="-1"><h2>About</h2><p>${bio.replace('Postman', '<a href="https://www.postman.com/">Postman</a>')}</p></section>
- <section class="picks"><h2>Selected projects</h2><div class="pairing">${card('studio')}${card('home')}</div><p class="endnote">${later}</p></section></div>` +
+ <section class="picks"><h2>Selected projects</h2><div class="pairing">${card('studio')}${card('home')}${card('coach')}</div><p class="endnote">${later}</p></section></div>` +
       contact
     )
   if (path === 'letters') return fragment('letters')
@@ -127,9 +128,9 @@ function main(path) {
         `<span class="eyebrow">Contact</span><h1 id="hello">Say hello.</h1><p class="contact-intro">${pages.contact[1]}</p>`,
       )
       .replace('href="#top"', 'href="#main"')
-  if (path === 'about' || path === '404' || path === 'projects/performance-coach') return intro(path)
+  if (path === 'about' || path === '404') return intro(path)
   if (path.includes('projects/'))
-    return intro(path) + story(path.endsWith('studio') ? 'studio' : 'home', path)
+    return intro(path) + story(Object.keys(projects).find(key => path === 'projects/' + projects[key].case))
   const lab = path.startsWith('playground')
   return intro(lab ? 'playground' : 'projects') + selection(lab)
 }

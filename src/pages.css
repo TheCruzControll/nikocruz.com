@@ -146,6 +146,9 @@ header.showcase__bar::after {
   gap: var(--gutter);
   margin-top: 2.2em;
 }
+@media (min-width: 1120px) {
+  .pairing:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .text-link {
   padding-block: 10px;
   font-size: 0.96em;

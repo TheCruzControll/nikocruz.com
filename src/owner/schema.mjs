@@ -50,7 +50,7 @@ export const choicesFor = (name) =>
         'rest',
         ...(name === 'Tech' ? [] : ['walk', 'run', 'roundhouse']),
       ]
-export const builtIns = { projects: ['studio', 'home'], playground: ['studio', 'letters'] }
+export const builtIns = { projects: ['studio', 'home', 'coach'], playground: ['studio', 'letters'] }
 export function linkOK(s) {
   if (typeof s !== 'string' || !s.length || s.length > 450 || /[\s\\\u0000-\u001f]/.test(s))
     return false
@@ -96,7 +96,7 @@ export function validList(key, rows) {
             (k === 'title' && string(v, 120) && v.trim()) ||
             (k === 'description' && string(v, 650)) ||
             (k === 'alt' && string(v, 180)) ||
-            (k === 'image' && (photoID(v) || ['studio', 'home', 'letters'].includes(v))),
+            (k === 'image' && (photoID(v) || ['studio', 'home', 'letters', 'coach'].includes(v))),
         ),
     ) &&
     new Set(rows.map((r) => r.id)).size === rows.length

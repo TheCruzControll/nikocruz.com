@@ -5,7 +5,7 @@ export const stories = {
   studio: [
     [
       'A character small enough to miss',
-      'I wanted the hills to tell you something about me before you reached my bio. My first idea was to give the grass a maintenance crew. I liked the guy taking a break more than the ones doing the work.',
+      'I wanted the hill to introduce me before anyone reached my bio. In my first sketch, a tiny crew looked after the grass. The one I kept looking at was taking a break.',
       [
         [
           'first',
@@ -38,7 +38,7 @@ export const stories = {
     ],
     [
       'I actually wear that jacket',
-      'I put the little guy in my raw denim, right down to the turned cuffs and the keys. I tried changing just the eyelids, then shortened the body and put the wide eyes back. For the greeting I turned his eyes toward you and took out the earrings. I don’t have any.',
+      'Most days I’m in a Taiga Takahashi denim jacket and jeans. So I started there. I tried different cuffs, eyelids and proportions before settling on wide jeans that break over the boots. The earrings went. I don’t have any.',
       [
         [
           'tall',
@@ -53,25 +53,25 @@ export const stories = {
         [
           'short',
           'Short denim figure with open eyes',
-          'This is the build I kept. The sideways glance stayed in the family.',
+          'An early test of the proportions. The sideways glance stuck.',
         ],
       ],
       'trio',
     ],
     [
-      'Seven ways to say hi',
-      'I run and train Muay Thai, so I made a runner and a fighter. The one on the laptop is me at work. The DJ brought a record. The cats are mine too. Boh Boh is the calico and Yuzu is the tabby.',
+      'Six residents, two Nikos',
+      'One Niko wears my denim. The other is in my Muay Thai kit. Ask him about switch kicks. Boh Boh is my calico. She walks across my keyboard when she wants pets. Yuzu, my tabby, likes to announce dinner an hour early. Mitzi is my fiancée’s favorite villager, and the little squirrel with the computer is my tech side.',
       [
         [
           'cast',
-          'Seven figures in a Blender lineup including the laptop and both cats',
-          'All seven characters in Blender, before putting them on the hill.',
+          'Two rows of the six residents in the same pose, on the hill and in Studio',
+          'I lined up the hill models above the Studio versions at the same scale. Look at the height of the cats’ ears next to my head.',
         ],
       ],
     ],
     [
       'A dressing room on a phone',
-      'The first maker sat inside a little card. By the time I got to the outfit, I was running out of screen. I wanted the immediacy of changing a part in <a href="https://www.spore.com/">Spore</a>. I gave the preview its own space and put the controls in a scrolling tray. Drag to turn the figure. Each tab changes a single part, right down to the boots.',
+      'My first editor lived in a little card. By the time I got to shoes, I couldn’t see the feet. I wanted the instant feedback of changing a part in <a href="https://www.spore.com/">Spore</a>. Now the controls scroll under a preview that moves in for a closer look. Drag to turn the character and see where the glasses meet the ears.',
       [
         [
           'early',
@@ -80,8 +80,8 @@ export const stories = {
         ],
         [
           'studio390',
-          'The phone editor with Yuzu wearing the track kit',
-          'The new editor keeps the figure in sight while you try parts from any of the seven outfits.',
+          'Boh Boh trying pink heart frames in the phone editor',
+          'Try a pair of frames, then slide Fit to move them up or down.',
         ],
       ],
       'double phones',
@@ -114,7 +114,7 @@ export const stories = {
       'double',
     ],
     [
-      'The same butterfly',
+      'One butterfly, two reactions',
       'I borrowed the idea of replaying a gesture from a <a href="https://threejs.org/examples/webgl_animation_skinning_morph.html">Three.js animation study</a>. Then I used ' +
         graham +
         ' to let the guest choose. Each possible action gets a score. Fatigue can favor a rest, the current goal gets a small lead and recent moves get a penalty.',
@@ -122,58 +122,75 @@ export const stories = {
         [
           'watch',
           'Pip tilting his head toward a butterfly',
-          'I set curiosity to 85, energy and bravery to 10. Pip watches. A swallow makes him duck.',
+          'In this early test, Pip has high curiosity but little energy or bravery. He watches the butterfly.',
         ],
         [
           'jump',
           'The same Pip airborne with a butterfly beside his head',
-          'Same face, clothes and curiosity. At 95 energy and bravery he jumps. He’ll try to follow the swallow, too.',
+          'I left his appearance and curiosity alone and turned up his energy and bravery. Now he jumps.',
         ],
       ],
     ],
     [
-      'One description, two ways to dress',
-      'I can ask for a girl in a skirt and boots or build her by hand. OpenAI and Anthropic pick from the same parts and traits as the controls. The closest match is a starting point. I can change just the jacket, undo it, or keep editing when the shared AI allowance runs out.',
+      'A pair of star frames',
+      'Imagine you’ve got the outfit just right. You type “Give me star frames.” I wanted that to mean one change. The model picks from the same parts you can choose by hand. Studio checks the request against the current character, shows what changed and lets you undo the whole edit in one step.',
       [
         [
           'suggestion',
-          'Bea in a red pleated skirt and boots, with the other shoe choices beside her',
-          'The built-in example runs locally. A live request sends the prompt to the provider you choose. Only the resulting design can go onto the hill.',
+          'Muay Thai Niko wearing orange star frames, with the accessory selected and the change shown below',
+          'A scripted test of the editor. The glasses change. The gloves, shorts and stance stay put.',
         ],
       ],
     ],
     [
-      'A visit has an ending',
-      'I wanted a friend to meet the same character after I closed my tab. The shared hill stores a small recipe, so each browser can animate it independently. A private tryout stays in your tab. Turn on Persist and tap Save to share a guest for 24 hours. Changing the outfit keeps the original departure time.',
+      'Who gets to meet Nori?',
+      'I wanted to try a character on my hill before putting her on anyone else’s. Save keeps Nori in this tab. When I turn on Public, the button changes to Share. That gives her a day on the hill. If I change her outfit, the clock keeps ticking.',
       [
         [
           'share390',
-          'Nori in a track kit with the Persist tooltip open',
-          'I mixed Yuzu’s head with the runner’s outfit and named this one Nori.',
+          'Nori in the phone editor with Public selected and a 24-hour audience notice',
+          'Here I’ve switched on Public. Nori stays private until I press Share.',
         ],
         [
           'arrival390',
           'The new guest on the phone hill offering owner controls',
-          'After the server confirms the spot, Nori introduces herself. This browser can edit or remove her.',
+          'Once the server saves a spot, Nori says hello. I can still edit her or bring her home.',
         ],
       ],
       'double phones',
     ],
     [
       'Room for three',
-      'Seven residents already take up a lot of a small phone. I left three places for visitors and limited each browser to one shared guest. The server checks the last spot and saves the recipe in one transaction. Retry the same release and you get the same guest. A fixed list of names, network limits and a shared request budget keep the invitation manageable.',
+      'Try fitting six residents, a bench and three visitors on a phone. That last patch of empty grass matters. I cap shared guests at three and give each browser one spot. When two people ask for the last one at once, the server checks for room and saves the recipe in one transaction.',
       [
         [
           'friend1440',
           'Nori on the hillside in an independent desktop browser',
-          'A second test browser, after the first closed. Nori is still there. The edit link is gone.',
+          'I closed the first browser and opened a second. Nori was still there, this time without my editing controls.',
         ],
         [
           'capacity',
           'A full hillside with guests between the regular figures',
-          'A local test with all three guest spots taken. Visitors can still meet the cast until a place opens.',
+          'A local test with all three spots taken. Each figure needs enough clear space to tap.',
         ],
       ],
+    ],
+  ],
+  coach: [
+    [
+      'One week, three sports',
+      'I used to pull workouts from apps and spreadsheets I found online. They were easy to start and hard to change. If I moved a heavy leg day, I wanted to see where that left my runs and Muay Thai sessions. I built one calendar for all three. I use it every day.',
+      [['coach-week', 'Sample calendar with strength sessions, four runs and two Muay Thai classes', 'An example week. Thursday’s run sits between a double session and a day of lifting.']],
+    ],
+    [
+      'Log a set without a signal',
+      'I built the app in SvelteKit and TypeScript, with PostgreSQL behind it. A set can start its life right on my phone. If I’m offline, the browser keeps it in IndexedDB and sends it when I reconnect. Each entry gets an ID so a retry can’t count the same set twice.',
+      [['coach-sync', 'A workout log travels from a phone to a queue and is saved once', 'The set is recorded locally first. It can wait for a connection.']],
+    ],
+    [
+      'A change I actually made',
+      'One week my legs were tired from the sessions I’d already done. I asked the coach to take some load off. It suggested cutting sets and dropping the weight. I could see what would change and decide whether to accept it. That’s the flexibility I was missing in a spreadsheet.',
+      [['coach-change', 'An example request to ease off training and a proposal for fewer sets and lower weights', 'A sketch of the exchange. The coach proposes an edit and I decide what goes on the calendar.']],
     ],
   ],
   home: [
@@ -267,23 +284,23 @@ export const stories = {
     ],
     [
       'Leave some open grass',
-      'I thinned out the first flowers and made the ones you plant taller. Press Software engineer a few times in the same spot. Each burst varies the number of seeds, their arcs and where they land. The swallows cross from either side so they stay out of the headline.',
+      'I kept the crest low enough to leave room for the swallows. Then I added grass you can brush aside, a record player, a ball and six residents. Planting flowers was the tricky part. The first ones towered over the wildflowers. I brought them down to the same scale so you could fill in the gaps.',
       [
         [
           'sans',
           'One-line sans hillside before the residents arrived',
-          'The open hill at 1440 pixels. A few tall flowers mark the ridge.',
+          'The early landscape. At this point the ridge had a few flowers and no residents.',
         ],
         [
           'home',
-          'The same hillside with Niko waving on the left and the cast along both slopes',
-          'The same width with the cast. The runner can leave the frame. The greeting stays put.',
+          'Niko in denim on the left, five other residents, a bench and a record player on one hillside',
+          'The same width today. You can meet the residents, put on a record or roll the ball.',
         ],
       ],
     ],
     [
       'A hello that waits',
-      'The cats came back as little figures. On a phone I moved the greeting above my head and kept it to one thought at a time. Tap to keep reading or choose someone else. The regular navigation works either way.',
+      'My character used to wander off while his hello was still on screen. Now I wait on the left for you to say hello. On a phone, the words move up into the sky so they leave room to tap the cast.',
       [
         [
           'sans390',
@@ -298,7 +315,7 @@ export const stories = {
         [
           'landing390',
           'The finished opening on a phone',
-          'At the same width the navigation now leads to four real pages.',
+          'The finished greeting. Each tap advances one thought. You can also choose someone else.',
         ],
       ],
       'trio phones',
@@ -315,8 +332,8 @@ export const stories = {
       ],
     ],
     [
-      'What I measured',
-      'I used AI critiques to spot rough edges, then ran automated checks in Chrome and WebKit. On a Mac with an M5 Pro, a 61-second hold in headless Chrome averaged 59.98 draws a second at 1440 × 900 with three test guests. The compositor flagged one partial frame. With the CPU slowed fourfold and a simulated 4 Mbit/s connection, the grass came alive after 1.9 seconds and the cast after 3.9. I still need a real phone to test sustained performance.',
+      'What the first frame missed',
+      'An early 61-second test in desktop Chrome averaged 59.98 draws a second at 1440 × 900 on an M5 Pro. It missed the most obvious problem. On refresh the grass appeared first, then everyone popped in at once. Now a still of the populated hill stays up until the live scene has drawn its first complete frame. I check the handoff on reload at desktop and phone sizes.',
       [
         [
           'landing320',
