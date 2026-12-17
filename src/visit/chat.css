@@ -2,7 +2,8 @@
   --sidebar-width: clamp(324px, 30vw, 448px);
 }
 :root[data-chat='side'] body {
-  margin-right: var(--sidebar-width);
+  --ask-inset: var(--sidebar-width);
+  margin-right: var(--ask-inset);
 }
 :root[data-chat='side'] .main-head {
   display: flex;
@@ -373,7 +374,6 @@
     transition: --ask-inset 210ms var(--ease-drawer);
   }
   :root[data-chat='side']:not([data-paused], [data-keyboard]) body:not(:has(#art, #border)) {
-    --ask-inset: var(--sidebar-width);
     transition-duration: 260ms;
   }
   :root:not([data-paused], [data-keyboard]) body:not(:has(#art, #border)) #visitor-chat {

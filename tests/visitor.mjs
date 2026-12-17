@@ -334,6 +334,13 @@ try {
     await page.focus('#ask-niko')
     await page.keyboard.press('Enter')
     await page.locator('#visitor-chat textarea').waitFor()
+    if (!full) {
+      await input.pressSequentially('What was Boris?')
+      const submit = page.getByRole('button', { name: 'Send question' })
+      await submit.click({ delay: 90 })
+      await page.locator('.guide .from-notes').waitFor()
+      assert.equal(await input.inputValue(), '')
+    }
     await page.keyboard.press('Escape')
     await page.waitForFunction(() => !history.state?.visitorChat)
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
