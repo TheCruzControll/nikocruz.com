@@ -167,7 +167,7 @@ header.showcase__bar::after {
 }
 .related {
   display: flex;
-  gap: 1.5em;
+  gap: 0.125em 1.5em;
   flex-wrap: wrap;
   align-items: center;
 }
@@ -247,6 +247,7 @@ header.showcase__bar::after {
 .page-about .opening {
   min-height: 100svh;
 }
+.page-404 .crop,
 .page-about .crop {
   background-position: right bottom -5vw;
   background-size: 105vw;
@@ -625,6 +626,7 @@ figure {
   }
   .crop,
   .page-projects .crop,
+  .page-404 .crop,
   .page-about .crop {
     mask-image: linear-gradient(to bottom, transparent 0%, #000 29%);
     inset: auto 0 0;
@@ -791,6 +793,7 @@ figure {
   }
   .crop,
   .page-about .crop,
+  .page-404 .crop,
   .page-projects .crop {
     inset: 0;
     height: auto;
@@ -900,6 +903,18 @@ figure {
   #ask-niko[aria-expanded='true'] {
     background: transparent;
     color: var(--ink);
+  }
+}
+@media (min-width: 360px) and (max-width: 760px) {
+  .main-head:not(:has(#owner-edit)) #ask-niko {
+    width: 40px;
+    font-size: 14px;
+  }
+  .main-head:not(:has(#owner-edit)) #ask-niko svg {
+    display: none;
+  }
+  .main-head:not(:has(#owner-edit)) #ask-niko span {
+    display: inline;
   }
 }
 @media (max-width: 345px) {

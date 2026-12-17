@@ -196,6 +196,13 @@
 #visitor-chat form button:not([data-busy]) .lucide-square {
   display: none;
 }
+#visitor-chat .ask-clear {
+  min-height: 44px;
+  padding-inline: 8px;
+}
+#visitor-chat .guide .ask-retry {
+  align-self: start;
+}
 #visitor-chat .ask-clear[hidden] + .ask-close {
   margin-left: auto;
 }
@@ -313,14 +320,6 @@
   }
 }
 
-@media (min-width: 960px) and (prefers-reduced-motion: no-preference) {
-  :root:not([data-paused], [data-keyboard]) body:not(:has(#art, #border)) {
-    transition: margin-right 210ms var(--ease-drawer);
-  }
-  :root[data-chat='side']:not([data-paused], [data-keyboard]) body:not(:has(#art, #border)) {
-    transition-duration: 260ms;
-  }
-}
 #visitor-chat button {
   touch-action: manipulation;
   transition: color 130ms ease, background-color 130ms ease, scale 100ms var(--ease-out);
@@ -360,5 +359,25 @@
     :root:not([data-paused], [data-keyboard]) #visitor-chat:not([hidden]) {
       transform: translateX(100%);
     }
+  }
+}
+
+@property --ask-inset {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+@media (min-width: 960px) and (prefers-reduced-motion: no-preference) {
+  :root:not([data-paused], [data-keyboard]) body:not(:has(#art, #border)) {
+    margin-right: var(--ask-inset);
+    transition: --ask-inset 210ms var(--ease-drawer);
+  }
+  :root[data-chat='side']:not([data-paused], [data-keyboard]) body:not(:has(#art, #border)) {
+    --ask-inset: var(--sidebar-width);
+    transition-duration: 260ms;
+  }
+  :root:not([data-paused], [data-keyboard]) body:not(:has(#art, #border)) #visitor-chat {
+    transform: translateX(calc(100% - var(--ask-inset)));
+    transition: display 210ms allow-discrete;
   }
 }

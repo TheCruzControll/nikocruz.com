@@ -323,6 +323,33 @@ for (const vp of [DESKTOP, PHONE]) {
       })
     }
 
+    it('Back, reload and a copied project address agree after following a different card', async () => {
+      const s = await session(vp)
+      try {
+        const { page } = s
+        await open(page, '/projects#home')
+        const title = page.locator('#studio h2 a')
+        await press(title, vp)
+        await page.waitForURL('**/projects/little-guy-studio')
+        await page.goBack()
+        await until(() => title.evaluate(a => a === document.activeElement), 'focus returns to Studio')
+        const shared = new URL(page.url())
+        assert.equal(shared.hash, '#studio')
+        const inView = () => title.evaluate(a => {
+          const box = a.getBoundingClientRect()
+          return box.top >= document.querySelector('header').getBoundingClientRect().bottom && box.bottom <= innerHeight
+        })
+        await page.reload()
+        await until(inView, 'Studio title after reload')
+        await open(page, '/about')
+        await open(page, shared.pathname + shared.hash)
+        await until(inView, 'Studio title after opening a shared link')
+        clean(s.errors)
+      } finally {
+        await s.close()
+      }
+    })
+
     it('header is a real sticky bar that stays on top while the page scrolls', async () => {
       const s = await session(vp)
       try {

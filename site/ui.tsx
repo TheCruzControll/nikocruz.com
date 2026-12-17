@@ -117,8 +117,8 @@ function Chat() {
           <h2 id="guide-name" className="text-base font-semibold">
             Ask about Niko
           </h2>
-          <Button className="ask-clear ml-auto" size="icon" variant="ghost" aria-label="Clear conversation" hidden>
-            <RotateCcw aria-hidden="true" />
+          <Button className="ask-clear ml-auto" size="sm" variant="ghost" aria-label="Clear conversation" hidden>
+            Clear
           </Button>
           <Button className="ask-close" size="icon" variant="ghost" aria-label="Close chat">
             <ArrowLeft aria-hidden="true" />

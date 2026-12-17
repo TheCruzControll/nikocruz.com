@@ -571,7 +571,9 @@ function onClick(event) {
         href: link.href,
         scrollY: window.scrollY,
       }
-      history.replaceState({ ...history.state, projectLink }, '')
+      const resume = new URL(location.href)
+      if (document.querySelector('.example-work:target')) resume.hash = card.id
+      history.replaceState({ ...history.state, projectLink }, '', resume)
     }
     return
   }

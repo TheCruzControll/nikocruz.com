@@ -294,17 +294,22 @@ export function openChat(button, view) {
     if (log.childElementCount > 40) log.firstChild.remove()
     if (following || from === 'question') bottom()
   }
+  function askFromButton(text, topic) {
+    const draft = input.value
+    input.focus({ preventScroll: true })
+    ask(text, topic)
+    if (draft && draft !== text) {
+      input.value = draft
+      composer()
+    }
+  }
   function suggest(topic, previous) {
     suggestions.replaceChildren()
     for (const id of followUps(topic, previous)) {
       const button = document.createElement('button')
       button.type = 'button'
       button.textContent = answers[id].question
-      button.onclick = () => {
-        if (document.documentElement.dataset.chat === 'side') input.focus({ preventScroll: true })
-        else scroll.focus({ preventScroll: true })
-        ask(button.textContent)
-      }
+      button.onclick = () => askFromButton(button.textContent)
       suggestions.append(button)
     }
     suggestions.hidden = false
@@ -320,30 +325,31 @@ export function openChat(button, view) {
     status.textContent = ''
     composer()
   }
+  function retryButton(question, topic, fallbackAnswer) {
+    const text = question.querySelector('p').textContent
+    const retry = document.createElement('button')
+    retry.type = 'button'
+    retry.className = 'ask-retry'
+    retry.innerHTML = fallbackAnswer ? '<span>Retry with AI</span>' : 'Stopped · <span>Retry</span>'
+    retry.onclick = () => {
+      if (pending) return
+      question.remove()
+      fallbackAnswer?.remove()
+      askFromButton(text, topic)
+    }
+    return retry
+  }
   function cancel(restore = false) {
     if (!pending) return
     const { controller, topic } = pending
     controller.abort()
     if (restore) {
       const question = log.lastElementChild
-      const text = question.querySelector('p').textContent
-      const retry = document.createElement('button')
-      retry.type = 'button'
-      retry.className = 'ask-retry'
-      retry.innerHTML = 'Stopped · <span>Retry</span>'
-      retry.onclick = () => {
-        if (pending) return
-        const draft = input.value
-        input.focus({ preventScroll: true })
-        question.remove()
-        ask(text, topic)
-        if (draft !== text) {
-          input.value = draft
-          composer()
-        }
+      question.querySelector('[data-slot=bubble]').append(retryButton(question, topic))
+      if (!input.value) {
+        input.value = question.querySelector('p').textContent
+        input.select()
       }
-      question.querySelector('[data-slot=bubble]').append(retry)
-      if (!input.value) input.value = text
       if (following) bottom()
     }
     idle()
@@ -410,6 +416,7 @@ export function openChat(button, view) {
     send.setAttribute('aria-label', 'Stop')
     try {
       let response
+      let interrupted = false
       let fallback = ''
       const useAI = canAnswer(text, match, previous)
       if (useAI) {
@@ -428,10 +435,18 @@ export function openChat(button, view) {
             if (res.ok) {
               const data = await res.json()
               if (validReply(data, answers)) response = data
-            } else if (res.status === 429) fallback = 'AI limit reached'
+            } else if (res.status === 429) {
+              fallback = 'AI limit reached'
+              const seconds = Number(res.headers.get('Retry-After'))
+              if (seconds > 0 && seconds <= 86400) {
+                const minutes = Math.ceil(seconds / 60)
+                fallback += ' · Try again in ' + (minutes < 60 ? minutes + ' min' : Math.ceil(minutes / 60) + ' hr')
+              }
+            }
             if (!response && !fallback) fallback = 'AI unavailable'
           }
         } catch {
+          interrupted = true
           fallback = 'Connection interrupted'
         }
       }
@@ -451,7 +466,12 @@ export function openChat(button, view) {
           const label = document.createElement('small')
           label.className = 'from-notes'
           label.textContent = fallback ? fallback + ' · From Niko’s notes' : 'From Niko’s notes'
-          log.lastElementChild.querySelector('p').after(label)
+          const answerLine = log.lastElementChild
+          answerLine.querySelector('p').after(label)
+          if (interrupted) {
+            const button = retryButton(answerLine.previousElementSibling, previous, answerLine)
+            answerLine.querySelector('[data-slot=bubble]').append(button)
+          }
         }
         return suggest(topic, previous)
       }
@@ -496,10 +516,7 @@ export function openChat(button, view) {
     const scope = chip.dataset.scene
     if (scope && scope !== (hill ? 'hill' : 'page')) chip.remove()
     else
-      chip.onclick = () => {
-        if (document.documentElement.dataset.chat === 'side') input.focus({ preventScroll: true })
-        ask(chip.textContent.trim())
-      }
+      chip.onclick = () => askFromButton(chip.textContent.trim())
   }
   send.onclick = (e) => {
     if (pending) {
@@ -512,7 +529,7 @@ export function openChat(button, view) {
     e.preventDefault()
     const text = input.value.trim()
     const question = log.lastElementChild
-    const retry = question?.querySelector('.ask-retry')
+    const retry = question?.matches('.question') && question.querySelector('.ask-retry')
     if (retry && text === question.querySelector('p').textContent) retry.click()
     else ask(text)
   }

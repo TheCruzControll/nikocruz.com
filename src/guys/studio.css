@@ -1041,7 +1041,9 @@
 }
 @media (max-width: 370px), (max-height: 450px) {
   .studio .tiles[aria-label="Accessories"] { grid-template-columns: repeat(3,minmax(0,1fr)); }
-  .studio [data-part=hat] canvas { max-height: 24px; margin-bottom: 2px; }
+  .studio [data-part=hat] { padding-bottom: 3px; }
+  .studio [data-part=hat] canvas { max-height: 32px; margin: -2px 0 1px; }
+  .studio [data-part=hat] span { margin-top: -2px; }
   .studio .parts:has([name=fit]) { scroll-padding-block: 4px; }
   .studio .scale:has(.fit-range:not(:empty)) {
     grid-template-columns: 91px 1fr 3ch;
@@ -1057,7 +1059,9 @@
 @media (max-width: 370px) and (orientation: portrait) {
   .studio[data-step='editor'] { grid-template-rows: 36% minmax(0, 1fr); }
   .studio [data-part=shoes] canvas { aspect-ratio: 1.55; }
-  .studio [data-part=outfit] canvas { aspect-ratio: 1.85; }
+  .studio .tiles:has([data-part=outfit]) { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .studio [data-part=outfit] canvas { aspect-ratio: 2.2; }
+  .studio [data-part=outfit] span { padding-inline: 6px; }
   .studio .parts { padding-bottom: 18px; }
   .studio [data-part=prop] canvas { aspect-ratio: 2; }
   .studio [name=subtype] { width: 100%; max-width: none; }
