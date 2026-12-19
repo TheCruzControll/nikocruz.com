@@ -246,7 +246,7 @@ function buildList(){
  arrangement.list.forEach((row,i)=>{
   const section=create('section'),heading=create('h3');heading.textContent=titles[i];section.append(heading);
   row.forEach(key=>{
-   const item=items[key],hash=projectLinks.get(key);
+   const item=items[key],hash=detailLinks.get(key);
    const b=create(hash?'a':'button','list-line'),img=create('img');
    if(hash)b.href=hash;
    img.src=icons.get(key).img.src;img.alt='';
@@ -310,12 +310,16 @@ function refreshLaptop(data){
    if(panelKey==='github'){q('#fallback').src=url;turnModel()}
  }
 }
-let closing=null;
-const navigation=shelfNavigation((key,origin,fromList)=>{
+let closing=null,photoLink;
+const navigation=shelfNavigation((key,origin,fromList,slide)=>{
  // A quick Forward can arrive while the previous dialog is fading out.
  if(closing)closing();
- if(gallery.visible)gallery.dismiss();
  const detail=key&&key!=='index',sameView=origin===selected&&fromList===indexed;
+ if(gallery.visible){
+   // Preserve the model's pose, scroll position and the exact link that opened it.
+   if(sameView&&key===panelKey&&slide==null){gallery.dismiss();return}
+   gallery.dismiss(true)
+ }
  if(panel.open&&(!detail||!sameView)){
    hidePanel();
    if(!origin||sameView)return;
@@ -327,8 +331,17 @@ const navigation=shelfNavigation((key,origin,fromList)=>{
    if(fromList!==indexed)changeList(fromList);
    else if(!detail)focusActively(activeButton(),true)
  }
- if(detail)openPanel(key)
+ if(detail){
+   if(panelKey!==key)openPanel(key);
+   if(slide!=null)openAlbum(slide)
+ }
 });
+function openAlbum(slide){
+ const selectSlide=i=>navigation.open(panelKey,selected,indexed,i);
+ if(closing||!selectSlide(slide))return;
+ cancelDrag();cancelHi();
+ gallery.open(items[panelKey],photoLink,slide,selectSlide,()=>navigation.close(panelKey))
+}
 // The same button stays focused through the reply. Keep a single cooldown
 // even when reduced motion or a static poster means the scene isn't ticking.
 const sayHi=create('button','action'),reply=create('span','cat-reply');
@@ -420,7 +433,15 @@ function openPanel(k,from=null){
    span.textContent=content.dates;meta.append(span)
  }
  const detail=q('#details');
- if(content.photoLink)gallery.linkText(detail,content.body,content.photoLink,()=>{cancelDrag();cancelHi()});
+ if(albumLinks.has(k)){
+   const text=content.album.link;
+   const [before,after]=content.body.split(text);
+   photoLink=create('a','photo-link');
+   photoLink.href=albumLinks.get(k)[0];photoLink.textContent=text;
+   photoLink.setAttribute('aria-haspopup','dialog');photoLink.setAttribute('aria-controls','photos');
+   photoLink.addEventListener('click',e=>{if(followLink(e))openAlbum(0)});
+   detail.replaceChildren(before,photoLink,after)
+ }
  else detail.textContent=content.body;
  if(k==='github')contributions.refresh()
  const actions=q('#actions');actions.replaceChildren();
@@ -432,7 +453,7 @@ function openPanel(k,from=null){
    actions.append(link)
  }
  for(const [name,id] of content.buttons){
-   const hash=projectLinks.get(id);
+   const hash=detailLinks.get(id);
    const a=create(external[id]||hash?'a':'button','action');a.textContent=name;
    if(external[id]){
      a.href=external[id];
