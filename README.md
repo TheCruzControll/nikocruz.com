@@ -14,6 +14,22 @@ npm run dev
 
 The homepage is [v2/public/index.html](v2/public/index.html). Update the shelf text and links in [items.js](v2/public/items.js) and [shelf.js](v2/public/shelf.js). The 3D models, animations and fallbacks ship with the page. The GitHub laptop gets the public contribution calendar from [the Worker](v2/worker.mjs). It needs no GitHub token.
 
+## Shared design system
+
+[Toe Beans](https://github.com/TheCruzControll/toe-beans) owns the brand assets, font files and design tokens. Run `npm run theme` to generate the local theme by itself. Development, tests, builds and deployments run this step automatically. The public URLs stay the same. The Worker serves the CSS and assets directly, without a client-side React dependency or a third-party asset request.
+
+Keep the shelf layout, model behavior and site-specific contrast in [shelf.css](v2/public/shelf.css). Change shared values upstream. The generated files listed in .gitignore are replaced on each build.
+
+To upgrade, set `TOE_BEANS_REV` to a reviewed full commit hash and run the following from the repo root.
+
+```sh
+npm install --save-dev "https://codeload.github.com/TheCruzControll/toe-beans/tar.gz/${TOE_BEANS_REV}"
+npm ci
+npm run build
+```
+
+Commit package.json and package-lock.json together. To roll back, revert that dependency update and run `npm ci` and `npm run build` again. The separate v1 archive keeps its own assets.
+
 ## Release
 
 Push or merge to `main` to publish [nikocruz.com](https://nikocruz.com). Cloudflare Workers Builds runs `npm run build` from the repository root. Once the tests and Wrangler dry run pass, Cloudflare runs `npx wrangler deploy --env=""` to deploy `nikocruz-site` automatically.
@@ -26,4 +42,4 @@ Only `v2/public` is served as static assets. The Worker handles `/api/github` an
 
 [v1](v1) preserves the complete previous site from [d7fc0a2](https://github.com/TheCruzControll/nikocruz.com/commit/d7fc0a2a2358c5b16a86cfbcf4c129b8cc8730a0). To run it locally, change into that directory before following [its original instructions](v1/README.md). To revert a release, use Cloudflare’s version history for the site Worker. The archive is outside the public directory.
 
-The font licenses are in [v2/public](v2/public). The three League of Legends portraits on the Boris cards belong to Riot Games.
+The build copies all three font licenses to [v2/public](v2/public). The three League of Legends portraits on the Boris cards belong to Riot Games.

@@ -4,14 +4,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev --local",
+    "theme": "node v2/theme.mjs",
+    "dev": "npm run theme && wrangler dev --local",
     "preview": "npm run dev",
-    "test": "cd v2 && node --test tests/*.test.mjs",
+    "test": "npm run theme && cd v2 && node --test tests/*.test.mjs",
     "build": "npm test && wrangler deploy --env=\"\" --dry-run --outdir dist",
     "deploy:staging": "npm test && wrangler deploy --env staging",
     "deploy": "npm test && wrangler deploy --env=\"\""
   },
   "devDependencies": {
+    "toe-beans-ui": "https://codeload.github.com/TheCruzControll/toe-beans/tar.gz/ca789c033396c04768e3ecc44188e8e878e9816e",
     "wrangler": "4.173.1"
   }
 }
