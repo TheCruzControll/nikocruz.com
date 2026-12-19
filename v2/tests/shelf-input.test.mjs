@@ -557,6 +557,20 @@ for(const phone of [false,true])for(const mode of ['live','reduced motion','stat
     }
   })
 }
+
+test('only opted-in projects offer native story links and retain their existing actions',t=>{
+  const s=shelf(t);
+  s.items.lift.story=true;
+  s.items.boris.story=false;
+  s.click(s.tile('lift'));
+  const link=s.action('Read the case study');
+  assert.equal(link.href,'/projects/performance-coach/story');
+  assert.equal(s.emit(link,'click',{ctrlKey:true}).defaultPrevented,false);
+  assert.ok(s.action('Copy link'));
+  s.click(s.action('Boris'));
+  assert.equal(s.action('Read the case study'),undefined);
+});
+
 test('keyboard and project links create one entry per visit. Back and Forward preserve the opener',t=>{
   const s=shelf(t,{phone:true}),boris=s.tile('boris');
   s.key('End');s.key('Enter');
