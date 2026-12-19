@@ -20,7 +20,27 @@ const items={
   "hint": "My two cats.",
   "title": "Boh Boh & Yuzu",
   "body": "Yuzu is the tabby in white socks. Boh Boh is the flame point Siamese. Here are a few of my favorite photos of them.",
-  "photoLink": "photos of them",
+  "album": {
+   "approved": true,
+   "slug": "cats",
+   "link": "photos of them",
+   "photos": [
+    {"file": "01.webp", "alt": "Boh Boh sitting behind Yuzu on a blue blanket."},
+    {"file": "02.webp", "alt": "Yuzu sitting tall in the sunlight with a white chest and front paws."},
+    {"file": "03.webp", "alt": "Boh Boh in front of two monitors, looking into the camera with blue eyes."},
+    {"file": "04.webp", "alt": "Boh Boh and Yuzu wearing pink and orange collars on the cat tree."},
+    {"file": "05.webp", "alt": "Yuzu peeking out from a blanket in a blue vest."},
+    {"file": "06.webp", "alt": "Boh Boh curled up on a mesh desk chair."},
+    {"file": "07.webp", "alt": "Boh Boh reaching down to tap Yuzu on the back."},
+    {"file": "08.webp", "alt": "Yuzu holding up a paw while grooming on the couch."},
+    {"file": "09.webp", "alt": "Yuzu and Boh Boh sharing the top of their cat tree, with one white paw reaching toward the camera."},
+    {"file": "10.webp", "alt": "Boh Boh tucked into a loaf on a bath mat."},
+    {"file": "11.webp", "alt": "A close-up of Yuzu looking up with wide eyes."},
+    {"file": "12.webp", "alt": "Both cats watching the room from a perch beside the curtains."},
+    {"file": "13.webp", "alt": "Yuzu sitting on a laptop keyboard and looking over one shoulder."},
+    {"file": "14.webp", "alt": "Boh Boh and Yuzu resting cheek to cheek in the blankets."}
+   ]
+  },
   "buttons": []
  },
  github: {

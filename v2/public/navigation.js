@@ -2,12 +2,23 @@
 
 // These are public bookmarks. Keep them independent of the model names.
 const projectLinks=new Map([['lift','#performance-coach'],['boris','#boris']]);
+const detailLinks=new Map(projectLinks),albumLinks=new Map();
+for(const [key,{album}] of Object.entries(typeof items==='undefined'?{}:items)){
+ if(album?.approved!==true||!album.photos?.length)continue;
+ const hash=projectLinks.get(key)??'#'+album.slug;
+ detailLinks.set(key,hash);
+ albumLinks.set(key,album.photos.map((_,i)=>hash+'/photos/'+(i+1)))
+}
 
 function shelfNavigation(render){
  const {location,history}=window;
  const homeTitle=document.title;
  const bookmarks=new Map([['#about','loBust'],['#contact','contact'],['#projects','index']]);
- for(const [key,hash] of projectLinks)bookmarks.set(hash,key);
+ const slides=new Map();
+ for(const [key,hash] of detailLinks)bookmarks.set(hash,key);
+ for(const [key,links] of albumLinks)links.forEach((hash,i)=>{
+   bookmarks.set(hash,key);slides.set(hash,i)
+ });
  let address,closeTimer,returning=false,deepest=0;
  const current=()=>bookmarks.get(location.hash);
  const entry=()=>history.state?.shelf?.hash===location.hash?history.state.shelf:null;
@@ -15,7 +26,7 @@ function shelfNavigation(render){
    address=location.href;
    const depth=entry()?.depth;
    deepest=depth?Math.max(deepest,depth):0;
-   document.title=projectLinks.has(key)?items[key].title+' · Niko Cruz':homeTitle
+   document.title=detailLinks.has(key)?items[key].title+' · Niko Cruz':homeTitle
  }
  function clearBookmark(){
    const {shelf,...other}=history.state||{};
@@ -29,22 +40,29 @@ function shelfNavigation(render){
    let key=current();
    if(returning){
      clearTimeout(closeTimer);
-     returning=false;
-     // The first visit might itself have been a shared project URL.
-     if(projectLinks.has(key)){clearBookmark();key=undefined}
+     // Closing a photo should keep its owner. Closing a project chain
+     // should leave even a first visit that was a shared project URL.
+     if(returning==='panel'&&detailLinks.has(key)){clearBookmark();key=undefined}
+     returning=false
    }
    remember(key);
    const saved=entry();
    if(initial&&!key&&!saved)return;
-   render(key,saved?.origin??(key==='index'?'lift':key),saved?.indexed??(key==='index'))
+   render(key,saved?.origin??(key==='index'?'lift':key),saved?.indexed??(key==='index'),slides.get(location.hash))
  }
- function open(key,origin,indexed){
-   const hash=projectLinks.get(key);
+ function open(key,origin,indexed,slide){
+   const hash=slide==null?detailLinks.get(key):albumLinks.get(key)?.[slide];
    if(returning)return false;
    if(!hash||hash===location.hash)return true;
    const depth=entry()?.depth??0;
+   // A swipe updates the shareable address without adding a Back step.
+   if(slide!=null&&slides.has(location.hash)){
+     history.replaceState({...history.state,shelf:{hash,origin,indexed,depth}},'',hash);
+     remember(key);
+     return true
+   }
    // Save the original view too, so Back after a reload can reconstruct it.
-   if(!projectLinks.has(current())){
+   if(!detailLinks.has(current())){
      const shelf={hash:location.hash,origin,indexed,depth:0};
      history.replaceState({...history.state,shelf},'')
    }
@@ -55,28 +73,40 @@ function shelfNavigation(render){
  function close(key){
    if(returning)return;
    if(key===current()){
+     const photo=slides.has(location.hash);
      const depth=entry()?.depth;
      // A capped history can evict the opener. After Back, length includes
      // forward entries, so use the current index or the deepest visit seen.
      const index=window.navigation?.currentEntry?.index;
-     const reachable=index==null?deepest<history.length:depth<=index;
-     if(depth>0&&depth<history.length&&reachable){
-       // Close leaves the whole dialog. Browser Back skips no projects.
-       returning=true;
-       // After Back and a reload, history.length includes forward entries.
-       // Without a current index an evicted opener can make go() a silent
-       // no-op. A successful traversal cancels this fallback in restore().
+     const steps=photo&&depth?1:depth;
+     const reachable=index==null?photo||deepest<history.length:steps<=index;
+     if(steps>0&&steps<history.length&&reachable){
+       returning=photo?'photo':'panel';
+       // A discarded opener may make go() a silent no-op after reload.
+       // Successful traversal cancels the recovery in restore().
        if(index==null)closeTimer=setTimeout(()=>{
-         if(!returning||address!==location.href)return;
-         returning=false;
-         clearBookmark();
-         render()
+         if(returning&&address===location.href){
+           returning=false;
+           leaveHere()
+         }
        },750);
-       history.go(-depth);
+       history.go(-steps);
        return
      }
-     clearBookmark()
+     leaveHere();
+     return
    }
+   render()
+ }
+ function leaveHere(){
+   if(slides.has(location.hash)){
+     // A shared slide has no owner in history. Stay in this tab.
+     const {shelf,...other}=history.state||{};
+     history.replaceState(other,'',detailLinks.get(current()));
+     restore();
+     return
+   }
+   clearBookmark();
    render()
  }
  window.addEventListener('popstate',restore);
