@@ -326,6 +326,44 @@ sayHi.onclick=()=>{
  reply.textContent='A head tilt from Yuzu. A slow blink from Boh Boh.';
  hiTimer=setTimeout(cancelHi,4000)
 };
+// The real buttons sit outside the canvas image so a keyboard, switch, or
+// screen reader can make the same choice without dragging or aiming.
+const parts=create('div','model-actions'),paper=create('span','letter-grip');
+parts.hidden=paper.hidden=true;
+parts.setAttribute('role','group');
+viewer.append(paper);viewer.after(parts);
+function updateChoice(){
+ if(panelKey==='contact'){
+   const out=rotation.choice===0;
+   parts.children[0].textContent=out?'Put letter back':'Pull letter out';
+   parts.dataset.out=String(out)
+ }else if(panelKey==='boris'){
+   for(const [i,button] of Array.from(parts.children).entries()){
+     button.setAttribute('aria-pressed',String(rotation.choice===i))
+   }
+ }
+}
+function choosePart(index){
+ rotation.choose(index,reduce.matches);
+ updateChoice();
+ if(reduce.matches&&!document.hidden)turnModel()
+}
+function prepareParts(k){
+ parts.hidden=paper.hidden=true;
+ parts.replaceChildren();
+ if(k!=='contact'&&k!=='boris')return;
+ parts.setAttribute('aria-label',k==='contact'?'Letter':'Choose a card');
+ const labels=k==='contact'?['Pull letter out']:['Seraphine','Ahri','Rammus'];
+ for(const [i,label] of labels.entries()){
+   const button=create('button');
+   button.type='button';button.textContent=label;
+   button.onclick=()=>{
+     if(!closing&&!drag&&!parts.hidden)choosePart(i===rotation.choice?-1:i)
+   };
+   parts.append(button)
+ }
+ updateChoice()
+}
 function openPanel(k,from=null){
  cancelTouch();
  const content=items[k];if(!content||closing)return;
@@ -338,6 +376,7 @@ function openPanel(k,from=null){
  panelKey=k;
  panel.dataset.key=k;
  rotation=motion.turntable(k);
+ prepareParts(k);
  lastSpin=performance.now();drag=null;
  if(icons.has(selected)){icons.get(selected).held=0;icons.get(selected).btn.classList.remove('perform')}
  q('#panel-title').textContent=content.title;
@@ -450,6 +489,7 @@ function cancelTouch(){
 // A second finger can land outside the shelf during pinch zoom.
 document.addEventListener('pointerdown',e=>{
  cancelTouch();
+ if(drag&&e.pointerType==='touch'&&!e.isPrimary)cancelDrag();
  if(!area.contains(e.target))return;
  suppressClick=e.pointerType==='touch';
  if(!suppressClick||!e.isPrimary||panel.open||indexed)return;
@@ -485,19 +525,47 @@ viewer.addEventListener('pointerdown',e=>{
  if(closing||e.button!==0||!e.isPrimary||drag)return;
  viewer.setPointerCapture(e.pointerId);
  interruptHi();
- drag={id:e.pointerId,x:e.clientX,t:e.timeStamp}
+ drag={id:e.pointerId,x:e.clientX,y:e.clientY,t:e.timeStamp,
+   mode:parts.hidden?'turn':'tap',start:e.target===paper?rotation.pull:null}
 });
-viewer.addEventListener('pointermove',e=>{
- if(!drag||drag.id!==e.pointerId||drag.x===e.clientX)return;
- guide.learn('spin');
- rotation.turn((e.clientX-drag.x)*305/viewer.clientWidth,e.timeStamp-drag.t);
- drag.x=e.clientX;drag.t=e.timeStamp;turnModel()
-});
-viewer.onlostpointercapture=e=>{
+function moveDrag(e){
  if(!drag||drag.id!==e.pointerId)return;
- rotation.release(e.timeStamp-drag.t);
- drag=null;lastSpin=performance.now()
-};
+ const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+ if(drag.mode==='tap'){
+   if(Math.hypot(dx,dy)<=tapSlop)return;
+   // Lock the axis once. A horizontal turn never becomes a pick on release.
+   drag.mode=Math.abs(dx)>Math.abs(dy)?'turn':drag.start===null?'scroll':'pull'
+ }
+ if(drag.mode==='pull'){
+   rotation.slide(drag.start-dy/(viewer.clientWidth*.2));turnModel();return
+ }
+ if(drag.mode!=='turn'||!dx)return;
+ guide.learn('spin');
+ rotation.turn(dx*305/viewer.clientWidth,e.timeStamp-drag.t);
+ drag.x=e.clientX;drag.t=e.timeStamp;turnModel()
+}
+function finishDrag(e,cancelled=false){
+ if(!drag||e&&drag.id!==e.pointerId)return;
+ if(!cancelled)moveDrag(e);
+ const {mode,x,y,t,start}=drag;
+ drag=null;lastSpin=performance.now();
+ if(mode==='turn')rotation.release(cancelled?100:e.timeStamp-t);
+ if(mode==='pull')choosePart(cancelled?rotation.choice:rotation.pull>=.5?0:-1);
+ if(mode!=='tap'||cancelled||parts.hidden)return;
+ if(start!==null)choosePart(rotation.choice===0?-1:0);
+ else if(panelKey==='boris'){
+   const b=viewer.getBoundingClientRect();
+   const i=motion.cardAt(rotation.pose(),rotation.angle,(x-b.left)/b.width,(y-b.top)/b.height);
+   if(i>=0)choosePart(rotation.choice===i?-1:i)
+ }
+}
+function cancelDrag(){finishDrag(null,true)}
+viewer.addEventListener('pointermove',moveDrag);
+viewer.addEventListener('pointerup',e=>finishDrag(e));
+for(const type of ['pointercancel','lostpointercapture']){
+ viewer.addEventListener(type,e=>finishDrag(e,true))
+}
+window.addEventListener('blur',cancelDrag);
 
 // Devices without WebGL only have to rasterize the parts of the shelf that change.
 function software(c,m,yaw,pitch,n,scale=1,dy=0){
@@ -579,7 +647,7 @@ function softwareTile(o,t,now,dt){
 function turnModel(){
  if(!ready||!panelKey)return;
  const key=panelKey;
- const pose=motion.detail(key,rotation.time,rotation.greeting);
+ const pose=rotation.pose();
  const m=pose.model,n=viewer.clientWidth;
  if(!n)return;
  const {size,pitch,dy}=pose,yaw=rotation.angle+pose.yaw;
@@ -592,7 +660,7 @@ function turnModel(){
  if(detailScene){
    if(!detailScene.begin(n,n)){
      if(!spin.hidden)viewer.setAttribute('aria-label',items[key].title);
-     spin.hidden=true;q('#fallback').hidden=false;return
+     spin.hidden=parts.hidden=paper.hidden=true;q('#fallback').hidden=false;return
    }
    detailScene.draw(m,n/2,n*(.5+dy),n*size,yaw,pitch,!!m.gesture||!!m.pose)
  }else{
@@ -603,6 +671,12 @@ function turnModel(){
  if(spin.hidden){
    q('#fallback').hidden=true;spin.hidden=false;
    viewer.setAttribute('aria-label',items[key].title+' · drag to rotate')
+   if(parts.children.length)parts.hidden=false
+ }
+ if(key==='contact'){
+   const edge=motion.paperEdge(pose,rotation.angle);
+   paper.hidden=!edge.length;
+   if(edge.length)paper.style.clipPath='polygon('+edge.map(([x,y])=>x*100+'% '+y*100+'%').join(',')+')'
  }
 }
 function canAnimate(){
@@ -623,8 +697,9 @@ function tick(now){
  // frame rates. While dragging, advance the release without adding spin.
  if(panel.open&&(!drag||rotation.greeting)){
    const dt=Math.max(0,now-lastSpin);
-   rotation.advance(rotation.greeting?dt:Math.min(dt,100),!!drag);
-   lastSpin=now;turnModel()
+   // A settled letter or card can keep the last frame, even while the shelf moves.
+   if(rotation.advance(rotation.greeting?dt:Math.min(dt,100),!!drag)!==false)turnModel();
+   lastSpin=now
  }
  // The detail view and the shelf share one frame callback, but dragging
  // or pausing the foreground model must never stop the idle poses behind it.
@@ -683,11 +758,12 @@ document.addEventListener('DOMContentLoaded',()=>{
 });
 document.addEventListener('visibilitychange',()=>{
  syncFilms();
- if(document.hidden){cancelTouch();cancelHi();cancelAnimationFrame(frameRef);frameRef=0}
+ if(document.hidden){cancelTouch();cancelDrag();cancelHi();cancelAnimationFrame(frameRef);frameRef=0}
  else{
    lastTick=lastSpin=performance.now();
    // A hidden tab can stop mid-blink and return with animation disabled.
    if(panelKey==='loCats'&&(reduce.matches||drag))turnModel();
+   if(panel.open&&!parts.hidden&&reduce.matches)turnModel();
    loop()
  }
 });
@@ -695,6 +771,7 @@ reduce.addEventListener('change',()=>{
  syncFilms();
  if(!reduce.matches){lastTick=performance.now();loop();return}
  if(rotation?.greeting){rotation.cancelGreeting();if(!document.hidden)turnModel()}
+ if(panel.open&&!parts.hidden){cancelDrag();choosePart(rotation.choice)}
  board.hidden=true;area.classList.remove('rendered');
  for(const o of objects){idleFilmState(o,false);o.img.hidden=false;o.c.hidden=true;o.rig.style.transform=''}
 });

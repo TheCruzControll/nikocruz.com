@@ -4,10 +4,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const source=['items','guide','shelf'].map(file=>readFileSync('public/'+file+'.js','utf8')).join('\n');
+const motion=runInNewContext(['models','trinkets','motion'].map(file=>
+  readFileSync('public/'+file+'.js','utf8')).join('\n')+'\nmotion',{atob});
 
 // Run the shipping handlers against a small, unrendered shelf. A browser can
 // emit both pointer and touch events for one finger, then a compatibility click.
-function shelf(t,{phone=false,reduce=false,runtime={}}={}){
+function shelf(t,{phone=false,reduce=false,runtime={},models=false}={}){
   t.mock.timers.enable({apis:['setTimeout','Date'],now:0});
   const window=new EventTarget(),document=new EventTarget(),nodes=new Map(),buttons=[];
   function emit(target,type,props={}){
@@ -20,7 +22,7 @@ function shelf(t,{phone=false,reduce=false,runtime={}}={}){
     return event
   }
   function element(){
-    const classes=new Set();
+    const classes=new Set(),attrs=new Map();
     return Object.assign(new EventTarget(),{
       parentNode:document,isConnected:true,children:[],dataset:{},style:{setProperty(){}},scrollTop:0,
       clientWidth:phone?390:1080,clientHeight:540,scrollHeight:900,
@@ -35,7 +37,8 @@ function shelf(t,{phone=false,reduce=false,runtime={}}={}){
         }
       },
       replaceChildren(...children){this.children=[];this.append(...children)},
-      after(){},setAttribute(){},removeAttribute(){},insertAdjacentHTML(){},scrollIntoView(){},
+      after(el){this.nextElementSibling=el},setPointerCapture(){},insertAdjacentHTML(){},scrollIntoView(){},
+      setAttribute:(k,v)=>attrs.set(k,v),getAttribute:k=>attrs.get(k),removeAttribute:k=>attrs.delete(k),
       getAnimations:()=>[],getBoundingClientRect:()=>({left:0,top:0,width:100,height:100}),
       scrollTo({top}){this.scrollTop=top},
       focus(){if(document.activeElement!==this){document.activeElement=this;emit(this,'focus')}},
@@ -66,15 +69,21 @@ function shelf(t,{phone=false,reduce=false,runtime={}}={}){
   let opens=0;
   panel.showModal=()=>{panel.open=true;opens++};
   panel.close=()=>panel.open=false;
+  let frame=null;
+  const scene={available:true,begin(){return this.available},draw(model,x,y,size,yaw){this.yaw=yaw;this.model=model}};
   runInNewContext(source,{
     document,window,innerWidth:phone?390:1280,innerHeight:800,performance:{now:()=>Date.now()},setTimeout,clearTimeout,
     matchMedia:query=>Object.assign(new EventTarget(),{matches:query.includes('reduced-motion')?reduce:phone}),
     ResizeObserver:class{observe(){}},
-    gallery:{linkText(){}},motion:{turntable:()=>({})},contributions:{refresh(){}},...runtime
+    gallery:{linkText(){}},motion,contributions:{refresh(){},start(){}},
+    accessories:{},minis:{},portraits:{},surface:()=>scene,location:{hash:''},
+    requestAnimationFrame(fn){assert.equal(frame,null);frame=fn;return 1},
+    cancelAnimationFrame(){frame=null},...runtime
   });
+  if(models)emit(document,'DOMContentLoaded');
   const touches=new Map();
   function finger(target,type,x=100,y=100,id=1){
-    const point={clientX:x,clientY:y,identifier:id};
+    const point={clientX:x,clientY:y,identifier:id,button:0};
     if(type==='down'||type==='move')touches.set(id,point);else touches.delete(id);
     const pointer=emit(target,'pointer'+type,{...point,pointerId:id,pointerType:'touch',isPrimary:id===1});
     const legacy={down:'start',move:'move',up:'end',cancel:'cancel'}[type];
@@ -87,11 +96,13 @@ function shelf(t,{phone=false,reduce=false,runtime={}}={}){
     hover:target=>emit(target,'pointermove',{pointerType:'mouse',clientX:25,clientY:50}),
     click(target,detail=1){
       if(detail&&!emit(target,'mousedown',{detail}).defaultPrevented)target.focus();
-      emit(target,'click',{detail})
+      const event=emit(target,'click',{detail});
+      if(!event.defaultPrevented)target.onclick?.(event)
     },
     selected:()=>buttons.find(b=>b.classList.contains('current')&&b.className===(q('#shelf').hidden?'list-line':'tile')).dataset.key,
     focus:()=>document.activeElement,opens:()=>opens,advance:ms=>t.mock.timers.tick(ms),
-    finger,panel,area:q('#shelf'),emit,document,films
+    finger,panel,area:q('#shelf'),emit,document,films,scene,window,q,
+    tick(ms){t.mock.timers.tick(ms);const fn=frame;frame=null;fn(Date.now())}
   }
 }
 
@@ -127,7 +138,7 @@ test('at four fps a full half-turn leaves time for both cats before the cooldown
   const {hi,reply,viewer,emit,frame}=catViewer(t);
   emit(viewer,'pointerdown',{isPrimary:true,button:0,pointerId:1,clientX:0});
   emit(viewer,'pointermove',{pointerId:1,clientX:viewer.clientWidth*180/305});
-  viewer.onlostpointercapture({pointerId:1,timeStamp:500});
+  emit(viewer,'lostpointercapture',{pointerId:1});
   hi.onclick();
   const frames=Array.from({length:13},()=>frame(250));
   assert.ok(Math.abs(frames[0].yaw)>90&&Math.abs(frames[0].yaw)<181);
@@ -360,4 +371,111 @@ test('a delayed cat film cues the live portrait, and wheel input releases it wit
   assert.equal(s.focus(),focus);
   assert.equal(s.area.scrollTop,0);
   assert.equal(s.opens(),0)
+});
+
+test('only the paper can be pulled, with an immediate button alternative under reduced motion',t=>{
+  const s=shelf(t,{phone:true,reduce:true,models:true});
+  const viewer=s.q('.viewer'),paper=viewer.children[0],parts=viewer.nextElementSibling;
+  s.click(s.tile('contact'));
+  const button=parts.children[0],tucked=s.scene.model.lift;
+  assert.equal(parts.hidden,false);
+  assert.equal(s.q('#actions').children[0].href,'mailto:hi@nikocruz.com');
+  s.finger(viewer,'down');
+  assert.ok(s.finger(viewer,'move',100,0),'native vertical scroll stays available');
+  s.finger(viewer,'up',100,0);
+  assert.equal(s.scene.model.lift,tucked);
+  s.finger(paper,'down');
+  s.finger(viewer,'move',100,50);
+  assert.ok(s.scene.model.lift>tucked);
+  s.finger(viewer,'cancel');
+  assert.equal(s.scene.model.lift,tucked);
+  s.finger(paper,'down');
+  s.finger(viewer,'up',100,5);
+  assert.equal(button.textContent,'Put letter back');
+  assert.ok(s.scene.model.lift>tucked);
+  button.focus();
+  assert.equal(s.key('Enter').defaultPrevented,false);
+  s.click(button,0);
+  assert.equal(s.scene.model.lift,tucked);
+  assert.equal(button.textContent,'Pull letter out');
+  assert.equal(s.focus(),button);
+  const yaw=s.scene.yaw;
+  s.finger(paper,'down');
+  s.finger(viewer,'move',135,96);
+  s.finger(viewer,'up',136,0);
+  assert.notEqual(s.scene.yaw,yaw);
+  assert.equal(s.scene.model.lift,tucked,'an initial horizontal turn locks the gesture');
+});
+
+test('taps pick cards, rotation and cancellation cannot pick, and links still switch panels',t=>{
+  const s=shelf(t,{phone:true,reduce:true,models:true});
+  s.click(s.tile('boris'));
+  const viewer=s.q('.viewer'),parts=viewer.nextElementSibling;
+  const pressed=()=>parts.children.filter(b=>b.getAttribute('aria-pressed')==='true').map(b=>b.textContent);
+  s.finger(viewer,'down',25,50);
+  s.finger(viewer,'up',25,50);
+  assert.deepEqual(pressed(),['Seraphine']);
+  s.finger(viewer,'down',50,50);
+  s.finger(viewer,'move',70,48);
+  s.finger(viewer,'up',50,50);
+  s.finger(viewer,'down',75,50);
+  s.emit(viewer,'lostpointercapture',{pointerId:1});
+  s.finger(viewer,'up',75,50);
+  assert.deepEqual(pressed(),['Seraphine']);
+  s.click(parts.children[1],0);
+  assert.deepEqual(pressed(),['Ahri']);
+  const yaw=s.scene.yaw;
+  s.key('ArrowLeft');
+  assert.notEqual(s.scene.yaw,yaw);
+  s.click(parts.children[1],0);
+  assert.deepEqual(pressed(),[]);
+  const [project,github]=s.q('#actions').children;
+  assert.equal(github.href,'https://github.com/TheCruzControll');
+  s.click(project);
+  assert.equal(s.panel.dataset.key,'lift');
+  assert.ok(parts.hidden);
+  s.key('Escape');
+  assert.equal(s.focus(),s.tile('boris'));
+});
+
+test('the shared clock settles the letter and a static fallback hides unusable controls',t=>{
+  const s=shelf(t,{models:true});
+  s.key('i');
+  s.click(s.tile('contact','list-line'));
+  const viewer=s.q('.viewer'),parts=viewer.nextElementSibling;
+  const initial=s.scene.model.lift;
+  s.click(parts.children[0]);
+  s.tick(40);
+  const halfway=s.scene.model.lift;
+  assert.ok(halfway>initial);
+  for(let i=0;i<8;i++)s.tick(100);
+  assert.ok(s.scene.model.lift>halfway);
+  s.scene.available=false;
+  s.emit(s.window,'resize');
+  assert.ok(parts.hidden&&viewer.children[0].hidden&&!s.q('#fallback').hidden);
+  assert.equal(s.q('#fallback').src,'posters/contact.png');
+  assert.equal(viewer.getAttribute('aria-label'),'Get in touch');
+  s.scene.available=true;
+  s.emit(s.window,'resize');
+  assert.ok(!parts.hidden&&s.q('#fallback').hidden);
+  assert.equal(viewer.getAttribute('aria-label'),'Get in touch · drag to rotate');
+});
+
+test('a partial pull settles on return if motion was reduced while the tab was hidden',t=>{
+  const preference=Object.assign(new EventTarget(),{matches:false});
+  const s=shelf(t,{models:true,runtime:{
+    matchMedia:query=>query.includes('reduced-motion')?preference:{matches:false}
+  }});
+  s.key('i');
+  s.click(s.tile('contact','list-line'));
+  s.click(s.q('.viewer').nextElementSibling.children[0]);
+  s.tick(40);
+  const halfway=s.scene.model.lift;
+  const draw=t.mock.method(s.scene,'draw');
+  s.document.hidden=true;s.emit(s.document,'visibilitychange');
+  preference.matches=true;s.emit(preference,'change');
+  assert.equal(draw.mock.callCount(),0);
+  s.document.hidden=false;s.emit(s.document,'visibilitychange');
+  assert.equal(draw.mock.callCount(),1);
+  assert.ok(s.scene.model.lift>halfway);
 });

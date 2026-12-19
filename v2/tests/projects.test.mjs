@@ -59,3 +59,63 @@ test('Boris cards fan out with their faces and backs attached',()=>{
     assert.ok(Math.abs(span(depth(open))-span(depth(rest))) < 1e-8);
   }
 });
+
+test('the letter follows a bounded pull, clears the pocket and resets on the next visit',()=>{
+  const view=motion.turntable('contact');
+  const letter=()=>{
+    const {model}=view.pose();
+    return model.geo.slice(...model.groups.letter).flatMap(tri=>tri.pos);
+  };
+  const start=letter().map(p=>p.slice());
+  const [cx,cy]=view.pose().model.groups.hinge;
+  const fromRim=([x,y])=>(y-cy)*Math.cos(Math.PI/20)-(x-cx)*Math.sin(Math.PI/20);
+  const edge=()=>motion.paperEdge(view.pose(),view.angle);
+  const tucked=edge()[0][1];
+  assert.ok(Math.max(...start.map(fromRim))>0);
+  view.slide(.5);
+  const halfway=letter()[0].slice();
+  view.slide(1.8);
+  const end=letter();
+  assert.equal(view.pull,1);
+  assert.ok(Math.max(...end.map(fromRim))<0);
+  assert.ok(edge()[0][1]<tucked);
+  assert.equal((start[0][1]+end[0][1])/2,halfway[1]);
+  for(const [i,p] of end.entries())assert.equal(p[2],start[i][2]);
+  view.turn(180,100);
+  assert.equal(edge().length,0,'the back cannot claim a vertical drag');
+  view.choose(0,true);
+  assert.equal(view.angle,0);
+  assert.equal(view.advance(100),false,'a still pose does not need another draw');
+  const next=motion.turntable('contact');
+  assert.equal(next.pull,0);
+  const {model}=next.pose();
+  assert.deepEqual(model.geo[model.groups.letter[0]].pos[0],start[0]);
+});
+
+test('Boris hits follow visible triangles through turns, overlaps and changing choices',()=>{
+  const deck=motion.turntable('boris');
+  const hit=(x,angle=deck.angle)=>motion.cardAt(deck.pose(),angle,x,.5);
+  assert.equal(hit(.03),-1);
+  for(const [i,x] of [.25,.5,.75].entries()){
+    assert.equal(hit(x),i);
+    assert.equal(hit(x,190),2-i);
+  }
+  deck.advance(2750); // folded fan
+  assert.equal(hit(.5,10),2);
+  assert.equal(hit(.5,190),0);
+  for(const [i,x] of [.2,.5,.8].entries()){
+    deck.choose(i);
+    deck.advance(110);
+    deck.advance(2000);
+    assert.equal(deck.choice,i);
+    assert.ok(Math.abs(deck.pose().yaw+deck.angle)<.01);
+    assert.equal(hit(x),i);
+    const {model}=deck.pose();
+    const top=j=>Math.min(...model.geo.slice(...model.groups['card'+j]).flatMap(t=>t.pos.map(p=>p[1])));
+    for(const j of [0,1,2])if(i!==j)assert.ok(top(i)<top(j));
+  }
+  const angle=deck.angle;
+  deck.choose(-1);
+  deck.advance(200);
+  assert.notEqual(deck.angle,angle);
+});
