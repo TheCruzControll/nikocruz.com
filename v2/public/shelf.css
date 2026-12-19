@@ -133,7 +133,7 @@ article{padding:0}article h2{font-size:31px;margin:9px 0 11px}
 }
 @media(max-height:640px) and (orientation:landscape){
 :root{--edge:3vw;--top:11px;--bottom:10px}
-#app{min-height:349px}#stage{padding:3px 0}header h1,header h2{font-size:22px}header p{margin-top:3px;font-size:14px}
+#app{min-height:min(349px,100dvh)}#stage{padding:3px 0}header h1,header h2{font-size:22px}header p{margin-top:3px;font-size:14px}
 footer{min-height:34px}#go,#return-shelf,.keys button{min-height:34px;height:34px}
 #panel{width:min(710px,95vw)}.glass{max-height:93dvh;min-height:min(333px,90dvh);overflow:auto;border-radius:27px}
 #close{top:7px;right:9px;height:33px;width:33px}article{padding:35px 22px 18px 0}article h2{font-size:28px;margin:8px 0}
@@ -348,3 +348,10 @@ footer{min-height:34px}#go,#return-shelf,.keys button{min-height:34px;height:34p
 .tip.talking{opacity:1;visibility:visible;transform:none;transition:opacity .2s,transform .33s cubic-bezier(.22,1.5,.36,1),visibility 0s}
 @media(max-width:680px),(max-height:560px){.tip{font-size:13px;border-radius:16px;padding:9px 13px;max-width:min(50vw,173px)}}
 @media(prefers-reduced-motion:reduce){.tip,.tip.talking{transition:none}}
+
+#app:not([hidden]) ~ #basic{display:none}
+#basic{max-width:42rem;margin:auto;padding:var(--top) var(--edge) var(--bottom);line-height:1.55}
+#basic h2{font:400 1.45rem var(--tb-font-display);margin:1.5rem 0 .4rem}
+#basic header{min-height:0;margin-bottom:1.5rem}
+#basic nav{display:flex;gap:1.5rem;margin-top:1rem}
+#basic a{display:inline-block;padding:.7rem 0;color:var(--blue)}

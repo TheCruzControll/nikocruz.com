@@ -798,3 +798,22 @@ test('idle movies pause at the first phone row boundary and under photos',t=>{
   s.document.hidden=false;s.emit(s.document,'visibilitychange');
   assert.ok(s.films.every(film=>!film.paused));
 });
+
+for(const missing of [undefined,{id:'motion'}]){
+  test('missing motion script keeps project links, posters and greetings usable '+(missing?'with a named canvas':'without globals'),t=>{
+    const s=shelf(t,{path:'#boris',models:true,runtime:{motion:missing}});
+    assert.equal(s.panel.open,true);
+    assert.equal(s.q('#fallback').src,'posters/boris.png');
+    assert.ok(s.q('#spin').hidden&&s.q('.viewer').nextElementSibling.hidden);
+    s.key('Escape');
+    assert.equal(s.focus(),s.tile('boris'));
+    s.click(s.tile('loCats'));
+    const hi=s.action('Say hi');
+    s.click(hi);
+    s.advance(4000);
+    assert.equal(hi.getAttribute('aria-disabled'),undefined);
+    s.click(hi);
+    s.key('Escape');
+    assert.equal(s.focus(),s.tile('loCats'));
+  });
+}

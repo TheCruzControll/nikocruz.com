@@ -13,9 +13,9 @@
 <link rel="preload" href="models.js?v=cat-greeting" as="script">
 <link rel="preload" href="Lora_400Regular.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="/toe-beans.css">
-<link rel="stylesheet" href="shelf.css?v=toe-beans">
+<link rel="stylesheet" href="shelf.css?v=basic-view">
 </head><body>
-<div id="app">
+<div id="app" hidden>
 <header>
 <div class="identity"><h1><img class="mark" src="/mark.svg?v=toe-beans-2" width="46" height="46" alt="">Niko Cruz</h1><p>Software engineer</p></div>
 <div id="selected" aria-live="polite" aria-atomic="true"><div class="topline"><h2 id="title">About me</h2></div><p id="summary"></p></div>
@@ -40,6 +40,7 @@
    </button>
  </div>
 </footer>
+<div id="guide" class="sr-only">Use WASD or arrow keys to navigate. Scroll for more objects. Press Enter to open, I for the text list and Escape to return. Tap any object to open it, or touch and hold to preview.</div>
 </div>
 <dialog id="panel" aria-labelledby="panel-title">
 <div class="glass">
@@ -72,7 +73,15 @@
   </button>
   <div class="photo-strip" role="group" aria-label="Choose a photo"></div>
 </dialog>
-<div id="guide" class="sr-only">Use WASD or arrow keys to navigate. Scroll for more objects. Press Enter to open, I for the text list and Escape to return. Tap any object to open it, or touch and hold to preview.</div>
-<noscript>Open this portfolio in a browser with JavaScript enabled to explore Niko’s work.</noscript>
-<script src="motion.js?v=tile-buffers"></script><script src="stage.js"></script><script src="items.js"></script><script src="activity.js"></script><script src="gallery.js?v=project-links"></script><script src="guide.js?v=after-yawn"></script><script src="navigation.js"></script><script src="shelf.js?v=study-links"></script><script defer src="models.js?v=cat-greeting"></script><script defer src="trinkets.js"></script>
+<script src="motion.js?v=tile-buffers"></script><script src="stage.js"></script><script src="items.js"></script><script src="activity.js"></script><script src="gallery.js?v=project-links"></script><script src="guide.js?v=after-yawn"></script><script src="navigation.js"></script><script src="shelf.js?v=poster-details"></script><script defer src="models.js?v=cat-greeting"></script><script defer src="trinkets.js"></script>
+<main id="basic">
+ <header><div class="identity"><h1><img class="mark" src="/mark.svg?v=toe-beans-2" width="46" height="46" alt="">Niko Cruz</h1><p>Software engineer</p></div></header>
+ <p>I work on identity and access management at Postman. I previously worked on ad metrics at Meta and home insurance at Blend.</p>
+ <h2>Performance Coach</h2>
+ <p>I built an app that adjusts my training plan for lifting, running, and Muay Thai based on the workouts I log and how hard they felt.</p>
+ <a href="https://github.com/TheCruzControll/performance-coach">View source</a>
+ <h2>Boris</h2>
+ <p>I built a card-collecting game for Discord where friends can trade League of Legends champions.</p>
+ <nav aria-label="Contact"><a href="mailto:hi@nikocruz.com">Email me</a><a href="https://github.com/TheCruzControll">GitHub</a></nav>
+</main>
 </body></html>
