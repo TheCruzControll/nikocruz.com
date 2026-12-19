@@ -66,7 +66,7 @@ const motion=(()=>{
      case 'contact':{
        const flap=hinge('flap',9),letter=joint(...src.groups.letter);
        const [first,last]=src.groups.flap;
-       return (t,f,v)=>{
+       return (t,f,v,pull=null)=>{
          const phase=t%4.6,idle=v*moments.contact[1];
          const mix=(...range)=>f*beat(phase,...range)+(1-f)*beat(idle,...range);
          // The note clears the flap on both the shelf and the turntable.
@@ -76,7 +76,11 @@ const motion=(()=>{
          // Roll the crease over the top rim to the back of the pocket.
          // The folded lip must sit behind both faces of the card as it rises.
          flap(4.32*open,52*ease(open,.33,.72));
-         letter(0,0,0,42*note,-265*note);
+         // In the viewer the paper starts just above the pocket. Keep its
+         // edge parallel to the crease as it travels all the way clear.
+         const lift=pull===null?265*note:166+418*pull;
+         model.lift=lift;
+         letter(0,0,0,pull===null?42*note:lift*Math.tan(PI/20),-lift);
          light(first+35,last,1+.38*mix(3.48,3.54,3.56,3.66))
        }
      }
@@ -96,20 +100,27 @@ const motion=(()=>{
        }
      }
      case 'boris':{
-       const cards=[0,1,2].map(i=>{
+       // Centers and angles of the three cards in the original fan.
+       const cards=[[-191,516,-22],[8,451,-1],[194,512,18]].map(([x,y,tilt],i)=>{
          const [start,end]=src.groups['card'+i];
-         return {start,end,move:joint(start,end)}
+         return {start,end,x,y,tilt:tilt*PI/180,move:joint(start,end)}
        });
-       return (t,f,v)=>{
+       return (t,f,v,weights=null)=>{
          const u=t%3.9;
          const fan=f*beat(u,0,.42,2.4,3.08)+.45*(1-f)*beat(v,0,.34,.59,1);
-         model.spread=fan;
-         // Draw each portrait forward in turn. Its rim and back stay attached.
-         for(const [i,{start,end,move}] of cards.entries()){
-           const side=i-1;
-           const pick=f*beat(u-i*.56,.23,.52,.74,1.1);
-           move(0,760,side*.075*fan,side*74*fan,-(i===1?90:8)*fan-68*pick,-13*pick);
-           light(start,end,1+.058*pick)
+         const held=weights?weights[0]+weights[1]+weights[2]:0,idle=1-held;
+         model.spread=fan*idle+held;
+         for(const [i,{start,end,x,y,tilt,move}] of cards.entries()){
+           const side=i-1,raise=weights?.[i]||0,rest=held-raise;
+           const pick=f*beat(u-i*.56,.23,.52,.74,1.1)*idle;
+           // Keep the raised card upright and its neighbors just clear of
+           // its edges. Translate their centers relative to the fan pivot.
+           const angle=side*.087*rest-tilt*held,scale=1-.2*held+.36*raise;
+           const dx=side*408-scale*(x*cos(angle)-(y-760)*sin(angle));
+           const dy=554-760-scale*(x*sin(angle)+(y-760)*cos(angle));
+           move(0,760,side*.075*fan*idle+angle,side*74*fan*idle+dx*held,
+             -(i===1?90:8)*fan*idle-68*pick+dy*held-140*raise,-13*pick-9*raise,scale);
+           light(start,end,1+.058*pick-.26*rest)
          }
        }
      }
@@ -281,6 +292,30 @@ const motion=(()=>{
    // The weight stays on its grip axis until the visitor turns it by hand.
    const speed=key==='lift'?0:key==='boris'?.029:key==='github'?.036:.046;
    let angle=0,rate=speed,elapsed=0,direction=1,greeting=null;
+   // A choice belongs to this opening of the dialog, never to the shared
+   // model. Contact has one movable part, Boris has three exclusive ones.
+   const weights=key==='contact'?[0]:key==='boris'?[0,0,0]:null;
+   let choice=-1;
+   function settle(dt){
+     const easeOut=exp(-dt/90);
+     let moving=false;
+     for(let i=0;i<weights.length;i++){
+       const target=Number(choice===i);
+       if(weights[i]===target)continue;
+       moving=true;
+       const delta=(weights[i]-target)*easeOut;
+       weights[i]=target+(Math.abs(delta)<.001?0:delta)
+     }
+     return moving
+   }
+   function choose(index,instant=false){
+     choice=index;
+     rate=direction*speed;
+     if(instant){
+       settle(Infinity);
+       if(choice!==-1||key==='contact')angle=key==='contact'?0:-modal(key).yaw
+     }
+   }
    // Give both cats a clear view of the visitor, even after a flick. Take
    // the short way around and let Yuzu react just before the turn finishes.
    function greet(){
@@ -303,6 +338,11 @@ const motion=(()=>{
      get time(){return elapsed*.001},
      get greeting(){return greeting},
      greet,interruptGreeting,cancelGreeting,
+     get choice(){return choice},
+     get pull(){return weights[0]},
+     choose,
+     slide(value){weights[0]=sat(value)},
+     pose(){return detail(key,this.time,this.greeting,weights)},
      turn(delta,dt){
        interruptGreeting();
        angle+=delta;
@@ -328,9 +368,13 @@ const motion=(()=>{
          cancelGreeting()
        }
        if(dragging)return;
-       if(key==='contact'){
-         // Ease the address side back into view as the letter comes out.
-         angle=((angle%360+540)%360-180)*exp(-dt/320)
+       const moving=weights&&settle(dt);
+       if(key==='contact'||key==='boris'&&choice>=0){
+         // Ease the address side or the chosen card back into view.
+         const front=key==='contact'?0:-modal(key).yaw;
+         const offset=((angle-front)%360+540)%360-180;
+         if(!moving&&angle===front)return false;
+         angle=Math.abs(offset)<.01?front:front+offset*exp(-dt/(key==='contact'?320:130))
        }else{
          const cruise=direction*speed;
          const decay=exp(-dt/155);
@@ -340,8 +384,12 @@ const motion=(()=>{
      }
    }
  }
- function envelope(time){
+ function envelope(time,pull=null){
    const model=partModel('contact','detail');
+   if(pull!==null){
+     model.gesture(1.1,1,-1,pull);
+     return {model,yaw:model.yaw+15,pitch:model.pitch+11,size:.755-.055*pull,dy:.1+.06*pull}
+   }
    const age=time%7.6;
    model.gesture(Math.max(0,Math.min(3.7,age-.23)),1,-1);
    // Face the viewer as the letter lifts, then turn while the envelope is shut.
@@ -349,7 +397,7 @@ const motion=(()=>{
    return {model,yaw:model.yaw+15*open+360*turn,pitch:model.pitch+11*open,
      size:.96-.185*open,dy:.109*open}
  }
- function detail(key,time,greeting=null){
+ function detail(key,time,greeting=null,weights=null){
    if(key==='loCats'&&greeting?.age>=0){
      const model=portraits.get('catDetail');
      const {age,weight}=greeting;
@@ -359,10 +407,10 @@ const motion=(()=>{
        weight*beat(age,.69,1.16,1.46,2.04),weight*beat(age,.84,1.13,1.39,1.79));
      return {model,yaw:model.yaw,pitch:model.pitch,size:1.008,dy:0}
    }
-   if(key==='contact')return envelope(time);
+   if(key==='contact')return envelope(time,weights?.[0]);
    if(key==='boris'){
      const model=partModel('boris','deck-detail');
-     model.gesture(time+.36,1,-1);
+     model.gesture(time+.36,1,-1,weights);
      return {model,yaw:model.yaw,pitch:model.pitch,size:.955-.176*model.spread,dy:.04*model.spread}
    }
    const model=modal(key);
@@ -370,6 +418,46 @@ const motion=(()=>{
    const dy=key==='lift'?.043-.132*reps(time):0;
    return {model,yaw:model.yaw,pitch:model.pitch,size,dy}
  }
- return {modal,detail,animate,cue,paintActivity,envelope,turntable}
+ // Same orthographic projection as surface() and the software renderer,
+ // in fractions of the viewer width so a touch works at either resolution.
+ function project({size,dy,yaw,pitch},angle){
+   const a=(yaw+angle)*PI/180,b=pitch*PI/180,k=size*.932/984;
+   const c=cos(a),s=sin(a),C=cos(b),S=sin(b);
+   return ([x,y,z])=>{
+     const depth=x*s+z*c;
+     return [.5+k*(x*c-z*s),.5+dy+k*((y-501)*C+depth*S),depth*C-(y-501)*S]
+   }
+ }
+ function paperEdge(pose,angle){
+   // Only the exposed paper owns a vertical drag. Clip the bottom to the
+   // V of the pocket and let visitors scroll over the envelope and its back.
+   if(cos((pose.yaw+angle)*PI/180)<.3)return [];
+   const {model}=pose,[x,y]=model.groups.hinge,a=PI/20;
+   const top=16-model.lift/cos(a),bottom=top+518;
+   const edge=Math.min(bottom,32),middle=Math.min(bottom,251),screen=project(pose,angle);
+   return [[-360,top],[360,top],[360,edge],[0,middle],[-360,edge]].map(([u,v])=>
+     screen([x+u*cos(a)-v*sin(a),y+u*sin(a)+v*cos(a),6]))
+ }
+ function cardAt(pose,angle,x,y){
+   // Test only on a tap. The nearest triangle wins even where cards
+   // overlap or when someone turns the deck around to inspect the backs.
+   const {model}=pose,screen=project(pose,angle);
+   let nearest=Infinity,card=-1;
+   for(let i=0;i<3;i++){
+     const [start,end]=model.groups['card'+i];
+     for(let j=start;j<end;j++){
+       const [[ax,ay,az],[bx,by,bz],[cx,cy,cz]]=model.geo[j].pos.map(screen);
+       const det=(bx-ax)*(cy-ay)-(cx-ax)*(by-ay);
+       if(Math.abs(det)<1e-10)continue;
+       const u=((x-ax)*(cy-ay)-(y-ay)*(cx-ax))/det;
+       const v=((y-ay)*(bx-ax)-(x-ax)*(by-ay))/det;
+       if(u<0||v<0||u+v>1)continue;
+       const depth=az+u*(bz-az)+v*(cz-az);
+       if(depth<nearest){nearest=depth;card=i}
+     }
+   }
+   return card
+ }
+ return {modal,detail,animate,cue,paintActivity,envelope,turntable,paperEdge,cardAt}
 })();
 
