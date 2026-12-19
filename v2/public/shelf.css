@@ -20,7 +20,8 @@ header p{font:400 clamp(15px,1.24vw,20px)/1.34 DM,sans-serif;color:#3c3c42;margi
 /* The extra line fits in the space above the shelf without moving items on hover. */
 @media(orientation:landscape){#selected:has(.role-info){position:absolute;right:0;top:0}}
 .topline{display:flex;justify-content:flex-end;align-items:center;gap:12px}
-.tile{position:absolute;display:grid;place-items:center;isolation:isolate;outline:none!important;transform:translate(-50%,-50%)}
+.tile{position:absolute;display:grid;place-items:center;isolation:isolate;transform:translate(-50%,-50%)}
+.tile:focus-visible{outline-offset:-3px}
 .tile .icon{pointer-events:none;position:absolute;left:50%;top:50%;translate:-50% -50%;width:var(--size);height:var(--size);transform:translateY(0) scale(1);transition:transform .24s cubic-bezier(.19,.74,.25,1)}
 .tile img,.tile canvas,.viewer img,.viewer canvas{width:100%;height:100%;object-fit:contain;position:absolute;inset:0;pointer-events:none}
 .tile.current{z-index:3}

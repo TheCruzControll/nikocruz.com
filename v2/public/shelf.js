@@ -24,6 +24,7 @@ const external={
 };
 const titles=['Personal','Experience','Projects'];
 let selected='loBust',indexed=false,panelKey='',originButton=null,rotation,drag=null,frameRef=0,ready=false;
+let touch=null,suppressClick=false;
 let icons=new Map(),listItems=new Map(),objects=[],lastPointer=null,hovering='',lastTick=0,lastSpin=0;
 let rows=[],cols=4,shown=3,rowH=1,settle,quietUntil=0,topTarget=null,lastWidth=0,lastHeight=0,arrival=performance.now();
 const dirs={w:[0,-1],a:[-1,0],s:[0,1],d:[1,0],arrowup:[0,-1],arrowdown:[0,1],arrowleft:[-1,0],arrowright:[1,0]};
@@ -72,10 +73,11 @@ function describe(){
  q('#title').textContent=item.label;
  q('#summary').replaceChildren(item.focus?roleInfo(item):item.hint)
 }
-function focusActively(){
- const el=activeButton();if(!el)return;
+function focusActively(el=activeButton(),revealShelf=false){
+ if(!el)return;
  el.focus({preventScroll:true});
- if(indexed)el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'})
+ if(indexed)el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+ else if(revealShelf)reveal(el.dataset.key,true)
 }
 function select(key,reason){
  if(!items[key]||panel.open)return;
@@ -110,8 +112,8 @@ function bind(btn,key){
     item.ty=limit((e.clientY-b.top)*2/b.height-1,-1,1)
    }
  });
- btn.addEventListener('pointerleave',()=>{
-   if(hovering!==key)return;hovering='';
+ btn.addEventListener('pointerleave',e=>{
+   if(e.pointerType!=='mouse'||hovering!==key)return;hovering='';
    if(!indexed){
      const item=icons.get(key),now=performance.now();
      // Don't cancel a greeting halfway through on a brief pass over an object.
@@ -127,31 +129,8 @@ function bind(btn,key){
     select(key,'key');if(!indexed)reveal(key)
    }
  });
- // A stationary press lets touch users preview the same action as a hover.
- let holdTimer,contact=null,previewed=false;
- btn.addEventListener('pointerdown',e=>{
-   previewed=false;
-   if(indexed||panel.open||e.pointerType!=='touch'||!e.isPrimary||reduce.matches)return;
-   contact=[e.clientX,e.clientY];
-   holdTimer=setTimeout(()=>{
-     if(!contact||panel.open||indexed)return;
-     previewed=true;select(key,'pointer')
-   },295)
- },{passive:true});
- function release(){
-   clearTimeout(holdTimer);contact=null;
-   if(!previewed||hovering!==key)return;
-   hovering='';const o=icons.get(key);
-   o.held=Math.max(performance.now(),o.active+1850);
-   o.rest=setTimeout(()=>o.btn.classList.remove('perform'),Math.max(0,o.held-performance.now()))
- }
- btn.addEventListener('pointermove',e=>{
-   if(contact&&Math.hypot(e.clientX-contact[0],e.clientY-contact[1])>10)release()
- },{passive:true});
- for(const ev of ['pointerup','pointercancel'])btn.addEventListener(ev,release,{passive:true});
  btn.addEventListener('click',e=>{
-   if(previewed&&e.detail){previewed=false;return}
-   if(panel.open)return;
+   if(panel.open||(!indexed&&suppressClick&&e.detail))return;
    select(key,'click');activate(key,btn)
  });
  if(key===selected){btn.classList.add('current');btn.setAttribute('aria-current','true')}
@@ -242,10 +221,13 @@ function queueEnd(){
  },goal===null?110:320)
 }
 area.addEventListener('scroll',()=>{
- if(indexed)return;quietUntil=performance.now()+140;
+ cancelTouch();if(indexed)return;quietUntil=performance.now()+140;
  showSteps();queueEnd();if(topTarget===null)keepVisible()
 },{passive:true})
-for(const ev of ['touchstart','wheel','pointerdown'])area.addEventListener(ev,()=>{clearTimeout(settle);topTarget=null},{passive:true})
+for(const ev of ['wheel','pointerdown'])area.addEventListener(ev,()=>{
+ if(ev==='wheel')cancelTouch();
+ clearTimeout(settle);topTarget=null
+},{passive:true});
 function arrowStep(delta){
  const top=topTarget??scrolled(),to=limit(top+delta,0,rows.length-shown);
  if(top===to)return;
@@ -274,6 +256,7 @@ function buildList(){
  })
 }
 function changeList(on){
+ cancelTouch();
  guide.suspend();if(!on)guide.activity();
  if(panel.open){hidePanel(()=>changeList(on));return}
  indexed=on;syncFilms();hovering='';topTarget=null;clearTimeout(settle);
@@ -291,13 +274,13 @@ function changeList(on){
  }
  describe();focusActively()
 }
-function move(key){
+function move(key,from=selected){
  let [dx,dy]=dirs[key],next;
  if(indexed){
-  const flat=arrangement.order,i=flat.indexOf(selected);
+  const flat=arrangement.order,i=flat.indexOf(from);
   if(dy||innerWidth<=870)next=flat[(i+(dy||dx)+flat.length)%flat.length];
-  else next=arrangement.step(arrangement.list,selected,dy,dx)
- }else next=arrangement.step(rows,selected,dx,dy);
+  else next=arrangement.step(arrangement.list,from,dy,dx)
+ }else next=arrangement.step(rows,from,dx,dy);
  select(next,'key');focusActively();if(!indexed)reveal(next);
 }
 function activate(key,from){
@@ -319,10 +302,11 @@ function refreshLaptop(data){
 }
 let closing=false;
 function openPanel(k,from=null){
+ cancelTouch();
  const content=items[k];if(!content||closing)return;
  if(!panel.open){
    originButton=from||activeButton();
-   if(originButton&&originButton!==document.activeElement)originButton.focus({preventScroll:true})
+   focusActively(originButton,true)
  }
  guide.suspend();
  panelKey=k;
@@ -374,7 +358,7 @@ function hidePanel(after){
    panel.classList.remove('closing');
    panelKey='';hovering='';originButton=null;closing=false;
    if(after)after();
-   else if(target?.isConnected&&!target.closest('[hidden]'))target.focus({preventScroll:true});
+   else if(target?.isConnected&&!target.closest('[hidden]'))focusActively(target,true);
    loop()
  }
  if(reduce.matches){finish();return}
@@ -400,6 +384,9 @@ window.addEventListener('keydown',e=>{
    else if(navKey&&navKey[0]){e.preventDefault();rotation.turn(navKey[0]*16,400);turnModel()}
    return
  }
+ // Hover moves the spotlight independently of keyboard focus.
+ const focused=document.activeElement?.closest('.tile,.list-line')?.dataset.key;
+ if(touch)cancelTouch();
  if(!indexed&&['pageup','pagedown','home','end'].includes(key)){
    e.preventDefault();
    if(key==='home'||key==='end'){
@@ -408,17 +395,63 @@ window.addEventListener('keydown',e=>{
    }else arrowStep(key==='pageup'?-shown:shown);
    return
  }
- if(navKey){e.preventDefault();q('.keys').classList.toggle('using-wasd',key.length===1);press(directionButtons[key]);move(key)}
+ if(navKey){e.preventDefault();q('.keys').classList.toggle('using-wasd',key.length===1);press(directionButtons[key]);move(key,focused)}
  else if(key==='escape'){e.preventDefault();back()}
  else if(key==='i'&&!e.repeat){e.preventDefault();changeList(!indexed)}
  else if(key==='enter'||key===' '){
   if(e.target.closest('a,.step,#return-shelf')||e.target.closest('footer')&&e.target.matches(':focus-visible')&&e.target!==q('#go'))return;
-  e.preventDefault();if(e.repeat)return;press(q('#go'));activate(selected,activeButton())
+  e.preventDefault();if(e.repeat)return;
+  if(focused)select(focused,'click');
+  press(q('#go'));activate(selected,activeButton())
  }
 });
-let lastSwipe=null;
-area.addEventListener('touchstart',e=>{if(e.touches.length===1)lastSwipe=e.touches[0]},{passive:true});
-area.addEventListener('touchend',e=>{if(!lastSwipe)return;const t=e.changedTouches[0],dx=t.clientX-lastSwipe.clientX,dy=t.clientY-lastSwipe.clientY;lastSwipe=null;if(Math.abs(dx)<34||Math.abs(dx)<=Math.abs(dy))return;e.preventDefault();move(dx>0?'d':'a')},{passive:false});
+
+// One contact can tap, preview or swipe. Only a tap authorizes a native
+// click. The next pointerdown resets the guard for mouse and pen as well.
+const tapSlop=10;
+function cancelTouch(){
+ if(!touch)return;
+ const {key,timer,phase}=touch;
+ clearTimeout(timer);touch=null;
+ if(phase!=='preview'||hovering!==key)return;
+ hovering='';const o=icons.get(key);
+ o.held=Math.max(performance.now(),o.active+1850);
+ o.rest=setTimeout(()=>o.btn.classList.remove('perform'),Math.max(0,o.held-performance.now()))
+}
+// A second finger can land outside the shelf during pinch zoom.
+document.addEventListener('pointerdown',e=>{
+ cancelTouch();
+ if(!area.contains(e.target))return;
+ suppressClick=e.pointerType==='touch';
+ if(!suppressClick||!e.isPrimary||panel.open||indexed)return;
+ const key=e.target.closest('.tile')?.dataset.key;
+ touch={id:e.pointerId,x:e.clientX,y:e.clientY,key,phase:'pending'};
+ if(key)touch.timer=setTimeout(()=>{
+   touch.phase='preview';
+   select(key,reduce.matches?'preview':'pointer');
+   if(area.contains(document.activeElement))focusActively()
+ },295)
+},{passive:true,capture:true});
+area.addEventListener('pointermove',e=>{
+ if(!touch||touch.id!==e.pointerId||touch.phase==='moving')return;
+ if(Math.hypot(e.clientX-touch.x,e.clientY-touch.y)<=tapSlop)return;
+ if(touch.phase==='preview'){cancelTouch();return}
+ clearTimeout(touch.timer);touch.phase='moving'
+},{passive:true});
+area.addEventListener('pointerup',e=>{
+ if(!touch||touch.id!==e.pointerId)return;
+ const {key,phase,x,y}=touch,dx=e.clientX-x,dy=e.clientY-y;
+ cancelTouch();
+ if(phase==='preview')return;
+ if(Math.abs(dx)>=34&&Math.abs(dx)>Math.abs(dy))move(dx>0?'d':'a');
+ else if(key&&phase==='pending'&&Math.hypot(dx,dy)<=tapSlop)suppressClick=false
+},{passive:true});
+for(const type of ['pointercancel','lostpointercapture']){
+ area.addEventListener(type,e=>{if(touch?.id===e.pointerId)cancelTouch()},{passive:true})
+}
+// Some touch browsers focus on the compatibility mousedown before click.
+area.addEventListener('mousedown',e=>{if(suppressClick)e.preventDefault()});
+window.addEventListener('blur',cancelTouch);
 viewer.addEventListener('pointerdown',e=>{
  if(closing||e.button!==0||!e.isPrimary||drag)return;
  viewer.setPointerCapture(e.pointerId);
@@ -602,7 +635,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 });
 document.addEventListener('visibilitychange',()=>{
  syncFilms();
- if(document.hidden){cancelAnimationFrame(frameRef);frameRef=0}
+ if(document.hidden){cancelTouch();cancelAnimationFrame(frameRef);frameRef=0}
  else{lastTick=lastSpin=performance.now();loop()}
 });
 reduce.addEventListener('change',()=>{
