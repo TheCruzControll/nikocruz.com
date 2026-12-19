@@ -97,11 +97,11 @@ const gallery=(()=>{
    const transition=modal.getAnimations().find(a=>a.animationName==='gallery-out');
    if(transition)transition.finished.then(finish,finish);else finish()
  }
- function linkText(target,body,text){
+ function linkText(target,body,text,beforeOpen){
    const link=document.createElement('a');
    link.href='#photos';link.className='photo-link';link.textContent=text;
    link.setAttribute('aria-haspopup','dialog');link.setAttribute('aria-controls','photos');
-   link.addEventListener('click',e=>{e.preventDefault();open(link)});
+   link.addEventListener('click',e=>{e.preventDefault();beforeOpen?.();open(link)});
    const [before,after]=body.split(text);
    target.replaceChildren(before,link,after)
  }

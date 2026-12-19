@@ -276,6 +276,10 @@ footer{min-height:34px}#go,#return-shelf,.keys button{min-height:34px;height:34p
   .dismiss { display:flex; top:calc(100% + 2.1dvh); font-size:clamp(15px,1.8dvh,20px) }
 }
 
+#panel[data-key=loCats] .action{min-height:44px;min-width:44px}
+#panel[data-key=loCats] .action[aria-disabled]{color:var(--quiet);cursor:default;text-decoration-color:currentColor}
+.cat-reply{flex:1;color:var(--quiet);font-size:clamp(.875rem,1.24vw,1.25rem);text-wrap:balance}
+
 /* Open an album from the sentence in the cats' detail view. */
 .photo-link{white-space:nowrap;color:inherit;text-decoration-line:underline;text-decoration-color:var(--blue);text-underline-offset:.2em;text-decoration-thickness:1.6px}
 .photo-link:hover{color:var(--blue)}

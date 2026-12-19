@@ -280,24 +280,59 @@ const motion=(()=>{
  function turntable(key){
    // The weight stays on its grip axis until the visitor turns it by hand.
    const speed=key==='lift'?0:key==='boris'?.029:key==='github'?.036:.046;
-   let angle=0,rate=speed,elapsed=0;
+   let angle=0,rate=speed,elapsed=0,direction=1,greeting=null;
+   // Give both cats a clear view of the visitor, even after a flick. Take
+   // the short way around and let Yuzu react just before the turn finishes.
+   function greet(){
+     if(key!=='loCats'||greeting)return;
+     const from=(angle%360+540)%360-180;
+     const duration=100+5.5*Math.abs(from);
+     greeting={from,start:elapsed,faceAt:elapsed+duration,age:(100-duration)*.001,weight:1};
+     rate=0
+   }
+   function cancelGreeting(){greeting=null}
+   // Freeze the last displayed expression on manual input, then fade only
+   // its contribution. Repeated pointer moves must not restart the release.
+   function interruptGreeting(){
+     if(!greeting||greeting.releaseAt!=null)return false;
+     greeting.releaseAt=elapsed;
+     return true
+   }
    return {
      get angle(){return angle},
      get time(){return elapsed*.001},
+     get greeting(){return greeting},
+     greet,interruptGreeting,cancelGreeting,
      turn(delta,dt){
+       interruptGreeting();
        angle+=delta;
-       if(delta)rate=Math.sign(delta)*Math.max(speed,Math.min(.28,Math.abs(delta)/Math.max(8,dt)))
+       if(delta){
+         direction=Math.sign(delta);
+         rate=direction*Math.max(speed,Math.min(.28,Math.abs(delta)/Math.max(8,dt)))
+       }
      },
      release(held){
-       if(held>85)rate=Math.sign(rate)*speed
+       if(held>85)rate=direction*speed
      },
-     advance(dt){
+     advance(dt,dragging=false){
        elapsed+=dt;
+       if(greeting?.releaseAt!=null){
+         greeting.weight=1-ease(elapsed-greeting.releaseAt,0,150);
+         if(!greeting.weight)cancelGreeting()
+       }else if(greeting){
+         const {from,start,faceAt}=greeting;
+         greeting.age=(elapsed-faceAt+100)*.001;
+         angle=from*(1-ease(elapsed,start,faceAt));
+         if(elapsed<faceAt+2000)return;
+         dt=elapsed-faceAt-2000;
+         cancelGreeting()
+       }
+       if(dragging)return;
        if(key==='contact'){
          // Ease the address side back into view as the letter comes out.
          angle=((angle%360+540)%360-180)*exp(-dt/320)
        }else{
-         const cruise=Math.sign(rate)*speed;
+         const cruise=direction*speed;
          const decay=exp(-dt/155);
          angle=(angle+cruise*dt+(rate-cruise)*155*(1-decay))%360;
          rate=cruise+(rate-cruise)*decay
@@ -314,7 +349,16 @@ const motion=(()=>{
    return {model,yaw:model.yaw+15*open+360*turn,pitch:model.pitch+11*open,
      size:.96-.185*open,dy:.109*open}
  }
- function detail(key,time){
+ function detail(key,time,greeting=null){
+   if(key==='loCats'&&greeting?.age>=0){
+     const model=portraits.get('catDetail');
+     const {age,weight}=greeting;
+     // Yuzu tilts, blinks and settles first. Boh Boh answers
+     // with a slower, heavier blink and a small dip of the nose.
+     model.pose(weight*beat(age,0,.32,.84,1.34),weight*beat(age,.44,.56,.63,.81),
+       weight*beat(age,.69,1.16,1.46,2.04),weight*beat(age,.84,1.13,1.39,1.79));
+     return {model,yaw:model.yaw,pitch:model.pitch,size:1.008,dy:0}
+   }
    if(key==='contact')return envelope(time);
    if(key==='boris'){
      const model=partModel('boris','deck-detail');

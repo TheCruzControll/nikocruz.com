@@ -7,7 +7,7 @@ const source=['items','guide','shelf'].map(file=>readFileSync('public/'+file+'.j
 
 // Run the shipping handlers against a small, unrendered shelf. A browser can
 // emit both pointer and touch events for one finger, then a compatibility click.
-function shelf(t,{phone=false,reduce=false}={}){
+function shelf(t,{phone=false,reduce=false,runtime={}}={}){
   t.mock.timers.enable({apis:['setTimeout','Date'],now:0});
   const window=new EventTarget(),document=new EventTarget(),nodes=new Map(),buttons=[];
   function emit(target,type,props={}){
@@ -63,7 +63,7 @@ function shelf(t,{phone=false,reduce=false}={}){
     document,window,innerWidth:phone?390:1280,innerHeight:800,performance:{now:()=>Date.now()},setTimeout,clearTimeout,
     matchMedia:query=>Object.assign(new EventTarget(),{matches:query.includes('reduced-motion')?reduce:phone}),
     ResizeObserver:class{observe(){}},
-    gallery:{linkText(){}},motion:{turntable:()=>({})},contributions:{refresh(){}}
+    gallery:{linkText(){}},motion:{turntable:()=>({})},contributions:{refresh(){}},...runtime
   });
   const touches=new Map();
   function finger(target,type,x=100,y=100,id=1){
@@ -84,9 +84,88 @@ function shelf(t,{phone=false,reduce=false}={}){
     },
     selected:()=>buttons.find(b=>b.classList.contains('current')&&b.className===(q('#shelf').hidden?'list-line':'tile')).dataset.key,
     focus:()=>document.activeElement,opens:()=>opens,advance:ms=>t.mock.timers.tick(ms),
-    finger,panel,area:q('#shelf'),emit
+    finger,panel,area:q('#shelf'),emit,document
   }
 }
+
+// Drive the real viewer clock and meshes. Capture only detail draw calls.
+function catViewer(t){
+  const code=['models','trinkets','motion'].map(n=>readFileSync('public/'+n+'.js','utf8')).join('\n');
+  const scene=runInNewContext(code+'\n;({motion,minis,portraits,accessories})',{atob});
+  const preference=Object.assign(new EventTarget(),{matches:false}),frames=[];
+  let next;
+  const s=shelf(t,{runtime:{
+    ...scene,location:{hash:''},contributions:{start(){}},
+    matchMedia:query=>query.includes('reduced-motion')?preference:{matches:false},
+    requestAnimationFrame:fn=>{next=fn;return 1},cancelAnimationFrame:()=>{next=null},
+    surface:canvas=>({begin:()=>true,draw(model,x,y,size,yaw){
+      if(canvas.id!=='motion')frames.push({yaw,posed:!!model.pose,
+        yuzu:model.geo[0].pos[0].slice(),boh:model.geo[528].pos[0].slice()})
+    }})
+  }});
+  s.emit(s.document,'DOMContentLoaded');
+  s.click(s.tile('loCats'));
+  const [hi,reply]=s.panel.querySelector('#actions').children;
+  const viewer=s.panel.querySelector('.viewer');
+  viewer.setPointerCapture=()=>{};
+  function frame(ms){
+    s.advance(ms);
+    const fn=next;next=null;fn?.(Date.now());
+    return frames.at(-1)
+  }
+  return {...s,preference,frames,hi,reply,viewer,frame}
+}
+
+test('at four fps a full half-turn leaves time for both cats before the cooldown expires',t=>{
+  const {hi,reply,viewer,emit,frame}=catViewer(t);
+  emit(viewer,'pointerdown',{isPrimary:true,button:0,pointerId:1,clientX:0});
+  emit(viewer,'pointermove',{pointerId:1,clientX:viewer.clientWidth*180/305});
+  viewer.onlostpointercapture({pointerId:1,timeStamp:500});
+  hi.onclick();
+  const frames=Array.from({length:13},()=>frame(250));
+  assert.ok(Math.abs(frames[0].yaw)>90&&Math.abs(frames[0].yaw)<181);
+  assert.notDeepEqual(frames[5].yuzu,frames[0].yuzu);
+  assert.deepEqual(frames[5].boh,frames[0].boh);
+  assert.deepEqual(frames[9].yuzu,frames[0].yuzu);
+  assert.notDeepEqual(frames[9].boh,frames[0].boh);
+  assert.ok(!frames.at(-1).posed&&reply.textContent);
+  frame(750);
+  assert.equal(reply.textContent,'');
+});
+
+test('a drag clears the reply, holds yaw still and lets the head settle under the pointer',t=>{
+  const {hi,reply,viewer,emit,frames,frame}=catViewer(t);
+  hi.onclick();
+  const tilted=frame(560);
+  emit(viewer,'pointerdown',{isPrimary:true,button:0,pointerId:1,clientX:0});
+  emit(viewer,'pointermove',{pointerId:1,clientX:70});
+  assert.equal(reply.textContent,'');
+  const moved=frames.at(-1);
+  assert.notEqual(moved.yaw,tilted.yaw);
+  assert.deepEqual(moved.yuzu,tilted.yuzu);
+  assert.notDeepEqual(frame(75).yuzu,tilted.yuzu);
+  assert.equal(frame(75).yaw,moved.yaw);
+  assert.deepEqual(frames.at(-1).yuzu,frames[0].yuzu);
+});
+
+test('returning with reduced motion redraws the neutral cats once, even after hiding mid-blink',t=>{
+  const {hi,reply,key,emit,document,preference,frames,frame}=catViewer(t);
+  hi.onclick();
+  assert.ok(frame(560).posed);
+  key('ArrowLeft');
+  assert.equal(reply.textContent,'');
+  assert.ok(frames.at(-1).posed);
+  document.hidden=true;emit(document,'visibilitychange');
+  preference.matches=true;emit(preference,'change');
+  const count=frames.length;
+  document.hidden=false;emit(document,'visibilitychange');
+  assert.ok(!frame(500).posed);
+  assert.equal(frames.length,count+1);
+  hi.onclick();
+  assert.match(reply.textContent,/Yuzu.*Boh Boh/);
+  frame(500);
+  assert.equal(frames.length,count+1);
+});
 
 test('keyboard activation follows focus across hover and returns to the same tile or list row',t=>{
   const s=shelf(t);
