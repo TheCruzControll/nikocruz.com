@@ -91,7 +91,7 @@ function shelf(t,{phone=false,reduce=false,runtime={},models=false,path='',clipb
   document.createElement=tag=>{
     const el=element();
     if(tag==='button'||tag==='a')buttons.push(el);
-    if(tag==='video')films.push(Object.assign(el,{readyState:4,currentTime:0,play:async()=>{}}));
+    if(tag==='video')films.push(Object.assign(el,{readyState:4,currentTime:0,play:async function(){this.paused=false},pause(){this.paused=true}}));
     if(tag==='canvas')el.getContext=()=>({putImageData(){}});
     return el
   };
@@ -106,7 +106,7 @@ function shelf(t,{phone=false,reduce=false,runtime={},models=false,path='',clipb
     document,window,innerWidth:phone?390:1280,innerHeight:800,performance:{now:()=>Date.now()},setTimeout,clearTimeout,
     matchMedia:query=>Object.assign(new EventTarget(),{matches:query.includes('reduced-motion')?reduce:phone}),
     ResizeObserver:class{observe(){}},
-    gallery:{linkText(){}},motion,contributions:{refresh(){},start(){}},
+    gallery:{linkText(){},get visible(){return !!q('#photos').open}},motion,contributions:{refresh(){},start(){}},
     ...(models?{accessories:{},minis:{},portraits:{}}:{}),surface:()=>scene,location,navigator:{clipboard},
     requestAnimationFrame(fn){assert.equal(frame,null);frame=fn;return 1},
     cancelAnimationFrame(){frame=null},...runtime
@@ -748,4 +748,39 @@ test('Escape after Back and reload recovers when a capped browser silently drops
   assert.ok(r.focus()===r.tile('boris'));
   r.click(r.tile('lift'));
   assert.equal(r.location.hash,'#performance-coach');
+});
+
+test('a photo freezes the underlying scene until dismissal without catching up the spin',t=>{
+  const s=catViewer(t);
+  const pose=s.frame(25),count=s.frames.length;
+  const photos=s.q('#photos');
+  photos.open=true;
+  for(let i=0;i<60;i++)s.frame(16);
+  assert.equal(s.frames.length,count);
+  s.emit(photos,'close'); // A late event after reopening must not wake the scene.
+  s.frame(16);
+  assert.equal(s.frames.length,count);
+  photos.open=false;
+  s.emit(photos,'close');
+  const resumed=s.frame(16);
+  assert.equal(s.frames.length,count+1);
+  assert.ok(resumed.yaw>pose.yaw&&resumed.yaw-pose.yaw<1);
+});
+
+test('idle movies pause at the first phone row boundary and under photos',t=>{
+  const s=shelf(t,{models:true,phone:true,runtime:{surface:()=>null,ImageData:class{}}});
+  s.tick(16);
+  assert.equal(s.films.length,2);
+  s.area.scrollTop=180;s.tick(16);
+  assert.ok(s.films.every(film=>film.paused));
+  s.area.scrollTop=179;s.tick(16);
+  assert.ok(s.films.every(film=>!film.paused));
+  const photos=s.q('#photos');
+  photos.open=true;s.tick(16);
+  assert.ok(s.films.every(film=>film.paused));
+  s.document.hidden=true;
+  photos.open=false;s.emit(photos,'close');
+  assert.ok(s.films.every(film=>film.paused));
+  s.document.hidden=false;s.emit(s.document,'visibilitychange');
+  assert.ok(s.films.every(film=>!film.paused));
 });

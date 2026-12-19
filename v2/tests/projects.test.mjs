@@ -119,3 +119,14 @@ test('Boris hits follow visible triangles through turns, overlaps and changing c
   deck.advance(200);
   assert.notEqual(deck.angle,angle);
 });
+
+test('the weight shares geometry but retains separate tile and viewer pixels',()=>{
+  const tile={k:'lift',zoom:0,active:0,held:0,force:0,lookX:0,lookY:0,tx:0,ty:0};
+  motion.animate(tile,'','',460,.46,16);
+  const viewer=motion.detail('lift',.46).model;
+  assert.equal(tile.model.geo,viewer.geo);
+  const draw=(model,size)=>model.draw(size,size,model.yaw,.82,model.pitch);
+  const detail=draw(viewer,420),icon=draw(tile.model,176);
+  assert.ok(draw(viewer,420)===detail);
+  assert.ok(draw(tile.model,176)===icon);
+});
