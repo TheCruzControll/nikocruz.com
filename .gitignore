@@ -4,3 +4,19 @@ node_modules/
 .env*
 dist/
 .DS_Store
+
+# Generated from toe-beans-ui by npm run theme
+/v2/public/toe-beans.css
+/v2/public/Lora_400Regular.ttf
+/v2/public/SansDM.woff
+/v2/public/Mono.woff
+/v2/public/Lora-OFL.txt
+/v2/public/DM-Sans-OFL.txt
+/v2/public/DM-Mono-OFL.txt
+/v2/public/mark.svg
+/v2/public/apple-touch-icon.png
+/v2/public/favicon.ico
+/v2/public/favicon.svg
+/v2/public/favicon-16.png
+/v2/public/favicon-32.png
+/v2/public/favicon-48.png
