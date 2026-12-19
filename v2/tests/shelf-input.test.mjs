@@ -9,7 +9,7 @@ const motion=runInNewContext(['models','trinkets','motion'].map(file=>
 
 // Run the shipping handlers against a small, unrendered shelf. A browser can
 // emit both pointer and touch events for one finger, then a compatibility click.
-function shelf(t,{phone=false,reduce=false,runtime={},models=false,path='',clipboard,session,capacity=Infinity}={}){
+function shelf(t,{phone=false,reduce=false,runtime={},models=false,path='',clipboard,session,capacity=Infinity,ignoreOutOfRange=false}={}){
   if(!session)t.mock.timers.enable({apis:['setTimeout','Date'],now:0});
   const window=new EventTarget(),document=new EventTarget(),nodes=new Map(),buttons=[];
   function emit(target,type,props={}){
@@ -35,6 +35,8 @@ function shelf(t,{phone=false,reduce=false,runtime={},models=false,path='',clipb
       if(entries.length>capacity){entries.shift();index--}
     },
     go(delta){
+      // Browsers silently ignore a request outside the session history.
+      if(ignoreOutOfRange&&!entries[index+delta])return;
       assert.ok(entries[index+delta],'traversal stays in the current tab');
       const oldHash=location.hash;
       index+=delta;
@@ -131,7 +133,7 @@ function shelf(t,{phone=false,reduce=false,runtime={},models=false,path='',clipb
     selected:()=>buttons.findLast(b=>b.classList.contains('current')&&b.className===(q('#shelf').hidden?'list-line':'tile')).dataset.key,
     focus:()=>document.activeElement,opens:()=>opens,advance:ms=>t.mock.timers.tick(ms),
     action:name=>q('#actions').children.find(b=>b.textContent===name),
-    reload:()=>shelf(t,{phone,reduce,runtime,models,clipboard,capacity,session:{entries,index}}),
+    reload:()=>shelf(t,{phone,reduce,runtime,models,clipboard,capacity,ignoreOutOfRange,session:{entries,index}}),
     finger,panel,area:q('#shelf'),emit,document,films,scene,window,q,history,location,items,
     tick(ms){t.mock.timers.tick(ms);const fn=frame;frame=null;fn(Date.now())}
   }
@@ -731,4 +733,19 @@ test('Forward during the exit animation cannot be undone by a stale close',async
   assert.equal(s.panel.dataset.key,'lift');
   assert.ok(!s.panel.classList.contains('closing'));
   assert.ok(s.focus()===s.q('#close'));
+});
+
+test('Escape after Back and reload recovers when a capped browser silently drops the traversal',t=>{
+  const s=shelf(t,{capacity:4,reduce:true,ignoreOutOfRange:true});
+  s.click(s.tile('boris'));
+  for(const label of ['Performance Coach','Boris','Performance Coach'])s.click(s.action(label));
+  s.history.go(-1);
+  const r=s.reload();
+  r.key('Escape');
+  r.advance(1000);
+  assert.equal(r.location.hash,'');
+  assert.equal(r.panel.open,false);
+  assert.ok(r.focus()===r.tile('boris'));
+  r.click(r.tile('lift'));
+  assert.equal(r.location.hash,'#performance-coach');
 });

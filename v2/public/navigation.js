@@ -8,7 +8,7 @@ function shelfNavigation(render){
  const homeTitle=document.title;
  const bookmarks=new Map([['#about','loBust'],['#contact','contact'],['#projects','index']]);
  for(const [key,hash] of projectLinks)bookmarks.set(hash,key);
- let address,returning=false,deepest=0;
+ let address,closeTimer,returning=false,deepest=0;
  const current=()=>bookmarks.get(location.hash);
  const entry=()=>history.state?.shelf?.hash===location.hash?history.state.shelf:null;
  function remember(key){
@@ -28,6 +28,7 @@ function shelfNavigation(render){
    const initial=address===undefined;
    let key=current();
    if(returning){
+     clearTimeout(closeTimer);
      returning=false;
      // The first visit might itself have been a shared project URL.
      if(projectLinks.has(key)){clearBookmark();key=undefined}
@@ -62,6 +63,15 @@ function shelfNavigation(render){
      if(depth>0&&depth<history.length&&reachable){
        // Close leaves the whole dialog. Browser Back skips no projects.
        returning=true;
+       // After Back and a reload, history.length includes forward entries.
+       // Without a current index an evicted opener can make go() a silent
+       // no-op. A successful traversal cancels this fallback in restore().
+       if(index==null)closeTimer=setTimeout(()=>{
+         if(!returning||address!==location.href)return;
+         returning=false;
+         clearBookmark();
+         render()
+       },750);
        history.go(-depth);
        return
      }
