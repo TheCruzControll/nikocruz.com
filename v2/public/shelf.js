@@ -425,6 +425,12 @@ function openPanel(k,from=null){
  if(k==='github')contributions.refresh()
  const actions=q('#actions');actions.replaceChildren();
  if(k==='loCats')actions.append(sayHi,reply);
+ if(content.story&&projectLinks.has(k)){
+   const link=create('a','action');
+   link.href='/projects/'+projectLinks.get(k).slice(1)+'/story';
+   link.textContent='Read the case study';
+   actions.append(link)
+ }
  for(const [name,id] of content.buttons){
    const hash=projectLinks.get(id);
    const a=create(external[id]||hash?'a':'button','action');a.textContent=name;

@@ -1,4 +1,5 @@
 import { activity } from './lib/activity.mjs';
+import { stories, storyPage } from './lib/stories.mjs';
 
 // Assets are served first. These destinations keep old bookmarks useful
 // without publishing the archived pages or the old editor and API routes.
@@ -34,6 +35,13 @@ export default {
           status: 503, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
         });
       }
+    }
+    const match = stories.size && /^\/projects\/([a-z0-9-]+)\/story\/?$/.exec(url.pathname);
+    if (match && stories.has(match[1])) {
+      const slug = match[1];
+      return new Response(head ? null : storyPage(slug, stories.get(slug)), {
+        headers: { 'Content-Type': 'text/html; charset=utf-8' }
+      });
     }
     const destination = bookmarks.get(url.pathname.replace(/(?:\.html|\/)$/, ''));
     if (destination) return Response.redirect(new URL(destination, url), 302);
