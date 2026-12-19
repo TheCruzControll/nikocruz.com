@@ -22,7 +22,7 @@ test('the public entry has every local dependency and Toe Beans in both sizes',(
 test('bookmarks open v2 and old editor paths and writes stay closed',async()=>{
   const env={ASSETS:{fetch:r=>new Response(new URL(r.url).pathname==='/'?home:null,{status:new URL(r.url).pathname==='/'?200:404})}};
   assert.equal(await (await get('/',env)).text(),home);
-  for(const [path,hash] of [['/about','#about'],['/contact.html','#contact'],['/projects/','#projects'],['/projects/performance-coach','#performance-coach']]){
+  for(const [path,hash] of [['/about','#about'],['/contact.html','#contact'],['/projects/','#projects'],['/projects/performance-coach','#performance-coach'],['/projects/boris/','#boris']]){
     assert.equal((await get(path,env)).headers.get('Location'),'https://nikocruz.com/'+hash);
   }
   for(const path of ['/edit','/v1/','/api/owner','/.git/config'])assert.equal((await get(path,env)).status,404);
