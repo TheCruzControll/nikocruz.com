@@ -198,13 +198,14 @@ const motion=(()=>{
    if(o.force>.999)o.force=1;
    o.zoom+=(Number(focus)-o.zoom)*(1-exp(-dt/103));
    const f=o.force;
+   const gaze=o.tracking?1:o.glance||0;
    if(k==='loBust'){
      const weight=o.watch||0;
-     o.watch=weight+(Number(!!o.tracking)-weight)*(1-exp(-dt/(o.tracking?92:170)));
+     o.watch=weight+(gaze-weight)*(1-exp(-dt/(gaze?92:170)));
      if(o.watch<.003)o.watch=0
    }
-   o.lookX+=((o.tracking?o.aimX:hovering===k?o.tx:0)-o.lookX)*easeTo;
-   o.lookY+=((o.tracking?o.aimY:hovering===k?o.ty:0)-o.lookY)*easeTo;
+   o.lookX+=((gaze?o.aimX:hovering===k?o.tx:0)-o.lookX)*easeTo;
+   o.lookY+=((gaze?o.aimY:hovering===k?o.ty:0)-o.lookY)*easeTo;
    const z=o.zoom;
    // Keep the feet planted as the cats enlarge on focus.
    let scale=1+z*.085,dy=-z*(k==='loCats'?.02:.034);
