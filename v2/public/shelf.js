@@ -301,9 +301,35 @@ function refreshLaptop(data){
  }
 }
 let closing=false;
+// The same button stays focused through the reply. Keep a single cooldown
+// even when reduced motion or a static poster means the scene isn't ticking.
+const sayHi=create('button','action'),reply=create('span','cat-reply');
+sayHi.type='button';sayHi.textContent='Say hi';
+reply.setAttribute('role','status');
+let hiTimer;
+function cancelHi(){
+ if(!hiTimer)return;
+ clearTimeout(hiTimer);hiTimer=null;
+ rotation.cancelGreeting();
+ sayHi.removeAttribute('aria-disabled');
+ reply.textContent=''
+}
+function interruptHi(){
+ if(!hiTimer)return;
+ if(rotation.interruptGreeting())lastSpin=performance.now();
+ reply.textContent=''
+}
+sayHi.onclick=()=>{
+ if(hiTimer||closing||drag||gallery.visible||document.hidden)return;
+ if(ready&&!reduce.matches){lastSpin=performance.now();rotation.greet()}
+ sayHi.setAttribute('aria-disabled','true');
+ reply.textContent='A head tilt from Yuzu. A slow blink from Boh Boh.';
+ hiTimer=setTimeout(cancelHi,4000)
+};
 function openPanel(k,from=null){
  cancelTouch();
  const content=items[k];if(!content||closing)return;
+ cancelHi();
  if(!panel.open){
    originButton=from||activeButton();
    focusActively(originButton,true)
@@ -327,10 +353,11 @@ function openPanel(k,from=null){
    span.textContent=content.dates;meta.append(span)
  }
  const detail=q('#details');
- if(content.photoLink)gallery.linkText(detail,content.body,content.photoLink);
+ if(content.photoLink)gallery.linkText(detail,content.body,content.photoLink,cancelHi);
  else detail.textContent=content.body;
  if(k==='github')contributions.refresh()
  const actions=q('#actions');actions.replaceChildren();
+ if(k==='loCats')actions.append(sayHi,reply);
  for(const [name,id] of content.buttons){
    const a=create(external[id]?'a':'button','action');a.textContent=name;
    if(external[id]){
@@ -351,6 +378,7 @@ function openPanel(k,from=null){
 function back(){if(panel.open)hidePanel();else if(indexed)changeList(false);else if(scrolled()>0){select(rows[0][0],'key');focusActively();goToRow(0)}}
 function hidePanel(after){
  if(closing||!panel.open)return;
+ cancelHi();
  closing=true;drag=null;
  if(!after)guide.beginReturn(icons.get(panelKey));
  const target=originButton;
@@ -382,7 +410,7 @@ window.addEventListener('keydown',e=>{
  if(panel.open){
    if(closing){e.preventDefault();return}
    if(key==='escape'){e.preventDefault();back()}
-   else if(navKey&&navKey[0]){e.preventDefault();guide.learn('spin');rotation.turn(navKey[0]*16,400);turnModel()}
+   else if(navKey&&navKey[0]){e.preventDefault();guide.learn('spin');interruptHi();rotation.turn(navKey[0]*16,400);turnModel()}
    return
  }
  // Hover moves the spotlight independently of keyboard focus.
@@ -456,6 +484,7 @@ window.addEventListener('blur',cancelTouch);
 viewer.addEventListener('pointerdown',e=>{
  if(closing||e.button!==0||!e.isPrimary||drag)return;
  viewer.setPointerCapture(e.pointerId);
+ interruptHi();
  drag={id:e.pointerId,x:e.clientX,t:e.timeStamp}
 });
 viewer.addEventListener('pointermove',e=>{
@@ -545,7 +574,7 @@ function softwareTile(o,t,now,dt){
 function turnModel(){
  if(!ready||!panelKey)return;
  const key=panelKey;
- const pose=motion.detail(key,rotation.time);
+ const pose=motion.detail(key,rotation.time,rotation.greeting);
  const m=pose.model,n=viewer.clientWidth;
  if(!n)return;
  const {size,pitch,dy}=pose,yaw=rotation.angle+pose.yaw;
@@ -560,7 +589,7 @@ function turnModel(){
      if(!spin.hidden)viewer.setAttribute('aria-label',items[key].title);
      spin.hidden=true;q('#fallback').hidden=false;return
    }
-   detailScene.draw(m,n/2,n*(.5+dy),n*size,yaw,pitch,!!m.gesture)
+   detailScene.draw(m,n/2,n*(.5+dy),n*size,yaw,pitch,!!m.gesture||!!m.pose)
  }else{
    // Keep the software fallback sharp at desktop size without a high-DPI raster on every frame.
    const pixels=Math.min(640,Math.max(n,Math.min(305,Math.round(n*1.16))));
@@ -585,8 +614,11 @@ function redraw(){
 function tick(now){
  frameRef=0;
  if(!canAnimate())return;
- if(panel.open&&!drag){
-   rotation.advance(limit(now-lastSpin,0,100));
+ // Let the cats finish on the same clock as the reply, including at low
+ // frame rates. While dragging, advance the release without adding spin.
+ if(panel.open&&(!drag||rotation.greeting)){
+   const dt=Math.max(0,now-lastSpin);
+   rotation.advance(rotation.greeting?dt:Math.min(dt,100),!!drag);
    lastSpin=now;turnModel()
  }
  // The detail view and the shelf share one frame callback, but dragging
@@ -644,12 +676,18 @@ document.addEventListener('DOMContentLoaded',()=>{
 });
 document.addEventListener('visibilitychange',()=>{
  syncFilms();
- if(document.hidden){cancelTouch();cancelAnimationFrame(frameRef);frameRef=0}
- else{lastTick=lastSpin=performance.now();loop()}
+ if(document.hidden){cancelTouch();cancelHi();cancelAnimationFrame(frameRef);frameRef=0}
+ else{
+   lastTick=lastSpin=performance.now();
+   // A hidden tab can stop mid-blink and return with animation disabled.
+   if(panelKey==='loCats'&&(reduce.matches||drag))turnModel();
+   loop()
+ }
 });
 reduce.addEventListener('change',()=>{
  syncFilms();
  if(!reduce.matches){lastTick=performance.now();loop();return}
+ if(rotation?.greeting){rotation.cancelGreeting();if(!document.hidden)turnModel()}
  board.hidden=true;area.classList.remove('rendered');
  for(const o of objects){idleFilmState(o,false);o.img.hidden=false;o.c.hidden=true;o.rig.style.transform=''}
 });

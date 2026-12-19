@@ -155,16 +155,17 @@ const portraits=(()=>{
      if(nx*nx+ny*ny>1.03)continue;
      const j=(cx+x+128*(cy+y))*3,dy=y-f*ry*(.28-.34*nx*nx);
      const sy=Math.round(dy/Math.max(.06,1-f));
-     const paint=Math.abs(sy)<=ry*Math.sqrt(Math.max(0,1-nx*nx));
+     // At full opening restore the original ink, including edge pixels.
+     const paint=!f||Math.abs(sy)<=ry*Math.sqrt(Math.max(0,1-nx*nx));
      const k=(cx+x+128*(cy+sy))*3;
      const col=ry<6?[217,175,129]:[227,188,145];
      for(let c=0;c<3;c++)tex[j+c]=f>.75&&Math.abs(dy)<Math.max(.76,.16*ry)&&Math.abs(nx)<.85?[36,28,44][c]:paint?base[k+c]:col[c];
    }
  }
  function build(id){
-   const cats=id==='loCats';
-   const orig=minis.get(id);
-   const texture=new Uint8Array(orig.texture.length+(cats?4*384:0));texture.set(orig.texture);
+   const detail=id==='catDetail',cats=detail||id==='loCats';
+   const orig=minis.get(detail?'loCats':id);
+   const texture=new Uint8Array(orig.texture.length+(cats&&!detail?4*384:0));texture.set(orig.texture);
    const geo=[],joints={};
    // Collect shared vertices once, per moving part. No writes to the source meshes.
    function attach(name,tris,xform=p=>p){
@@ -184,6 +185,9 @@ const portraits=(()=>{
    }
    const g=orig.geo;
    let pose,revision=0;
+   function model(){
+     return {geo,texture,pose,get revision(){return revision},draw:renderer(geo,texture),yaw:cats?1:8,pitch:cats?1:2,w:orig.w,h:orig.h}
+   }
    if(!cats){
      attach('body',g.slice(0,368));
      attach('head',g.slice(368));
@@ -220,6 +224,22 @@ const portraits=(()=>{
      attach('yHead',g.slice(0,276),scale(-171,398,-65,1));
      attach('yBody',g.slice(276,412));attach('yArm',g.slice(412,440));attach('yPaw',g.slice(440,460));attach('yTail',g.slice(460,528));
      attach('bHead',g.slice(528,804),scale(bx,by,bz,1));
+     let yo=-1,bo=-1;
+     function lids(y,b){
+       if(yo!==y){revision++;for(let x of [8,19])eyes(texture,orig.texture,x,187,4,4,y/5);yo=y}
+       if(bo!==b){revision++;for(let x of [16,40])eyes(texture,orig.texture,x,222,8,9,b/5);bo=b}
+     }
+     if(detail){
+       // Only the two heads and painted eyelids move on the turntable.
+       // Keep both bodies, tails and every paw on the original mesh.
+       attach('bBody',g.slice(804));
+       pose=(tilt=0,quick=0,dip=0,slow=0)=>{
+         move('yHead',pivot([-171,383,-54],-12*tilt,5*tilt,24*tilt,-8*tilt));
+         move('bHead',pivot([bx,by-32,bz+15],9*dip,-9*dip,6*dip,8*dip));
+         lids(Math.round(5*quick),Math.round(5*slow))
+       };
+       return model()
+     }
      // Fur wraps under the lifted paw where the sole used to face the floor.
      geo[458].uv=[[86,65],[92,65],[92,70]];geo[458].light=.94;
      geo[459].uv=[[86,65],[92,70],[86,70]];geo[459].light=.92;
@@ -257,7 +277,6 @@ const portraits=(()=>{
          }
        }
      }
-     let yo=-1,bo=-1;
      pose=(t,active=0,phase=0,tx=0,ty=0)=>{
        const a=t*Math.PI/4,natural=1-active;
        const rhythm=t%16;
@@ -304,12 +323,11 @@ const portraits=(()=>{
        });
        const y=Math.round(5*Math.max(blink(t%8,1.57,.29),blink(t%8,5.38,.58),wash*.86));
        const b=Math.round(5*Math.max(blink(t%8,.14,.46),blink(t%8,3.32,.64),blink(t%8,6.81,.29),stretch,bLook*blink(phase%4.9,.66,.63)));
-       if(yo!==y){revision++;for(let x of [8,19])eyes(texture,orig.texture,x,187,4,4,y/5);yo=y}
-       if(bo!==b){revision++;for(let x of [16,40])eyes(texture,orig.texture,x,222,8,9,b/5);bo=b}
+       lids(y,b)
      }
    }
    pose(0);
-   return {geo,texture,pose,get revision(){return revision},draw:renderer(geo,texture),yaw:cats?1:8,pitch:cats?1:2,w:orig.w,h:orig.h}
+   return model()
  }
  function get(id){if(!cache.has(id))cache.set(id,build(id));return cache.get(id)}
  let figure;
