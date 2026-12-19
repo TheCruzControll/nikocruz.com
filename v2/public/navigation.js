@@ -3,7 +3,7 @@
 // These are public bookmarks. Keep them independent of the model names.
 const projectLinks=new Map([['lift','#performance-coach'],['boris','#boris']]);
 const detailLinks=new Map(projectLinks),albumLinks=new Map();
-for(const [key,{album}] of Object.entries(items)){
+for(const [key,{album}] of Object.entries(typeof items==='undefined'?{}:items)){
  if(album?.approved!==true||!album.photos?.length)continue;
  const hash=projectLinks.get(key)??'#'+album.slug;
  detailLinks.set(key,hash);

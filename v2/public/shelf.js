@@ -14,6 +14,9 @@ const arrangement={
  }
 };
 (()=>{
+// Leave the plain HTML links in place if the interactive shelf cannot start.
+if(typeof items==='undefined'||typeof shelfNavigation!=='function'||
+   typeof gallery==='undefined'||typeof portraitGuide!=='function')return;
 const q=s=>document.querySelector(s),create=(tag,c)=>{let el=document.createElement(tag);el.className=c||'';return el};
 const area=q('#shelf'),list=q('#list'),panel=q('#panel'),viewer=q('.viewer');let spin=q('#spin');
 const up=q('#scroll-up'),down=q('#scroll-down'),reduce=matchMedia('(prefers-reduced-motion: reduce)');
@@ -28,6 +31,8 @@ let touch=null,suppressClick=false;
 let icons=new Map(),listItems=new Map(),objects=[],lastPointer=null,hovering='',lastTick=0,lastSpin=0;
 let rows=[],cols=4,shown=3,rowH=1,settle,quietUntil=0,topTarget=null,lastWidth=0,lastHeight=0,arrival=performance.now();
 const dirs={w:[0,-1],a:[-1,0],s:[0,1],d:[1,0],arrowup:[0,-1],arrowdown:[0,1],arrowleft:[-1,0],arrowright:[1,0]};
+// A missing motion.js leaves the canvas named "motion" on window.
+const hasMotion=typeof motion!=='undefined'&&typeof motion.turntable==='function';
 const board=create('canvas');board.id='motion';board.setAttribute('aria-hidden','true');area.after(board);
 const strips=create('div','strips'),track=create('div','light-track'),spot=create('span','spotlight');
 track.setAttribute('aria-hidden','true');track.append(spot);
@@ -165,6 +170,8 @@ function arrange(force=false){
  if(!force&&w===lastWidth&&h===lastHeight&&cols===newCols)return;
  const first=rows.length?scrolled():0;lastWidth=w;lastHeight=h;screenWidth=w;screenHeight=h;
  const replace=cols!==newCols||!rows.length;
+ // Moving the buttons into new rows detaches the focused node.
+ const focused=replace&&area.contains(document.activeElement)&&document.activeElement.closest('.tile');
  if(replace){cols=newCols;rows=arrangement.rows(cols)}
  shown=small?(h>=425?3:h>=236?2:1):(h<290?2:3);
  rowH=h/shown;
@@ -189,6 +196,7 @@ function arrange(force=false){
  const row=slot(selected);
  const to=limit(replace?row:limit(first,row-shown+1,row),0,rows.length-shown);
  area.scrollTo({top:to*rowH,behavior:'instant'});topTarget=null;showSteps();
+ if(focused)focusActively(focused,true);
 }
 function showSteps(){
  up.disabled=indexed||area.scrollTop<=1;
@@ -351,13 +359,13 @@ let hiTimer;
 function cancelHi(){
  if(!hiTimer)return;
  clearTimeout(hiTimer);hiTimer=null;
- rotation.cancelGreeting();
+ rotation?.cancelGreeting();
  sayHi.removeAttribute('aria-disabled');
  reply.textContent=''
 }
 function interruptHi(){
  if(!hiTimer)return;
- if(rotation.interruptGreeting())lastSpin=performance.now();
+ if(rotation?.interruptGreeting())lastSpin=performance.now();
  reply.textContent=''
 }
 sayHi.onclick=()=>{
@@ -392,7 +400,7 @@ function choosePart(index){
 function prepareParts(k){
  parts.hidden=paper.hidden=true;
  parts.replaceChildren();
- if(k!=='contact'&&k!=='boris')return;
+ if(!rotation||(k!=='contact'&&k!=='boris'))return;
  parts.setAttribute('aria-label',k==='contact'?'Letter':'Choose a card');
  const labels=k==='contact'?['Pull letter out']:['Seraphine','Ahri','Rammus'];
  for(const [i,label] of labels.entries()){
@@ -416,7 +424,7 @@ function openPanel(k,from=null){
  guide.opened(k);
  panelKey=k;
  panel.dataset.key=k;
- rotation=motion.turntable(k);
+ rotation=hasMotion?motion.turntable(k):null;
  prepareParts(k);
  lastSpin=performance.now();drag=null;
  if(icons.has(selected)){icons.get(selected).held=0;icons.get(selected).btn.classList.remove('perform')}
@@ -443,7 +451,7 @@ function openPanel(k,from=null){
    detail.replaceChildren(before,photoLink,after)
  }
  else detail.textContent=content.body;
- if(k==='github')contributions.refresh()
+ if(k==='github'&&typeof contributions!=='undefined')contributions.refresh()
  const actions=q('#actions');actions.replaceChildren();
  if(k==='loCats')actions.append(sayHi,reply);
  if(content.story&&projectLinks.has(k)){
@@ -820,6 +828,7 @@ function tick(now){
  }
  loop()
 }
+q('#app').hidden=false;
 makeShelf();
 const guide=portraitGuide({area,portrait:icons.get('loBust'),phone,reduce,
  modelsReady:()=>ready,
@@ -829,8 +838,8 @@ area.classList.add('enter');setTimeout(()=>area.classList.remove('enter'),590);
 const rez=new ResizeObserver(()=>{arrange();if(panel.open)turnModel()});rez.observe(area);
 window.addEventListener('resize',()=>{if(panel.open)turnModel()});
 document.addEventListener('DOMContentLoaded',()=>{
- ready=typeof accessories!=='undefined'&&typeof minis!=='undefined'&&typeof portraits!=='undefined'&&typeof motion!=='undefined'&&typeof surface!=='undefined';
- contributions.start(refreshLaptop);
+ ready=typeof accessories!=='undefined'&&typeof minis!=='undefined'&&typeof portraits!=='undefined'&&hasMotion&&typeof surface!=='undefined';
+ if(typeof contributions!=='undefined')contributions.start(refreshLaptop);
  navigation.restore();
  if(!ready)return;
  scene=surface(board,redraw);if(!scene)lightMode=true;
