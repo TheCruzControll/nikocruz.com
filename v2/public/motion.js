@@ -23,9 +23,15 @@ const motion=(()=>{
  const clones=new Map();
  function partModel(id,instance=id){
    if(id.startsWith('lo'))return portraits.get(id);
-   if(id==='lift')return rigid(id);
    const src=rigid(id);
    if(clones.has(instance))return clones.get(instance);
+   // The weight has no joints. Share its geometry, but give the tile its
+   // own raster buffers so a viewer draw never evicts the smaller image.
+   if(id==='lift'){
+     const tile={...src,draw:renderer(src.geo,src.texture)};
+     clones.set(instance,tile);
+     return tile
+   }
    const vertices=new Map();
    const geo=src.geo.map(tri=>({pos:tri.pos.map(p=>{
        if(!vertices.has(p))vertices.set(p,p.slice());

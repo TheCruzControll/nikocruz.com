@@ -420,7 +420,7 @@ function openPanel(k,from=null){
    span.textContent=content.dates;meta.append(span)
  }
  const detail=q('#details');
- if(content.photoLink)gallery.linkText(detail,content.body,content.photoLink,cancelHi);
+ if(content.photoLink)gallery.linkText(detail,content.body,content.photoLink,()=>{cancelDrag();cancelHi()});
  else detail.textContent=content.body;
  if(k==='github')contributions.refresh()
  const actions=q('#actions');actions.replaceChildren();
@@ -636,19 +636,27 @@ function startIdleFilm(o,t){
  video.addEventListener('loadedmetadata',()=>{if(video.duration>0)video.currentTime=t%video.duration},{once:true});
  video.defaultPlaybackRate=video.playbackRate=idleRate(o);
  video.src='posters/'+o.k+'.mp4';o.rig.append(video);
- video.play().catch(()=>{})
+ o.filmPaused=false;video.play().catch(()=>{})
 }
 function idleFilmState(o,shown){
  if(o.showFilm===shown)return;
  o.showFilm=shown;o.btn.classList.toggle('playing',shown);
  if(shown){o.img.hidden=true;o.c.hidden=true}
 }
+function onScreen(o,y){
+ return (o.r+1)*rowH>y+.5&&o.r*rowH<y+screenHeight-.5
+}
+function syncFilm(o,y){
+ if(!o.film)return;
+ const paused=reduce.matches||document.hidden||gallery.visible||indexed||!lightMode||!onScreen(o,y);
+ if(paused===o.filmPaused)return;
+ o.filmPaused=paused;
+ if(paused)o.film.pause();
+ else o.film.play().catch(()=>{})
+}
 function syncFilms(){
- for(const o of objects){
-   if(!o.film)continue;
-   if(reduce.matches||document.hidden||indexed||!lightMode)o.film.pause();
-   else o.film.play().catch(()=>{})
- }
+ const y=area.scrollTop;
+ for(const o of objects)syncFilm(o,y)
 }
 // Sample the clock that actually draws each character, including an idle
 // film that may have started later or paused while the tab was hidden.
@@ -720,7 +728,7 @@ function turnModel(){
  }
 }
 function canAnimate(){
- return !document.hidden&&!reduce.matches&&(!indexed||panel.open)
+ return !document.hidden&&!gallery.visible&&!reduce.matches&&(!indexed||panel.open)
 }
 function loop(){
  if(frameRef||!ready||!canAnimate())return;
@@ -730,8 +738,16 @@ function redraw(){
  area.classList.remove('rendered');
  loop()
 }
+// The photo dialog covers the shelf and viewer. Freeze both until its
+// exit finishes, then resume from the current angle without catching up.
+q('#photos').addEventListener('close',()=>{
+ if(gallery.visible)return;
+ lastTick=lastSpin=performance.now();
+ syncFilms();loop()
+});
 function tick(now){
  frameRef=0;
+ if(gallery.visible){syncFilms();return}
  if(!canAnimate())return;
  // Let the cats finish on the same clock as the reply, including at low
  // frame rates. While dragging, advance the release without adding spin.
@@ -763,7 +779,8 @@ function tick(now){
   if(area.classList.contains('rendered')!==needed)area.classList.toggle('rendered',needed);
   if(area.classList.contains('light')===needed)area.classList.toggle('light',!needed);
   for(const o of objects){
-    if((o.r+1)*rowH<=y-.5||o.r*rowH>=y+screenHeight+.5)continue;
+    if(o.film)syncFilm(o,y);
+    if(!onScreen(o,y))continue;
     const localTime=o.i<2?characterTime(o,t,now):t;
     if(o.k==='loCats'&&!touch&&!drag)guide.afterYawn(o,now,localTime);
     if(o.showFilm)continue;
