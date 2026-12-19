@@ -3,14 +3,14 @@ import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const source=['items','guide','shelf'].map(file=>readFileSync('public/'+file+'.js','utf8')).join('\n');
+const source=['items','guide','navigation','shelf'].map(file=>readFileSync('public/'+file+'.js','utf8')).join('\n');
 const motion=runInNewContext(['models','trinkets','motion'].map(file=>
   readFileSync('public/'+file+'.js','utf8')).join('\n')+'\nmotion',{atob});
 
 // Run the shipping handlers against a small, unrendered shelf. A browser can
 // emit both pointer and touch events for one finger, then a compatibility click.
-function shelf(t,{phone=false,reduce=false,runtime={},models=false}={}){
-  t.mock.timers.enable({apis:['setTimeout','Date'],now:0});
+function shelf(t,{phone=false,reduce=false,runtime={},models=false,path='',clipboard,session,capacity=Infinity,ignoreOutOfRange=false}={}){
+  if(!session)t.mock.timers.enable({apis:['setTimeout','Date'],now:0});
   const window=new EventTarget(),document=new EventTarget(),nodes=new Map(),buttons=[];
   function emit(target,type,props={}){
     const event=Object.assign(new Event(type,{cancelable:true}),props);
@@ -21,6 +21,31 @@ function shelf(t,{phone=false,reduce=false,runtime={},models=false}={}){
     }
     return event
   }
+  let index=session?.index??0;
+  const entries=session?.entries??[{href:'https://nikocruz.com/'+path,state:null}];
+  const location=new URL(entries[index].href);
+  const history={
+    get length(){return entries.length},get state(){return entries[index].state},
+    replaceState(state,_,url=location.href){
+      location.href=new URL(url,location).href;
+      entries[index]={href:location.href,state:structuredClone(state)}
+    },
+    pushState(...args){
+      entries.splice(++index);this.replaceState(...args);
+      if(entries.length>capacity){entries.shift();index--}
+    },
+    go(delta){
+      // Browsers silently ignore a request outside the session history.
+      if(ignoreOutOfRange&&!entries[index+delta])return;
+      assert.ok(entries[index+delta],'traversal stays in the current tab');
+      const oldHash=location.hash;
+      index+=delta;
+      location.href=entries[index].href;
+      emit(window,'popstate',{state:history.state});
+      if(location.hash!==oldHash)emit(window,'hashchange')
+    }
+  };
+  Object.assign(window,{history,location});
   function element(){
     const classes=new Set(),attrs=new Map();
     return Object.assign(new EventTarget(),{
@@ -37,6 +62,11 @@ function shelf(t,{phone=false,reduce=false,runtime={},models=false}={}){
         }
       },
       replaceChildren(...children){this.children=[];this.append(...children)},
+      replaceWith(child){
+        const siblings=this.parentNode.children;
+        siblings.splice(siblings.indexOf(this),1,child);child.parentNode=this.parentNode
+      },
+      select(){this.selected=true},
       after(el){this.nextElementSibling=el},setPointerCapture(){},insertAdjacentHTML(){},scrollIntoView(){},
       setAttribute:(k,v)=>attrs.set(k,v),getAttribute:k=>attrs.get(k),removeAttribute:k=>attrs.delete(k),
       getAnimations:()=>[],getBoundingClientRect:()=>({left:0,top:0,width:100,height:100}),
@@ -53,13 +83,14 @@ function shelf(t,{phone=false,reduce=false,runtime={},models=false}={}){
     return nodes.get(selector)
   }
   document.parentNode=window;
+  document.title='Niko Cruz · Software engineer';
   document.body=element();document.documentElement=element();
   document.activeElement=element();
   document.querySelector=q;
   const films=[];
   document.createElement=tag=>{
     const el=element();
-    if(tag==='button')buttons.push(el);
+    if(tag==='button'||tag==='a')buttons.push(el);
     if(tag==='video')films.push(Object.assign(el,{readyState:4,currentTime:0,play:async()=>{}}));
     if(tag==='canvas')el.getContext=()=>({putImageData(){}});
     return el
@@ -76,11 +107,11 @@ function shelf(t,{phone=false,reduce=false,runtime={},models=false}={}){
     matchMedia:query=>Object.assign(new EventTarget(),{matches:query.includes('reduced-motion')?reduce:phone}),
     ResizeObserver:class{observe(){}},
     gallery:{linkText(){}},motion,contributions:{refresh(){},start(){}},
-    accessories:{},minis:{},portraits:{},surface:()=>scene,location:{hash:''},
+    ...(models?{accessories:{},minis:{},portraits:{}}:{}),surface:()=>scene,location,navigator:{clipboard},
     requestAnimationFrame(fn){assert.equal(frame,null);frame=fn;return 1},
     cancelAnimationFrame(){frame=null},...runtime
   });
-  if(models)emit(document,'DOMContentLoaded');
+  if(models||path||session)emit(document,'DOMContentLoaded');
   const touches=new Map();
   function finger(target,type,x=100,y=100,id=1){
     const point={clientX:x,clientY:y,identifier:id,button:0};
@@ -91,7 +122,7 @@ function shelf(t,{phone=false,reduce=false,runtime={},models=false}={}){
     return !pointer.defaultPrevented&&!touch.defaultPrevented
   }
   return {
-    tile:(key,mode='tile')=>buttons.find(b=>b.className===mode&&b.dataset.key===key),
+    tile:(key,mode='tile')=>buttons.findLast(b=>b.className===mode&&b.dataset.key===key),
     key:key=>emit(document.activeElement,'keydown',{key}),
     hover:target=>emit(target,'pointermove',{pointerType:'mouse',clientX:25,clientY:50}),
     click(target,detail=1){
@@ -99,9 +130,11 @@ function shelf(t,{phone=false,reduce=false,runtime={},models=false}={}){
       const event=emit(target,'click',{detail});
       if(!event.defaultPrevented)target.onclick?.(event)
     },
-    selected:()=>buttons.find(b=>b.classList.contains('current')&&b.className===(q('#shelf').hidden?'list-line':'tile')).dataset.key,
+    selected:()=>buttons.findLast(b=>b.classList.contains('current')&&b.className===(q('#shelf').hidden?'list-line':'tile')).dataset.key,
     focus:()=>document.activeElement,opens:()=>opens,advance:ms=>t.mock.timers.tick(ms),
-    finger,panel,area:q('#shelf'),emit,document,films,scene,window,q,items,
+    action:name=>q('#actions').children.find(b=>b.textContent===name),
+    reload:()=>shelf(t,{phone,reduce,runtime,models,clipboard,capacity,ignoreOutOfRange,session:{entries,index}}),
+    finger,panel,area:q('#shelf'),emit,document,films,scene,window,q,history,location,items,
     tick(ms){t.mock.timers.tick(ms);const fn=frame;frame=null;fn(Date.now())}
   }
 }
@@ -524,3 +557,195 @@ for(const phone of [false,true])for(const mode of ['live','reduced motion','stat
     }
   })
 }
+test('keyboard and project links create one entry per visit. Back and Forward preserve the opener',t=>{
+  const s=shelf(t,{phone:true}),boris=s.tile('boris');
+  s.key('End');s.key('Enter');
+  assert.equal(s.location.hash,'#boris');
+  assert.equal(s.document.title,'Boris · Niko Cruz');
+  assert.equal(s.history.length,2);
+  const link=s.action('Performance Coach');
+  assert.equal(link.href,'#performance-coach');
+  assert.equal(s.emit(link,'click',{ctrlKey:true}).defaultPrevented,false);
+  assert.equal(s.history.length,2);
+  s.click(link);
+  assert.equal(s.location.hash,'#performance-coach');
+  assert.equal(s.action('View source').href,'https://github.com/TheCruzControll/performance-coach');
+  assert.equal(s.history.length,3);
+  assert.equal(s.opens(),1);
+  s.history.go(-1);
+  assert.equal(s.panel.dataset.key,'boris');
+  assert.equal(s.action('GitHub').href,'https://github.com/TheCruzControll');
+  assert.ok(s.focus()===s.q('#close'));
+  s.history.go(-1);
+  assert.equal(s.panel.open,false);
+  assert.equal(s.location.hash,'');
+  assert.equal(s.document.title,'Niko Cruz · Software engineer');
+  assert.ok(s.focus()===boris);
+  assert.equal(s.selected(),'boris');
+  assert.equal(s.area.scrollTop,360);
+  s.history.go(1);
+  assert.equal(s.panel.dataset.key,'boris');
+  s.history.go(1);
+  assert.equal(s.panel.dataset.key,'lift');
+  s.key('Escape');
+  assert.equal(s.panel.open,false);
+  assert.equal(s.location.hash,'');
+  assert.ok(s.focus()===boris);
+  assert.equal(s.history.length,3);
+});
+
+test('the projects bookmark and a project tap return to the correct list row',t=>{
+  const s=shelf(t,{phone:true,reduce:true,path:'#projects'});
+  const row=s.tile('boris','list-line');
+  assert.equal(row.href,'#boris');
+  assert.equal(s.selected(),'lift');
+  s.finger(row,'down');s.finger(row,'up');s.click(row);
+  assert.equal(s.location.hash,'#boris');
+  s.click(s.action('Performance Coach'));
+  s.emit(s.panel,'cancel');
+  assert.equal(s.location.hash,'#projects');
+  assert.ok(s.focus()===row);
+  assert.equal(s.selected(),'boris');
+  s.key('Escape');
+  assert.equal(s.location.hash,'');
+  assert.ok(s.focus()===s.tile('boris'));
+  s.history.go(1);
+  assert.equal(s.panel.dataset.key,'boris');
+  s.history.go(-1);
+  assert.ok(s.focus()===s.tile('boris','list-line'));
+});
+
+test('reload preserves the original list row when the route began at About → My work',t=>{
+  const s=shelf(t,{phone:true,path:'#about'});
+  s.action('My work').onclick();
+  assert.equal(s.location.hash,'');
+  s.click(s.tile('lift','list-line'));
+  s.click(s.action('Boris'));
+  const r=s.reload();
+  assert.equal(r.history.length,3);
+  assert.equal(r.panel.dataset.key,'boris');
+  r.history.go(-1);
+  assert.equal(r.panel.dataset.key,'lift');
+  r.history.go(-1);
+  assert.equal(r.panel.open,false);
+  assert.ok(r.focus()===r.tile('lift','list-line'));
+  const list=r.reload();
+  assert.ok(list.focus()===list.tile('lift','list-line'));
+  list.history.go(1);
+  assert.equal(list.panel.dataset.key,'lift');
+});
+
+test('switching views after closing a project updates reload without rewriting Forward',t=>{
+  const s=shelf(t,{reduce:true});
+  s.key('i');
+  s.click(s.tile('boris','list-line'));
+  const project=s.history.state;
+  s.key('Escape');s.key('Escape');
+  const models=s.reload();
+  assert.ok(!models.area.hidden);
+  assert.ok(models.focus()===models.tile('boris'));
+  models.key('ArrowLeft');models.key('i');
+  const list=models.reload();
+  assert.ok(list.area.hidden);
+  assert.ok(list.focus()===list.tile('lift','list-line'));
+  list.history.go(1);
+  assert.equal(list.panel.dataset.key,'boris');
+  assert.deepEqual(list.history.state,project);
+});
+
+for(const back of [false,true])test('Close still works when the browser evicts the original shelf, Back '+back,t=>{
+  const s=shelf(t,{capacity:4,reduce:true});
+  s.click(s.tile('boris'));
+  for(const label of ['Performance Coach','Boris','Performance Coach'])s.click(s.action(label));
+  if(back)s.history.go(-1);
+  s.key('Escape');
+  assert.equal(s.location.hash,'');
+  assert.equal(s.panel.open,false);
+  assert.ok(s.focus()===s.tile('boris'));
+  s.click(s.tile('lift'));
+  assert.equal(s.location.hash,'#performance-coach');
+  s.key('Escape');
+  assert.equal(s.panel.open,false);
+});
+
+for(const [hash,key] of [['#performance-coach','lift'],['#boris','boris'],['#about','loBust'],['#contact','contact']]){
+  test('direct '+hash+' opens from a poster and never needs a previous page',t=>{
+    const s=shelf(t,{path:'?ref=shared'+hash,phone:true});
+    assert.equal(s.panel.open,true);
+    assert.equal(s.panel.dataset.key,key);
+    assert.ok(s.focus()===s.q('#close'));
+    assert.equal(s.history.length,1);
+    assert.equal(s.q('#fallback').hidden,false);
+    s.q('#close').onclick();
+    assert.equal(s.location.href,'https://nikocruz.com/?ref=shared');
+    assert.ok(s.focus()===s.tile(key));
+    assert.equal(s.history.length,1);
+  });
+}
+
+test('share a clean address and leave a chain that began at a direct project link',async t=>{
+  const urls=[];
+  const s=shelf(t,{path:'?ref=shared#performance-coach',clipboard:{writeText:async url=>urls.push(url)}});
+  await s.action('Copy link').onclick();
+  assert.ok(s.action('Copied'));
+  s.click(s.action('Boris'));
+  await s.action('Copy link').onclick();
+  assert.deepEqual(urls,['https://nikocruz.com/#performance-coach','https://nikocruz.com/#boris']);
+  s.emit(s.panel,'click');
+  assert.equal(s.location.href,'https://nikocruz.com/?ref=shared');
+  assert.equal(s.panel.open,false);
+  assert.ok(s.focus()===s.tile('lift'));
+  assert.equal(s.history.length,2);
+});
+
+test('visitors without clipboard access can select the link',async t=>{
+  const s=shelf(t,{path:'#boris',clipboard:{writeText:async()=>{throw new Error('denied')}}});
+  await s.action('Copy link').onclick();
+  assert.equal(s.focus().value,'https://nikocruz.com/#boris');
+  assert.ok(s.focus().readOnly&&s.focus().selected);
+  assert.equal(s.history.length,1);
+});
+
+test('native text selection in the project URL leaves the model still and Escape still closes',async t=>{
+  const s=shelf(t,{path:'#boris',models:true,reduce:true,clipboard:{writeText:async()=>{throw new Error('denied')}}});
+  await s.action('Copy link').onclick();
+  const yaw=s.scene.yaw;
+  for(const key of ['ArrowLeft','ArrowRight','a','d']){
+    const event=s.emit(s.focus(),'keydown',{key,shiftKey:true});
+    assert.equal(event.defaultPrevented,false);
+    assert.equal(s.scene.yaw,yaw);
+  }
+  s.key('Escape');
+  assert.equal(s.panel.open,false);
+  assert.ok(s.focus()===s.tile('boris'));
+});
+
+test('Forward during the exit animation cannot be undone by a stale close',async t=>{
+  const s=shelf(t);
+  const animation=Promise.withResolvers();
+  s.q('.glass').getAnimations=()=>[{animationName:'put-away',finished:animation.promise}];
+  s.click(s.tile('lift'));
+  s.history.go(-1);
+  assert.ok(s.panel.classList.contains('closing'));
+  s.history.go(1);
+  animation.resolve();await animation.promise;
+  assert.equal(s.panel.open,true);
+  assert.equal(s.panel.dataset.key,'lift');
+  assert.ok(!s.panel.classList.contains('closing'));
+  assert.ok(s.focus()===s.q('#close'));
+});
+
+test('Escape after Back and reload recovers when a capped browser silently drops the traversal',t=>{
+  const s=shelf(t,{capacity:4,reduce:true,ignoreOutOfRange:true});
+  s.click(s.tile('boris'));
+  for(const label of ['Performance Coach','Boris','Performance Coach'])s.click(s.action(label));
+  s.history.go(-1);
+  const r=s.reload();
+  r.key('Escape');
+  r.advance(1000);
+  assert.equal(r.location.hash,'');
+  assert.equal(r.panel.open,false);
+  assert.ok(r.focus()===r.tile('boris'));
+  r.click(r.tile('lift'));
+  assert.equal(r.location.hash,'#performance-coach');
+});

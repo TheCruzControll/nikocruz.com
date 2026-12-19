@@ -7,6 +7,7 @@ const bookmarks = new Map([
   ['/contact', '/#contact'],
   ['/projects', '/#projects'],
   ['/projects/performance-coach', '/#performance-coach'],
+  ['/projects/boris', '/#boris'],
   ['/projects/nikocruz', '/'],
   ['/projects/little-guy-studio', '/'],
   ['/letters', '/'],

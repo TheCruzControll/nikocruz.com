@@ -25,7 +25,7 @@ const gallery=(()=>{
  const reduce=matchMedia('(prefers-reduced-motion: reduce)');
  const wrap=i=>(i+photos.length)%photos.length;
  const file=(i,thumb=false)=>'photos/'+(thumb?'thumb/':'')+String(i+1).padStart(2,'0')+'.webp';
- let index=0,trigger,drag,closing=false;
+ let index=0,trigger,drag,closing=null;
  let frame,thumbs=[];
  function image(i){
    const el=new Image();
@@ -84,15 +84,17 @@ const gallery=(()=>{
    if(!thumbs.length)build();
    modal.showModal();show(0);close.focus({preventScroll:true})
  }
- function dismiss(){
-   if(closing||!modal.open)return;
-   closing=true;
+ function dismiss(immediate=false){
+   if(closing){if(immediate===true)closing();return}
+   if(!modal.open)return;
    const finish=()=>{
+     if(closing!==finish)return;
      modal.close();modal.classList.remove('leaving');stage.replaceChildren();
-     closing=false;frame=null;drag=null;
+     closing=null;frame=null;drag=null;
      trigger?.focus({preventScroll:true})
    };
-   if(reduce.matches){finish();return}
+   closing=finish;
+   if(immediate===true||reduce.matches){finish();return}
    modal.classList.add('leaving');
    const transition=modal.getAnimations().find(a=>a.animationName==='gallery-out');
    if(transition)transition.finished.then(finish,finish);else finish()
@@ -142,5 +144,5 @@ const gallery=(()=>{
    frame.style.transform='';drag=null
  });
  window.addEventListener('resize',()=>{if(modal.open)center(true)});
- return {linkText,get visible(){return modal.open}}
+ return {linkText,dismiss:()=>dismiss(true),get visible(){return modal.open}}
 })();

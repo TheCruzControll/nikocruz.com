@@ -98,6 +98,11 @@ function select(key,reason){
    loop()
  }
 }
+function followLink(e){
+ if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button>0)return false;
+ e.preventDefault();
+ return true
+}
 function bind(btn,key){
  btn.dataset.key=key;btn.setAttribute('aria-label',[items[key].label,indexed&&items[key].dates,indexed&&items[key].focus].filter(Boolean).join(', '));
  btn.setAttribute('aria-haspopup','dialog');
@@ -130,6 +135,7 @@ function bind(btn,key){
    }
  });
  btn.addEventListener('click',e=>{
+   if(btn.href&&!followLink(e))return;
    if(panel.open||(!indexed&&suppressClick&&e.detail))return;
    select(key,'click');activate(key,btn)
  });
@@ -240,7 +246,9 @@ function buildList(){
  arrangement.list.forEach((row,i)=>{
   const section=create('section'),heading=create('h3');heading.textContent=titles[i];section.append(heading);
   row.forEach(key=>{
-   const item=items[key],b=create('button','list-line'),img=create('img');
+   const item=items[key],hash=projectLinks.get(key);
+   const b=create(hash?'a':'button','list-line'),img=create('img');
+   if(hash)b.href=hash;
    img.src=icons.get(key).img.src;img.alt='';
    const label=create('span');
    label.textContent=item.label;
@@ -259,6 +267,7 @@ function changeList(on){
  cancelTouch();
  guide.suspend();
  if(panel.open){hidePanel(()=>changeList(on));return}
+ navigation.switchView(on,selected);
  indexed=on;syncFilms();hovering='';topTarget=null;clearTimeout(settle);
  for(const o of objects){o.held=0;clearTimeout(o.rest)}
 
@@ -284,6 +293,7 @@ function move(key,from=selected){
  select(next,'key');focusActively();if(!indexed)reveal(next);
 }
 function activate(key,from){
+ if(closing||!navigation.open(key,selected,indexed))return;
  hovering='';
  openPanel(key,from)
 }
@@ -300,7 +310,25 @@ function refreshLaptop(data){
    if(panelKey==='github'){q('#fallback').src=url;turnModel()}
  }
 }
-let closing=false;
+let closing=null;
+const navigation=shelfNavigation((key,origin,fromList)=>{
+ // A quick Forward can arrive while the previous dialog is fading out.
+ if(closing)closing();
+ if(gallery.visible)gallery.dismiss();
+ const detail=key&&key!=='index',sameView=origin===selected&&fromList===indexed;
+ if(panel.open&&(!detail||!sameView)){
+   hidePanel();
+   if(!origin||sameView)return;
+   if(closing)closing()
+ }
+ if(!origin)return;
+ if(!panel.open){
+   select(origin,'click');
+   if(fromList!==indexed)changeList(fromList);
+   else if(!detail)focusActively(activeButton(),true)
+ }
+ if(detail)openPanel(key)
+});
 // The same button stays focused through the reply. Keep a single cooldown
 // even when reduced motion or a static poster means the scene isn't ticking.
 const sayHi=create('button','action'),reply=create('span','cat-reply');
@@ -398,14 +426,20 @@ function openPanel(k,from=null){
  const actions=q('#actions');actions.replaceChildren();
  if(k==='loCats')actions.append(sayHi,reply);
  for(const [name,id] of content.buttons){
-   const a=create(external[id]?'a':'button','action');a.textContent=name;
+   const hash=projectLinks.get(id);
+   const a=create(external[id]||hash?'a':'button','action');a.textContent=name;
    if(external[id]){
      a.href=external[id];
      if(id!=='mail'){a.target='_blank';a.rel='noopener noreferrer'}
    }
-   else a.onclick=()=>{if(id==='index'){hidePanel(()=>{selected='postman';changeList(true)})}else openPanel(id)};
+   else if(hash){
+     a.href=hash;
+     a.addEventListener('click',e=>{if(followLink(e))activate(id)})
+   }
+   else a.onclick=()=>{if(id==='index'){hidePanel(()=>{selected='postman';changeList(true)})}else activate(id)};
    actions.append(a)
  }
+ if(projectLinks.has(k))actions.append(copyProjectLink(projectLinks.get(k)));
  const fb=q('#fallback');fb.src=k==='github'?icons.get(k).img.src:'posters/'+(k==='loBust'?'me':k)+'.png';fb.hidden=false;spin.hidden=true;
  viewer.setAttribute('aria-label',content.title);
  if(!panel.open)panel.showModal();
@@ -414,17 +448,22 @@ function openPanel(k,from=null){
  q('#close').focus({preventScroll:true});
  if(ready)turnModel();loop()
 }
-function back(){if(panel.open)hidePanel();else if(indexed)changeList(false);else if(scrolled()>0){select(rows[0][0],'key');focusActively();goToRow(0)}}
+function back(){
+ if(panel.open){if(!closing)navigation.close(panelKey)}
+ else if(indexed)changeList(false);
+ else if(scrolled()>0){select(rows[0][0],'key');focusActively();goToRow(0)}
+}
 function hidePanel(after){
  if(closing||!panel.open)return;
  cancelHi();
- closing=true;drag=null;
+ closing=finish;drag=null;
  if(!after)guide.beginReturn(icons.get(panelKey));
  const target=originButton;
  function finish(){
+   if(closing!==finish)return;
    panel.close();guide.returned();
    panel.classList.remove('closing');
-   panelKey='';hovering='';originButton=null;closing=false;
+   panelKey='';hovering='';originButton=null;closing=null;
    if(after)after();
    else if(target?.isConnected&&!target.closest('[hidden]'))focusActively(target,true);
    loop()
@@ -437,7 +476,7 @@ function hidePanel(after){
  if(exit)exit.finished.then(finish,finish);
  else finish()
 }
-panel.addEventListener('cancel',e=>{e.preventDefault();hidePanel()});
+panel.addEventListener('cancel',e=>{e.preventDefault();back()});
 panel.addEventListener('click',e=>{if(e.target===panel)back()});
 q('#close').onclick=back;
 q('#return-shelf').onclick=()=>changeList(false);
@@ -447,6 +486,7 @@ window.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.altKey||e.metaKey)return;
  const key=e.key.toLowerCase(),navKey=dirs[key];
  if(panel.open){
+   if(key!=='escape'&&e.target.closest('.project-url'))return;
    if(closing){e.preventDefault();return}
    if(key==='escape'){e.preventDefault();back()}
    else if(!spin.hidden&&navKey&&navKey[0]){e.preventDefault();guide.learn('spin');interruptHi();rotation.turn(navKey[0]*16,400);turnModel()}
@@ -467,7 +507,7 @@ window.addEventListener('keydown',e=>{
  else if(key==='escape'){e.preventDefault();back()}
  else if(key==='i'&&!e.repeat){e.preventDefault();changeList(!indexed)}
  else if(key==='enter'||key===' '){
-  if(e.target.closest('a,.step,#return-shelf')||e.target.closest('footer')&&e.target.matches(':focus-visible')&&e.target!==q('#go'))return;
+  if(e.target.closest('a:not(.list-line),.step,#return-shelf')||e.target.closest('footer')&&e.target.matches(':focus-visible')&&e.target!==q('#go'))return;
   e.preventDefault();if(e.repeat)return;
   if(focused)select(focused,'click');
   press(q('#go'));activate(selected,activeButton())
@@ -747,10 +787,7 @@ window.addEventListener('resize',()=>{if(panel.open)turnModel()});
 document.addEventListener('DOMContentLoaded',()=>{
  ready=typeof accessories!=='undefined'&&typeof minis!=='undefined'&&typeof portraits!=='undefined'&&typeof motion!=='undefined'&&typeof surface!=='undefined';
  contributions.start(refreshLaptop);
- // Old links land on the same panels visitors can open from the shelf.
- const target=new Map([['#about','loBust'],['#contact','contact'],['#performance-coach','lift']]).get(location.hash);
- if(target){select(target,'click');reveal(target,true);openPanel(target)}
- else if(location.hash==='#projects'){select('lift','click');changeList(true)}
+ navigation.restore();
  if(!ready)return;
  scene=surface(board,redraw);if(!scene)lightMode=true;
  if(panel.open)turnModel();
