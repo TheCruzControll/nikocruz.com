@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#fcfcfa">
+<link rel="canonical" href="https://nikocruz.com/">
+<title>Niko Cruz · Software engineer</title>
+<meta name="description" content="Explore Niko Cruz’s work as a software engineer, his projects Performance Coach and Boris, and his two cats.">
+<link rel="icon" href="/favicon.ico?v=toe-beans-2" sizes="16x16 32x32 48x48">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=toe-beans-2">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=toe-beans-2">
+<link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png?v=toe-beans-2">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=toe-beans-2" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=toe-beans-2">
+<link rel="preload" href="models.js" as="script">
+<link rel="preload" href="Lora_400Regular.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="shelf.css">
+</head><body>
+<div id="app">
+<header>
+<div class="identity"><h1><img class="mark" src="/mark.svg?v=toe-beans-2" width="46" height="46" alt="">Niko Cruz</h1><p>Software engineer</p></div>
+<div id="selected" aria-live="polite" aria-atomic="true"><div class="topline"><h2 id="title">About me</h2></div><p id="summary"></p></div>
+</header>
+<main id="stage">
+<button id="scroll-up" class="step" aria-label="Scroll up" aria-controls="shelf" title="Earlier rows" disabled><span><img alt="" width="60" height="60" src="posters/up.png"><canvas width="96" height="96" hidden aria-hidden="true"></canvas></span></button>
+<div id="shelf" role="group" aria-label="Portfolio objects" aria-describedby="guide"></div>
+<button id="scroll-down" class="step" aria-label="Scroll down" aria-controls="shelf" title="More rows" disabled><span><img alt="" width="60" height="60" src="posters/down.png"><canvas width="96" height="96" hidden aria-hidden="true"></canvas></span></button>
+<div id="list" hidden></div>
+</main>
+<footer>
+ <button id="return-shelf" hidden aria-keyshortcuts="Escape I">Back to models</button>
+ <div id="controls" role="group" aria-label="Browse the collection">
+   <div id="move" title="Move with WASD or the arrow keys">
+    <div class="keys"></div><span class="legend">Move</span>
+    <span class="gesture">Swipe to browse</span>
+   </div>
+   <span class="divider" aria-hidden="true"></span>
+   <button id="go" title="Open the selected model" aria-keyshortcuts="Enter">
+    <span class="enter"><svg width="18" height="16" aria-hidden="true" viewBox="0 0 18 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M16 2v8H2m4-4-4 4 4 4"/></svg>Open</span>
+    <span class="gesture">Tap to open</span>
+   </button>
+ </div>
+</footer>
+</div>
+<dialog id="panel" aria-labelledby="panel-title">
+<div class="glass">
+<button aria-label="Close" id="close"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 4Q10 9 19 20 M19 4L5 19"/></svg></button>
+<div class="turntable"><div class="viewer" role="img" aria-label="Rotating model"><div class="pool"></div><img id="fallback" alt=""><canvas id="spin" width="310" height="310"></canvas></div></div>
+<article>
+  <p class="category" hidden></p>
+  <h2 id="panel-title"></h2>
+  <p id="panel-role"></p>
+  <div id="details"></div>
+  <div id="actions"></div>
+</article>
+</div>
+<div class="dismiss"><kbd>Esc</kbd> Back</div>
+</dialog>
+<dialog id="photos" aria-labelledby="album-title" aria-roledescription="photo gallery">
+  <div class="album-head">
+    <h2 id="album-title">Boh Boh &amp; Yuzu</h2>
+    <span class="photo-count" aria-live="polite" aria-atomic="true"></span>
+    <button type="button" class="photo-close" aria-label="Close photos" autofocus>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>
+    </button>
+  </div>
+  <button type="button" class="photo-prev" aria-label="Previous photo">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
+  </button>
+  <div class="photo-stage"></div>
+  <button type="button" class="photo-next" aria-label="Next photo">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+  </button>
+  <div class="photo-strip" role="group" aria-label="Choose a photo"></div>
+</dialog>
+<div id="guide" class="sr-only">Use WASD or arrow keys to navigate. Scroll for more objects. Press Enter to open, I for the text list and Escape to return. Tap any object to open it, or touch and hold to preview.</div>
+<noscript>Open this portfolio in a browser with JavaScript enabled to explore Niko’s work.</noscript>
+<script src="motion.js"></script><script src="stage.js"></script><script src="items.js"></script><script src="activity.js"></script><script src="gallery.js"></script><script src="guide.js"></script><script src="shelf.js"></script><script defer src="models.js"></script><script defer src="trinkets.js"></script>
+</body></html>
