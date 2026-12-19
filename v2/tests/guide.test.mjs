@@ -108,10 +108,14 @@ test('static posters never offer rotation or consume the hint before the models 
   area.ready=true;controller.activity();advance(5000);assert.match(tip(),/Drag/);
 });
 
+function actors(){
+  const source=['models','motion'].map(name=>readFileSync('public/'+name+'.js','utf8')).join('\n');
+  return runInNewContext(source+'\nmotion',{atob})
+}
+
 test('the existing portrait rig turns toward a visible model and eases back without a greeting',t=>{
   const {controller,advance,portrait}=shelf(t,{compact:true});
-  const source=['models','motion'].map(name=>readFileSync('public/'+name+'.js','utf8')).join('\n');
-  const motion=runInNewContext(source+'\nmotion',{atob});
+  const motion=actors();
   const frame=()=>{
     advance(16);
     motion.animate(portrait,'meta','',Date.now(),Date.now()/1000,16);
@@ -180,4 +184,70 @@ test('skip self, offscreen and unavailable targets and cancel when motion or vis
   document.hidden=false;document.dispatchEvent(new Event('visibilitychange'));
   advance(4999);assert.ok(!tip()&&!portrait.glance);
   advance(1);assert.match(tip(),/Click/);
+});
+
+test('Boh Boh finishes yawning before Niko turns, holds through Yuzu’s blink, then settles',t=>{
+  const {controller,advance,portrait}=shelf(t),motion=actors();
+  const cats={...portrait,k:'loCats',x:375,y:108};
+  function frame(ms){
+    const dt=Math.min(70,ms-Date.now());
+    advance(ms-Date.now());
+    motion.animate(portrait,'meta','',ms,ms*.00123,dt);
+    controller.afterYawn(cats,ms,ms*.00126);
+    motion.animate(cats,'meta','',ms,ms*.00126,dt);
+    assert.equal(portrait.force+cats.force,0)
+  }
+  const mouth=()=>cats.model.geo.at(-1).pos;
+  const eyes=()=>cats.model.texture.slice(384*183,384*192);
+  frame(5000);
+  assert.notDeepEqual(mouth()[0],mouth()[1]);
+  frame(6220);
+  assert.deepEqual(mouth()[0],mouth()[1]);
+  assert.ok(!portrait.glance&&!portrait.watch);
+  const open=eyes();
+  for(let ms=6230;ms<=7700;ms+=10)frame(ms);
+  assert.ok(portrait.glance===1&&portrait.watch>.99&&portrait.lookX>.75&&portrait.lookY>0);
+  assert.notDeepEqual(eyes(),open);
+  frame(7900);
+  assert.deepEqual(eyes(),open);
+  assert.ok(portrait.glance>0&&portrait.glance<1);
+  for(let ms=7920;ms<=9200;ms+=20)frame(ms);
+  assert.ok(!portrait.glance&&!portrait.watch)
+});
+
+test('a single glance every third yawn, with no layout reads between cues',t=>{
+  const {area,advance,controller,portrait}=shelf(t);
+  advance(5000); // The initial hint has been placed.
+  const bounds=t.mock.method(area,'getBoundingClientRect'),starts=[];
+  for(let ms=5010;ms<=90000;ms+=10){
+    const before=portrait.glance;
+    advance(10);
+    controller.afterYawn(target,ms,ms*.00126);
+    if(!before&&portrait.glance)starts.push(ms)
+  }
+  assert.deepEqual(starts.map(ms=>Math.floor(ms*.00126/16)),[0,3,6]);
+  assert.equal(bounds.mock.callCount(),starts.length)
+});
+
+test('no late reaction on resume or while a tile is busy, unavailable or outside the viewport',t=>{
+  const {area,advance,controller,portrait,document,reduce,input,window}=shelf(t);
+  const cats={...target};
+  const sample=time=>{advance(16);controller.afterYawn(cats,Date.now(),time)};
+  function yawn(){
+    advance(6000);sample(7.8);sample(7.86);advance(16)
+  }
+  advance(7000);sample(7.86);advance(16);assert.ok(!portrait.glance);
+  for(const [o,key,value] of [
+    [portrait,'held',Infinity],[cats,'held',Infinity],[portrait,'force',.1],[cats,'force',.1],
+    [area,'scrollTop',100],[cats,'x',1500],[area,'hidden',true],[area,'ready',false],
+    [document,'hidden',true],[reduce,'matches',true]
+  ]){
+    const before=o[key];o[key]=value;yawn();assert.ok(!portrait.glance,key);o[key]=before
+  }
+  input('pointerdown',{pointerType:'touch',pointerId:1});
+  input('pointerdown',{pointerType:'touch',pointerId:2});
+  input('pointerup',{pointerId:1});yawn();assert.ok(!portrait.glance);
+  input('pointercancel',{pointerId:2});sample(7.8);sample(7.86);advance(16);assert.ok(!portrait.glance);
+  window.dispatchEvent(new Event('blur'));yawn();assert.ok(!portrait.glance);
+  window.dispatchEvent(new Event('focus'));yawn();assert.equal(portrait.glance,1)
 });
