@@ -7,7 +7,7 @@ const home=readFileSync('public/index.html','utf8');
 const get=(path,env={},method='GET')=>worker.fetch(new Request('https://nikocruz.com'+path,{method}),env);
 
 test('the public entry has every local dependency and Toe Beans in both sizes',()=>{
-  for(const [,src] of home.matchAll(/(?:src|href)="(?!https:)([^"?]+)/g)){
+  for(const [,src] of home.matchAll(/(?:src|href)="(?!https:|mailto:)([^"?]+)/g)){
     assert.ok(existsSync('public/'+src.replace(/^\//,'')),src);
   }
   for(const file of ['mark.svg','favicon.svg']){
@@ -45,4 +45,14 @@ test('GitHub activity has the public calendar shape and ignores visitor input',a
   const json=await res.json();
   assert.equal(json.levels.length,56);
   assert.equal(json.contributions,168);
+});
+
+test('the plain portfolio has direct links even without the shelf scripts',()=>{
+  assert.match(home,/<div id="app" hidden>/);
+  const basic=home.match(/<main id="basic">([\s\S]+?)<\/main>/)[1];
+  assert.match(basic,/Boris/);
+  assert.match(basic,/Performance Coach/);
+  for(const url of ['mailto:hi@nikocruz.com','https://github.com/TheCruzControll','https://github.com/TheCruzControll/performance-coach']){
+    assert.ok(basic.includes('href="'+url+'"'));
+  }
 });
