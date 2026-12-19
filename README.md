@@ -16,16 +16,11 @@ The homepage is [v2/public/index.html](v2/public/index.html). Update the shelf t
 
 ## Release
 
-Root commands target v2. Only `v2/public` is served as static assets. The Worker handles `/api/github` and redirects old bookmarks.
+Push or merge to `main` to publish [nikocruz.com](https://nikocruz.com). Cloudflare Workers Builds runs `npm run build` from the repository root. Once the tests and Wrangler dry run pass, Cloudflare runs `npx wrangler deploy --env=""` to deploy `nikocruz-site` automatically.
 
-```sh
-npm run build
-npm run deploy:staging
-# Check the staged site before sending traffic to the new version.
-npm run deploy
-```
+To verify a release, open **Builds** on `nikocruz-site` in Cloudflare and match the production build’s commit SHA to GitHub. For an optional staging check before merging, run `npm run deploy:staging` from your branch.
 
-The deployment targets are `nikocruz-site-staging` and `nikocruz-site`. The existing production custom domain stays attached to the latter. The former hillside service is still bound for rollback. V2 makes no calls to it.
+Only `v2/public` is served as static assets. The Worker handles `/api/github` and redirects old bookmarks. The former hillside service is still bound for rollback. V2 makes no calls to it.
 
 ## Archive
 
