@@ -489,7 +489,7 @@ window.addEventListener('keydown',e=>{
    if(key!=='escape'&&e.target.closest('.project-url'))return;
    if(closing){e.preventDefault();return}
    if(key==='escape'){e.preventDefault();back()}
-   else if(navKey&&navKey[0]){e.preventDefault();guide.learn('spin');interruptHi();rotation.turn(navKey[0]*16,400);turnModel()}
+   else if(!spin.hidden&&navKey&&navKey[0]){e.preventDefault();guide.learn('spin');interruptHi();rotation.turn(navKey[0]*16,400);turnModel()}
    return
  }
  // Hover moves the spotlight independently of keyboard focus.
@@ -562,7 +562,7 @@ for(const type of ['pointercancel','lostpointercapture']){
 area.addEventListener('mousedown',e=>{if(suppressClick)e.preventDefault()});
 window.addEventListener('blur',cancelTouch);
 viewer.addEventListener('pointerdown',e=>{
- if(closing||e.button!==0||!e.isPrimary||drag)return;
+ if(spin.hidden||closing||e.button!==0||!e.isPrimary||drag)return;
  viewer.setPointerCapture(e.pointerId);
  interruptHi();
  drag={id:e.pointerId,x:e.clientX,y:e.clientY,t:e.timeStamp,
@@ -710,7 +710,7 @@ function turnModel(){
  }
  if(spin.hidden){
    q('#fallback').hidden=true;spin.hidden=false;
-   viewer.setAttribute('aria-label',items[key].title+' · drag to rotate')
+   viewer.setAttribute('aria-label',items[key].title+' · drag or use the left and right arrow keys to rotate')
    if(parts.children.length)parts.hidden=false
  }
  if(key==='contact'){

@@ -100,7 +100,7 @@ function shelf(t,{phone=false,reduce=false,runtime={},models=false,path='',clipb
   panel.close=()=>panel.open=false;
   let frame=null;
   const scene={available:true,begin(){return this.available},draw(model,x,y,size,yaw){this.yaw=yaw;this.model=model}};
-  runInNewContext(source,{
+  const items=runInNewContext(source+'\nitems',{
     document,window,innerWidth:phone?390:1280,innerHeight:800,performance:{now:()=>Date.now()},setTimeout,clearTimeout,
     matchMedia:query=>Object.assign(new EventTarget(),{matches:query.includes('reduced-motion')?reduce:phone}),
     ResizeObserver:class{observe(){}},
@@ -132,7 +132,7 @@ function shelf(t,{phone=false,reduce=false,runtime={},models=false,path='',clipb
     focus:()=>document.activeElement,opens:()=>opens,advance:ms=>t.mock.timers.tick(ms),
     action:name=>q('#actions').children.find(b=>b.textContent===name),
     reload:()=>shelf(t,{phone,reduce,runtime,models,clipboard,capacity,session:{entries,index}}),
-    finger,panel,area:q('#shelf'),emit,document,films,scene,window,q,history,location,
+    finger,panel,area:q('#shelf'),emit,document,films,scene,window,q,history,location,items,
     tick(ms){t.mock.timers.tick(ms);const fn=frame;frame=null;fn(Date.now())}
   }
 }
@@ -474,7 +474,7 @@ test('the shared clock settles the letter and a static fallback hides unusable c
   s.key('i');
   s.click(s.tile('contact','list-line'));
   const viewer=s.q('.viewer'),parts=viewer.nextElementSibling;
-  const initial=s.scene.model.lift;
+  const initial=s.scene.model.lift,liveLabel=viewer.getAttribute('aria-label');
   s.click(parts.children[0]);
   s.tick(40);
   const halfway=s.scene.model.lift;
@@ -489,7 +489,7 @@ test('the shared clock settles the letter and a static fallback hides unusable c
   s.scene.available=true;
   s.emit(s.window,'resize');
   assert.ok(!parts.hidden&&s.q('#fallback').hidden);
-  assert.equal(viewer.getAttribute('aria-label'),'Get in touch · drag to rotate');
+  assert.equal(viewer.getAttribute('aria-label'),liveLabel);
 });
 
 test('a partial pull settles on return if motion was reduced while the tab was hidden',t=>{
@@ -511,6 +511,50 @@ test('a partial pull settles on return if motion was reduced while the tab was h
   assert.ok(s.scene.model.lift>halfway);
 });
 
+for(const phone of [false,true])for(const mode of ['live','reduced motion','static poster']){
+  test(`every object opens and returns focus by ${phone?'touch':'keyboard'} with ${mode}`,t=>{
+    const poster=mode==='static poster';
+    const s=shelf(t,{models:true,phone,reduce:mode==='reduced motion'});
+    s.scene.available=!poster;
+    const viewer=s.q('.viewer'),parts=viewer.nextElementSibling;
+    const capture=t.mock.method(viewer,'setPointerCapture');
+    for(const [key,{title}] of Object.entries(s.items)){
+      const tile=s.tile(key);
+      if(phone){
+        s.finger(tile,'down');s.finger(tile,'up');s.click(tile)
+      }else{
+        tile.focus();s.key('Enter')
+      }
+      assert.ok(s.panel.open&&s.panel.dataset.key===key,key);
+      assert.ok(s.focus()===s.q('#close'),key);
+      assert.equal(parts.hidden,poster||!['contact','boris'].includes(key),key);
+      assert.equal(s.q('#fallback').hidden,!poster,key);
+      const label=viewer.getAttribute('aria-label');
+      if(poster)assert.equal(label,title,key);
+      else{
+        assert.ok(label.startsWith(title),key);
+        assert.match(label,/drag/i,key);
+        assert.match(label,/left.*right.*arrow keys/i,key);
+      }
+
+      const start=s.scene.yaw;
+      if(phone){
+        s.finger(viewer,'down');
+        s.finger(viewer,'move',160);
+        s.finger(viewer,'up',160);
+        if(poster)assert.equal(capture.mock.callCount(),0,key);
+        else assert.ok(s.scene.yaw>start,key);
+      }else{
+        assert.equal(s.key('ArrowRight').defaultPrevented,!poster,key);
+        const right=s.scene.yaw;
+        assert.equal(s.key('ArrowLeft').defaultPrevented,!poster,key);
+        if(!poster)assert.ok(right>start&&s.scene.yaw<right,key);
+      }
+      s.key('Escape');
+      assert.ok(!s.panel.open&&s.focus()===tile,key);
+    }
+  })
+}
 test('keyboard and project links create one entry per visit. Back and Forward preserve the opener',t=>{
   const s=shelf(t,{phone:true}),boris=s.tile('boris');
   s.key('End');s.key('Enter');
