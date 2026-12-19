@@ -53,7 +53,14 @@ function shelf(t,{phone=false,reduce=false,runtime={}}={}){
   document.body=element();document.documentElement=element();
   document.activeElement=element();
   document.querySelector=q;
-  document.createElement=tag=>{const el=element();if(tag==='button')buttons.push(el);return el};
+  const films=[];
+  document.createElement=tag=>{
+    const el=element();
+    if(tag==='button')buttons.push(el);
+    if(tag==='video')films.push(Object.assign(el,{readyState:4,currentTime:0,play:async()=>{}}));
+    if(tag==='canvas')el.getContext=()=>({putImageData(){}});
+    return el
+  };
   document.createDocumentFragment=()=>Object.assign(element(),{fragment:true});
   const panel=q('#panel');
   let opens=0;
@@ -84,7 +91,7 @@ function shelf(t,{phone=false,reduce=false,runtime={}}={}){
     },
     selected:()=>buttons.find(b=>b.classList.contains('current')&&b.className===(q('#shelf').hidden?'list-line':'tile')).dataset.key,
     focus:()=>document.activeElement,opens:()=>opens,advance:ms=>t.mock.timers.tick(ms),
-    finger,panel,area:q('#shelf'),emit,document
+    finger,panel,area:q('#shelf'),emit,document,films
   }
 }
 
@@ -313,4 +320,44 @@ test('a confirmed hold moves existing swipe focus before the next Enter',t=>{
   assert.ok(s.focus()===about);
   s.key('Enter');
   assert.equal(s.panel.dataset.key,'loBust');
+});
+
+test('a delayed cat film cues the live portrait, and wheel input releases it without moving focus',t=>{
+  const rigs=['models','motion'].map(file=>readFileSync('public/'+file+'.js','utf8')).join('\n');
+  const motion=runInNewContext(rigs+'\nmotion',{atob});
+  motion.cue=()=>-1; // Leave unrelated tiles on their posters.
+  const draw=t.mock.method(motion,'animate');
+  let next;
+  const s=shelf(t,{runtime:{motion,surface:()=>null,navigator:{},location:{},contributions:{start(){}},
+    requestAnimationFrame:fn=>{next=fn;return 1},
+    ImageData:class{},accessories:{},minis:{},portraits:{}}});
+  s.emit(s.document,'DOMContentLoaded');
+  function frame(ms){
+    s.advance(ms);
+    const fn=next;next=null;fn(Date.now())
+  }
+  s.area.getBoundingClientRect=()=>({left:0,top:110,width:1080,height:540});
+  const focus=s.focus(),playing=key=>s.tile(key).classList.contains('playing');
+  frame(1);
+  const [niko,cats]=s.films;
+  cats.currentTime=6.4;frame(6200);frame(50);frame(50);
+  assert.ok(playing('loBust')&&playing('loCats'));
+  assert.equal(draw.mock.callCount(),0);
+  cats.currentTime=7.82;frame(1000);
+  cats.currentTime=7.86;frame(30);
+  niko.currentTime=3.2;frame(16);
+  assert.ok(!playing('loBust')&&playing('loCats'));
+  const [portrait,,,,time]=draw.mock.calls[0].arguments;
+  assert.equal(time,niko.currentTime);
+  assert.ok(portrait.glance&&portrait.watch>0);
+  for(let i=0;i<12;i++)frame(16);
+  const before=portrait.watch;
+  s.emit(s.area,'wheel');frame(16);
+  assert.ok(!portrait.glance&&portrait.watch>0&&portrait.watch<before);
+  for(let i=0;i<24;i++)frame(50);
+  assert.ok(playing('loBust')&&playing('loCats'));
+  assert.equal(s.selected(),'loBust');
+  assert.equal(s.focus(),focus);
+  assert.equal(s.area.scrollTop,0);
+  assert.equal(s.opens(),0)
 });

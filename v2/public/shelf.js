@@ -542,16 +542,21 @@ function syncFilms(){
    else o.film.play().catch(()=>{})
  }
 }
-function softwareTile(o,t,now,dt){
- const {c,img}=o;
- if(o.i<2&&lightMode){
+// Sample the clock that actually draws each character, including an idle
+// film that may have started later or paused while the tab was hidden.
+function characterTime(o,t,now){
+ t*=idleRate(o);
+ if(lightMode){
    startIdleFilm(o,t);
    const hasClip=o.film&&!o.film.paused&&o.film.readyState>=2;
    if(hasClip)t=o.film.currentTime;
    const idle=!!hasClip&&now>=o.held&&!o.force&&!o.tracking&&!o.glance&&!o.watch;
-   idleFilmState(o,idle);
-   if(idle)return
+   idleFilmState(o,idle)
  }
+ return t
+}
+function softwareTile(o,t,now,dt){
+ const {c,img}=o;
  if(o.i>1){
    const flipping=o.k==='postman'&&now-o.launch<780;
    if(now>=o.held&&!o.force&&!flipping){
@@ -644,7 +649,9 @@ function tick(now){
   if(area.classList.contains('light')===needed)area.classList.toggle('light',!needed);
   for(const o of objects){
     if((o.r+1)*rowH<=y-.5||o.r*rowH>=y+screenHeight+.5)continue;
-    const localTime=o.i<2?t*idleRate(o):t;
+    const localTime=o.i<2?characterTime(o,t,now):t;
+    if(o.k==='loCats'&&!touch&&!drag)guide.afterYawn(o,now,localTime);
+    if(o.showFilm)continue;
     if(useSurface){
       motion.animate(o,selected,hovering,now,localTime,dt);
       scene.draw(o.model,o.x+o.dx*o.size,o.y-y+o.dy*o.size,o.size*o.scale,o.yaw,o.pitch,o.dynamic)

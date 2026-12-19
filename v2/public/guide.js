@@ -28,9 +28,11 @@ function portraitGuide({area,portrait,phone,reduce,available,modelsReady}){
  let pointer=null,lastTouch,blurred=false,timer=0,deadline=0;
  let returning=null,glanceUntil=0;
  const quiet=5000;
+ let idleAt=performance.now()+quiet,nextYawn=0,catPhase=0;
  const talking=()=>bubble.classList.contains('talking');
  function interrupt(){
    returning=null;
+   idleAt=performance.now()+quiet;
    if(glanceUntil)portrait.glance=glanceUntil=0
  }
  function suspend(){
@@ -100,14 +102,30 @@ function portraitGuide({area,portrait,phone,reduce,available,modelsReady}){
  function returned(){
    const target=returning;
    activity();
-   if(!target||!modelsReady()||!available()||document.hidden||blurred||reduce.matches)return;
+   if(!target||!bothVisible(target))return;
+   point(target.x-portrait.x,target.y-portrait.y+.20*portrait.size,.73,.56);
+   glanceUntil=performance.now()+600
+ }
+ function bothVisible(target){
+   if(!modelsReady()||!available()||document.hidden||blurred||reduce.matches)return false;
    const rect=area.getBoundingClientRect(),scroll=area.scrollTop;
    const visible=o=>o.size&&o.y>scroll&&o.y<scroll+rect.height&&
      rect.top+o.y-scroll>0&&rect.top+o.y-scroll<innerHeight&&
      rect.left+o.x>0&&rect.left+o.x<innerWidth;
-   if(!visible(portrait)||!visible(target))return;
-   point(target.x-portrait.x,target.y-portrait.y+.20*portrait.size,.73,.56);
-   glanceUntil=performance.now()+600
+   return visible(portrait)&&visible(target)
+ }
+ // The 16 s cat rig and its film both finish the stretch at 7.84 s.
+ // Only react on that crossing. Yuzu's existing blink at 9.57 s lands
+ // about 1.37 s later at shelf speed, just before the gaze eases away.
+ function afterYawn(cats,now,time){
+   const previous=catPhase;
+   catPhase=time%16;
+   if(previous<5.49||previous>=7.84||catPhase<7.84||catPhase>8.1)return;
+   if(now<idleAt||now<nextYawn||pointer||pressed.size||returning||glanceUntil||portrait.watch)return;
+   if(portrait.force||cats.force||now<portrait.held||now<cats.held||!bothVisible(cats))return;
+   point(cats.x-portrait.x,cats.y-portrait.y+.20*portrait.size);
+   glanceUntil=now+1850;
+   nextYawn=now+35000
  }
  function point(dx,dy,horizontal=1,vertical=1){
    // Normalized direction around eye level. The neck eases toward its
@@ -142,9 +160,11 @@ function portraitGuide({area,portrait,phone,reduce,available,modelsReady}){
    document.addEventListener(type,activity,{passive:true,capture:true})
  }
  document.addEventListener('keydown',e=>{
-   if(!['Meta','Alt','Shift','Control','CapsLock'].includes(e.key))activity()
+   if(['Meta','Alt','Shift','Control','CapsLock'].includes(e.key))interrupt();
+   else activity()
  },{capture:true});
  area.addEventListener('scroll',()=>{if(pointer)pointer.dirty=true;activity()},{passive:true});
+ document.addEventListener('scroll',interrupt,{passive:true});
  function reposition(){
    pointer=null;interrupt();
    if(talking())requestAnimationFrame(()=>{if(talking())position()});
@@ -165,5 +185,5 @@ function portraitGuide({area,portrait,phone,reduce,available,modelsReady}){
  document.addEventListener('visibilitychange',resetMotion);
  reduce.addEventListener('change',resetMotion);
  waitForIdle();
- return {aim,activity,suspend,opened,learn,beginReturn,returned}
+ return {aim,activity,suspend,opened,learn,beginReturn,returned,afterYawn}
 }
