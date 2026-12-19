@@ -360,6 +360,7 @@ function openPanel(k,from=null){
  viewer.setAttribute('aria-label',content.title+' · drag to rotate');
  if(!panel.open)panel.showModal();
  q('.glass').scrollTop=0;
+ panel.querySelector('article').scrollTop=0;
  q('#close').focus({preventScroll:true});
  if(ready)turnModel();loop()
 }
@@ -522,7 +523,11 @@ function turnModel(){
  if(detailScene){
    if(!detailScene.begin(n,n)){spin.hidden=true;q('#fallback').hidden=false;return}
    detailScene.draw(m,n/2,n*(.5+dy),n*size,yaw,pitch,!!m.gesture)
- }else software(spin,m,yaw,pitch,Math.min(305,Math.round(n*1.16)),size,dy);
+ }else{
+   // Keep the software fallback sharp at desktop size without a high-DPI raster on every frame.
+   const pixels=Math.min(640,Math.max(n,Math.min(305,Math.round(n*1.16))));
+   software(spin,m,yaw,pitch,pixels,size,dy)
+ }
  if(spin.hidden){q('#fallback').hidden=true;spin.hidden=false}
 }
 function canAnimate(){

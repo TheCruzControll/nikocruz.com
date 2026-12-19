@@ -221,6 +221,60 @@ footer{min-height:34px}#go,#return-shelf,.keys button{min-height:34px;height:34p
 .tile.playing video{opacity:1}
 #shelf.light .rig canvas{will-change:transform;backface-visibility:hidden}
 
+/* Keep the entire model and its shadow in view as the desktop panel grows. */
+@media (min-width:860px) and (min-height:540px) {
+  /* The larger panel crosses the shelf captions and keyboard hints. */
+  #app > :is(header,footer) { transition:opacity .17s ease }
+  body:has(#panel[open]:not(.closing)) #app :is(header,footer,.step) { opacity:0 }
+  #panel {
+    --panel-height:min(82dvh,84vw);
+    --panel-edge:clamp(18px,2.3dvh,36px);
+    --close-size:clamp(46px,5.6dvh,66px);
+    width:min(90vw,184dvh);
+  }
+  #panel .glass {
+    grid-template: minmax(0,1fr) / 53% minmax(0,1fr);
+    height:var(--panel-height);
+    min-height:0;
+    max-height:none;
+    overflow:visible;
+  }
+  #close {
+    top:var(--panel-edge);
+    right:var(--panel-edge);
+    width:var(--close-size);
+    height:var(--close-size);
+  }
+  #close svg { width:54%; height:54% }
+  .turntable { margin:0; min-width:0 }
+  #panel[data-key] .viewer { --size:min(44vw,68dvh) }
+  #panel[data-key=loCats] .viewer { --size:min(46vw,72dvh) }
+  #panel article {
+    min-width:0;
+    max-height:calc(100% - 2 * (var(--panel-edge) + var(--close-size)));
+    margin-right:min(5vw,10dvh);
+    padding:8px;
+    overflow:auto;
+    overscroll-behavior:contain;
+    scrollbar-width:thin;
+  }
+  #panel .category { font-size:clamp(.875rem,min(1.18vw,2.1dvh),1.35rem) }
+  #panel article h2 {
+    font-size:clamp(2.375rem,min(4.8vw,7.9dvh),6rem);
+    line-height:1.07;
+    margin-block:.27em .39em;
+  }
+  #panel .category[hidden]+h2 { margin-top:0 }
+  #panel[data-key=sfsu] article h2 { font-size:clamp(2rem,min(4vw,7dvh),5.5rem) }
+  #panel article h2:has(+ #panel-role:not(:empty)) { margin-bottom:.18em }
+  #panel-role { font-size:clamp(1.2rem,min(1.88vw,3.15dvh),2.125rem); margin-bottom:1em }
+  #panel-role .role-info { gap:.34em }
+  #details { font-size:clamp(1.125rem,min(1.65vw,2.94dvh),2rem); line-height:1.46; max-width:40ch; text-wrap:pretty }
+  #actions { margin-top:clamp(16px,2.8dvh,38px); gap:9px min(2.3vw,4dvh) }
+  .action { font-size:clamp(1.0625rem,min(1.55vw,2.77dvh),1.875rem); min-height:44px; text-underline-offset:.29em }
+  .dismiss { display:flex; top:calc(100% + 2.1dvh); font-size:clamp(15px,1.8dvh,20px) }
+}
+
 /* Open an album from the sentence in the cats' detail view. */
 .photo-link{white-space:nowrap;color:inherit;text-decoration-line:underline;text-decoration-color:var(--blue);text-underline-offset:.2em;text-decoration-thickness:1.6px}
 .photo-link:hover{color:var(--blue)}
