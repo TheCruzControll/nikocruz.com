@@ -1,5 +1,7 @@
 import {fileURLToPath} from 'node:url'
-import {copyFoundations} from 'toe-beans-ui/static'
+import {copyFoundations, copyPortfolioModels} from 'toe-beans-ui/static'
 
-// Serve the original font, logo and favicon URLs from the same origin.
-copyFoundations(fileURLToPath(new URL('./public/', import.meta.url)), {brand:true})
+// Keep all existing shelf URLs and the local WebGL and software fallbacks.
+const output = fileURLToPath(new URL('./public/', import.meta.url))
+copyFoundations(output, {brand:true})
+copyPortfolioModels(output)

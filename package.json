@@ -13,7 +13,7 @@
     "deploy": "npm test && wrangler deploy --env=\"\""
   },
   "devDependencies": {
-    "toe-beans-ui": "https://codeload.github.com/TheCruzControll/toe-beans/tar.gz/ca789c033396c04768e3ecc44188e8e878e9816e",
+    "toe-beans-ui": "https://codeload.github.com/TheCruzControll/toe-beans/tar.gz/ef4c6989c6efec40066c8d6808a0409a97e92967",
     "wrangler": "4.173.1"
   }
 }

@@ -35,3 +35,21 @@ test('All three fonts, licenses and identity files come from the installed packa
     }
   }
 })
+
+test('Every shelf object uses the Toe Beans model catalog and fallback artwork', async () => {
+  const {runInNewContext} = await import('node:vm')
+  const items = runInNewContext(asset('items.js').toString()+'\n;items')
+  const catalog = JSON.parse(readFileSync(resolve('toe-beans-ui/models/catalog.json')))
+  for (const id of Object.keys(items)) {
+    assert.equal(catalog[id]?.animated, true, id)
+  }
+  for (const id of [...Object.keys(items), 'me', 'up', 'down']) {
+    const fromPackage = readFileSync(resolve('toe-beans-ui/objects/'+id+'.png'))
+    assert.ok(asset('posters/'+id+'.png').equals(fromPackage), id)
+  }
+  for (const file of ['models.js', 'trinkets.js', 'motion.js', 'stage.js']) {
+    assert.ok(html.includes(file), file)
+    assert.ok(asset(file).length > 0, file)
+  }
+  assert.doesNotMatch(html, /\.glb|toe-beans-models\.mjs/)
+})
