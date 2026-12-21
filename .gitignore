@@ -20,3 +20,10 @@ dist/
 /v2/public/favicon-16.png
 /v2/public/favicon-32.png
 /v2/public/favicon-48.png
+
+# Generated from the pinned Toe Beans collection. The two MP4s stay local.
+/v2/public/models.js
+/v2/public/trinkets.js
+/v2/public/motion.js
+/v2/public/stage.js
+/v2/public/posters/*.png

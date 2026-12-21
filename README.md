@@ -2,6 +2,8 @@
 
 [nikocruz.com](https://nikocruz.com) opens the interactive portfolio in [v2](v2). The site is a collection of small 3D models. Visitors can use a pointer, touch, WASD or the arrow keys. Enter opens a model, I switches to the text list and Escape goes back.
 
+**Agents and contributors** should use Toe Beans as the design system. Read [AGENTS.md](AGENTS.md) and the [model and texture guide](https://github.com/TheCruzControll/toe-beans/tree/main/models) before changing UI or adding objects.
+
 ## Working on the site
 
 Use Node 22.13 or later and npm. Run these commands from the repository root.
@@ -16,9 +18,11 @@ The homepage is [v2/public/index.html](v2/public/index.html). Update the shelf t
 
 ## Shared design system
 
-[Toe Beans](https://github.com/TheCruzControll/toe-beans) owns the brand assets, font files and design tokens. Run `npm run theme` to generate the local theme by itself. Development, tests, builds and deployments run this step automatically. The public URLs stay the same. The Worker serves the CSS and assets directly, without a client-side React dependency or a third-party asset request.
+[Toe Beans](https://github.com/TheCruzControll/toe-beans) owns the brand assets, font files, design tokens and 3D collection. Run `npm run theme` to generate the local theme by itself. Development, tests, builds and deployments run this step automatically. The public URLs stay the same. The Worker serves the CSS and assets directly, without a client-side React dependency or a third-party asset request.
 
-Keep the shelf layout, model behavior and site-specific contrast in [shelf.css](v2/public/shelf.css). Change shared values upstream. The generated files listed in .gitignore are replaced on each build.
+The build generates `models.js`, `trinkets.js`, `motion.js`, `stage.js` and the PNG posters from `toe-beans-ui/static`. Edit shared meshes, paint and gestures in Toe Beans. The photo gallery, idle videos, text, navigation and input handling belong to this site. For the installed style references, open `node_modules/toe-beans-ui/models/README.md`.
+
+Keep the shelf layout and site-specific contrast in [shelf.css](v2/public/shelf.css). Change shared values upstream. The generated files listed in .gitignore are replaced on each build.
 
 To upgrade, set `TOE_BEANS_REV` to a reviewed full commit hash and run the following from the repo root.
 

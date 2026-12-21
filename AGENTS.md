@@ -1,0 +1,9 @@
+# Working on nikocruz.com
+
+**Use [Toe Beans](https://github.com/TheCruzControll/toe-beans) as the design system for all UI and 3D work here.** Read [the portfolio setup](README.md#shared-design-system) and the pinned package’s `node_modules/toe-beans-ui/AGENTS.md`. The current site is `v2`. Leave the archived `v1` alone.
+
+- Run `npm ci` and `npm run theme` from the root first. The build copies the theme, fonts, paw, favicons, animations, meshes and posters from `toe-beans-ui`. The home page and project stories load the generated theme before their own styles.
+- Use the `--tb-*` variables for color, type, spacing, radii and motion. Keep Lora for display text, DM Sans for body and controls, DM Mono for metadata. Follow the existing low-poly collection, restrained cobalt focus and keyboard, touch and reduced-motion behavior. Keep sound opt-in.
+- For models, inspect `node_modules/toe-beans-ui/models/README.md` and `dist/models/catalog.json` in the installed package. Reuse existing IDs and the actual models. For a new object, match the reference close-ups and [texture guide](https://github.com/TheCruzControll/toe-beans/blob/main/models/README.md). Keep the silhouette crisp, paint soft low-resolution detail into the material and use a gesture appropriate to that object.
+- Edit shelf layout, copy, interaction wiring and routing in this app. Make shared artwork, animations, materials and tokens upstream in Toe Beans. Bump the pinned revision and lockfile here after review. Avoid hand edits to generated files in `v2/public` or `node_modules`. The portfolio runs on static browser scripts and needs no new UI framework.
+- Run `npm run build`. Exercise the shelf, keyboard focus, modal and poster fallbacks at desktop and mobile sizes. Use a PR for changes. Merging to `main` automatically deploys through Cloudflare.
