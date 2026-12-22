@@ -35,16 +35,20 @@ export function mount(draw,layout,update){
       cancelAnimationFrame(frame);frame=0
       el('still').hidden=false
       canvas.style.visibility='hidden'
-      el('static').disabled=true
+      el('static').disabled=true;canvas.tabIndex=-1
       el('status').textContent='Showing the reference image while interactive graphics are unavailable.'
     }
   }
   function connect(){
-    try{gl=gpu(canvas)}catch{gl=null}
+    const flags=new URLSearchParams(location.search)
+    if(flags.has('poster')){available(false);return}
+    try{gl=flags.has('cpu')?null:gpu(canvas)}catch{gl=null}
     if(!gl){
-      const copy=canvas.cloneNode(false);canvas.replaceWith(copy);canvas=copy
-      ctx=canvas.getContext('2d')
+      // Input and the resize observer already own this element.
+      // If a failed shader owns its context, leave the static poster in place.
+      try{ctx=canvas.getContext('2d')}catch{ctx=null}
     }
+    if(ctx&&s.spin==='intro'){s.spin=false;s.yaw=0}
     available(!!(ctx||gl))
     if(!ready)return
     canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();available(false)})
@@ -83,7 +87,7 @@ export function mount(draw,layout,update){
     if(gl)gl.draw(b,bench?.gpu)
     else {image.data.set(buffer(b));ctx.putImageData(image,0,0)}
     canvas.style.visibility='visible'
-    el('static').disabled=false
+    el('static').disabled=false;canvas.tabIndex=0
     el('still').hidden=true
     update(s,points,cam)
     firstPaint??=performance.now()
