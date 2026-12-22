@@ -1,0 +1,40 @@
+<!doctype html>
+<html class="tb" lang="en"><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fabric studies · Wardrobe</title>
+<style>/*BASE*/
+main{display:grid;grid-template-columns:1fr 1.55fr;gap:3vw;margin:0 auto;width:90%;max-width:1330px;align-items:center;min-height:calc(100svh - 155px)}
+.stage{height:clamp(380px,68svh,810px)}
+section{padding:16px 0}
+h1{margin:18px 0 14px}
+section>p{max-width:34ch}
+section .small{display:block;margin:28px 0 6px}
+.pick{display:flex;flex-wrap:wrap;gap:3px}
+.pick button{font-size:15px}
+footer{border-top:1px solid var(--tb-line);margin:0 4%;padding:15px 0}
+#reading{display:inline-block;min-width:4ch}
+@media(max-width:760px){
+ main{display:flex;flex-direction:column;gap:0;align-items:stretch}
+ h1{font-size:34px;margin:6px 0}
+ .stage{height:clamp(240px,38svh,420px)}section{padding:12px 0 0}
+ section>p{font-size:14px}section .small{margin:12px 0 0}
+ .pick button{font-size:14px}
+ footer{margin-top:12px}
+}
+</style>
+<header><div class="brand"><img src="MARK" alt="">Wardrobe</div>
+<nav id="studies" aria-label="Experiments"></nav>
+<div class="tools"><button id="sound" aria-pressed="false" data-do="sound">Sound</button><button id="static" data-do="still" aria-pressed="false">Still</button><button id="help" class="outline" aria-label="Help">?</button></div></header>
+<main><section><div class="kicker">Mechanics &nbsp; / &nbsp; <span id="number">01</span> of 04</div>
+<h1 id="title">The zipper</h1><p id="tip">Pull the slider up or down. Stop halfway, then drag the cloth beside it to rotate.</p>
+<span class="small">MOTION</span><div class="pick" id="methods"></div>
+<div id="textiles" hidden><span class="small">MATERIAL</span><div class="pick" id="fabrics"></div></div>
+<span class="small" id="note"></span></section>
+<div><div class="stage"><canvas id="object" tabindex="0" aria-label="3D fabric sample" aria-describedby="tip"></canvas><img id="still" src="POSTER" alt="Still of the indigo zipper sample, partially open."></div>
+<div class="actions" id="moves"><button id="left" data-do="left" aria-label="Rotate left">←</button>
+<label id="range">Zip <input type="range" id="zip" min="0" max="1000" value="570"><output for="zip" id="reading">57%</output></label>
+<button id="snap" data-do="snap" hidden>Release snap</button><button id="turn" data-do="turn" hidden>Turn inside out</button><button id="tug" hidden>Pull and release</button>
+<button id="right" data-do="right" aria-label="Rotate right">→</button>
+<button id="reset" data-do="reset">Reset</button></div></div></main>
+<footer class="line small"><span>NC &nbsp; / &nbsp; MATERIAL STUDIES</span><span>Uncalibrated sample</span></footer>
+<dialog id="guide"><h2>Working the cloth</h2><p>Choose an experiment and try the same gesture under each motion setting. Springs respond to force on a fixed grid. Hybrid keeps a guided shape and adds local movement.</p><p>Focus the fabric. Left and right turn the view. Up and down move the zipper. S toggles the snap, I turns the panel, and holding Space lifts fabric. R resets. Escape releases a grab.</p><p>Still shows the reference pose for the selected study. Sound is synthesized.</p><form method="dialog"><button>Close</button></form></dialog>
+<span role="status" id="status"></span><script>/*CODE*/</script></html>
