@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en" class="tb">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Noro Jacket · Wardrobe</title>
+<style>/*BASE*/
+#static[aria-pressed=true] .label{display:inline}
+#static[aria-pressed=true] svg{display:none}
+body{--pad:clamp(20px,4vw,84px)}
+header{margin:0 var(--pad);border:0}
+header nav{position:absolute;left:50%;transform:translateX(-50%);gap:4px}
+header nav button[aria-current=true]{background:var(--tb-wash);color:var(--tb-blue)}
+#sound,#static{display:flex;gap:6px;align-items:center}
+svg{flex:none;vertical-align:middle;pointer-events:none}
+main{height:max(530px,calc(100svh - 228px));position:relative;margin:0 var(--pad)}
+.stage{position:absolute;inset:0 3% 0 22%}
+.stage:before{display:none}body[data-view="0"] #object,body[data-view="0"] #still{filter:drop-shadow(1px 6px 7px rgb(7 11 17 / .13))}
+.copy{position:absolute;left:0;top:50%;transform:translateY(-52%);max-width:min(30%,340px);pointer-events:none}
+h1{font-size:clamp(62px,min(8vw,11.5vh),152px);line-height:.93;letter-spacing:-.072em;margin:26px 0 18px -.046em}
+.designer{font-size:clamp(18px,1.55vw,25px);letter-spacing:-.04em}
+.desc{font-size:15px;color:var(--tb-quiet);max-width:29ch;margin:23px 0;line-height:1.56}
+#swatches{display:flex;align-items:center;gap:12px;pointer-events:auto;font-size:13px}
+.sample{background:repeating-linear-gradient(49deg,#28334f,#28334f 2px,#2d3958 3px,#27344e 4px);width:22px;height:22px;display:inline-block;border-radius:50%;border:2px solid var(--tb-paper);outline:1px solid var(--tb-edge)}
+#swatches button{text-decoration:underline;text-underline-offset:4px;padding:0 2px;border-radius:4px;font-size:14px}
+#angles{position:absolute;right:0;top:50%;transform:translateY(-50%);display:grid;justify-items:center;gap:6px}
+#angles span{font:12px var(--tb-font-mono);color:var(--tb-quiet)}
+#angles button{border:1px solid var(--tb-line);font-size:19px;padding:0}
+#hint{position:absolute;text-align:center;bottom:1px;left:22%;right:3%;font:12px var(--tb-font-mono);color:var(--tb-quiet);pointer-events:none}
+#rail{min-height:92px;display:flex;align-items:center;justify-content:center}
+#moves{margin:0 auto;max-width:100%;font-size:14px}
+#moves button{border:none;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 15px;letter-spacing:-.02em}
+#moves label{color:var(--tb-body);border-right:1px solid var(--tb-line);border-radius:0;padding-right:23px;margin-right:8px}
+#moves input{width:clamp(75px,10vw,165px)}
+#moves output{width:4ch}
+footer{padding:14px 0 16px;margin:0 var(--pad);border-top:1px solid var(--tb-line)}
+footer a,dialog a{color:inherit;text-underline-offset:4px}
+#film{display:grid;grid-template-columns:1fr 1fr;gap:6px;pointer-events:auto;margin:20px 0 0;max-width:325px}
+#film button{display:flex;align-items:center;flex-direction:column;gap:4px;border-radius:7px;padding:4px 4px 6px;font:12px var(--tb-font-mono)}
+#film img{height:clamp(64px,8vw,116px);width:100%;background:#fcfcfa;object-fit:contain}
+body[data-view="2"]{background:#ecebe6}
+body[data-view="2"] h1{font-size:clamp(42px,4.2vw,78px);margin:18px 0 8px}
+body[data-view="2"] h1 br{display:none}
+body[data-view="2"] .stage{inset:2% 6% 2% 29%;background:var(--tb-paper)}
+body[data-view="2"] #hint{bottom:4%;left:29%;right:6%}
+body[data-view="1"] .stage{inset:0 0 0 34%;background:#e4e5e9}
+body[data-view="1"] #angles{right:1%;background:var(--tb-paper);padding:4px;border-radius:60px}
+body[data-view="1"] #hint{color:#191a1f;left:49%;right:15%;bottom:10px;background:var(--tb-paper);padding:7px;border-radius:20px}
+body[data-view="1"] h1{font-size:clamp(50px,6vw,110px)}
+#focus{pointer-events:auto;margin:20px 0 0;display:flex;flex-wrap:wrap}
+#focus button{font-size:14px}
+@media(max-width:990px){
+ .tools button{padding:0 8px}.tools .label{display:none}
+ .stage{left:23%;right:5%}#moves button{padding:0 10px}
+ #moves label{padding-right:12px;margin:0}.desc{font-size:14px;max-width:23ch}
+}
+@media(max-width:760px){
+ header{margin:0 15px}
+ header nav{position:static;transform:none}
+ header nav button{min-height:40px}
+ main{margin:0;display:flex;flex-direction:column;height:auto;min-height:0}
+ .copy{position:static;transform:none;max-width:none;margin:14px 20px 0;display:grid;grid-template-columns:1fr auto;align-items:end;pointer-events:auto}
+ h1,body[data-view="1"] h1,body[data-view="2"] h1{margin:6px 0 3px;font-size:clamp(34px,8.8vw,58px);grid-column:1/-1}
+ h1 br{display:none}.kicker{font-size:11px;grid-column:1/-1}
+ .designer{font-size:16px}.desc{display:none}
+ .stage,body[data-view] .stage{position:relative;inset:auto;height:clamp(292px,calc(100svh - 432px),90vw);margin:4px 0}
+ #swatches{font-size:12px;gap:8px}
+ #swatches button{font-size:12px;min-height:24px}
+ .sample{width:15px;height:15px}
+ #angles,body[data-view="1"] #angles{position:static;display:flex;align-items:center;justify-content:center;transform:none;gap:16px}
+ #angles span{min-width:44px;text-align:center}
+ #angles button{border:none}
+ #hint,body[data-view] #hint{position:static;display:block;font-size:11px;margin:2px 4px;color:var(--tb-quiet);text-shadow:none}
+ #rail{padding:7px 7px 12px}
+ #moves{font-size:13px;gap:2px;max-width:510px}
+ #moves button{padding:0 9px;gap:5px}
+ #moves label{margin:0;border:none}
+ #moves input{width:30vw}
+ #moves button svg{width:16px}
+ footer{font-size:10px!important;padding:10px 0}
+ #film,#focus{display:flex;grid-column:1/-1;flex-direction:row;margin:6px 0 0;max-width:none;justify-content:space-between}
+ #film button{flex-direction:column;gap:2px;font-size:11px;padding:4px 8px}
+ #film img{width:48px;height:35px}
+ body[data-view="2"] .stage{height:clamp(260px,calc(100svh - 510px),77vw)}
+ body[data-view="1"] .stage{height:clamp(270px,calc(100svh - 480px),85vw)}
+}
+body[data-view="3"]{background:#fefefe}
+body[data-view="3"] .stage{inset:0 8% 0}
+body[data-view="3"] #object,body[data-view="3"] #still{filter:drop-shadow(-15px 30px 19px #1e1a1a25) drop-shadow(-4px 5px 5px #18131310)}
+body[data-view="3"] .copy{top:auto;bottom:7%;transform:none}
+body[data-view="3"] h1{font-size:clamp(28px,3.1vw,52px);margin:14px 0 6px}
+body[data-view="3"] h1 br{display:none}
+body[data-view="3"] .designer{font-size:16px}
+body[data-view="3"] #swatches{margin-top:10px}
+body[data-view="3"] #hint{left:10%;right:10%}
+#angles #spin{font:12px var(--tb-font-mono);width:58px;margin-bottom:9px}
+@media(max-width:760px){
+ body[data-view="3"] .stage{inset:auto;height:clamp(340px,calc(100svh - 385px),117vw)}
+ body[data-view="3"] .copy{display:flex;gap:5px;align-items:center;flex-wrap:wrap;justify-content:center;margin:12px 0 0}
+ body[data-view="3"] .kicker,body[data-view="3"] #swatches{display:none}
+ body[data-view="3"] h1{font-size:24px;margin:0 6px 0 0}
+ body[data-view="3"] .designer{font-size:13px}
+ #angles #spin{margin:0}
+ header nav button{font-size:12px;padding:0 8px}
+}
+@media(min-width:761px) and (max-width:1030px){
+ body[data-view="3"] .copy{bottom:1%}
+ body[data-view="3"] .stage{left:17%;right:6%}
+ header nav button{font-size:13px;padding:0 8px}
+}
+/* Let the garment occupy the central white field. */
+@media(min-width:761px){
+ body[data-view="3"] main{height:max(468px,calc(100svh - 209px))}
+ body[data-view="3"] #hint{bottom:-2px}
+ body[data-view="3"] .copy{bottom:3%;z-index:1}
+ body[data-view="3"] h1{font-size:clamp(25px,2.4vw,39px)}
+ body[data-view="3"] #rail{min-height:77px}
+ body[data-view="3"] header{height:68px}
+}
+@media(min-width:761px) and (max-width:1030px){
+ body[data-view="3"] .copy{top:2%;bottom:auto}
+ body[data-view="3"] .stage{left:14%;right:5%}
+}
+body[data-view="3"] #object,body[data-view="3"] #still{filter:drop-shadow(-11px 21px 18px #15121828) drop-shadow(-4px 7px 4px #18131312)}
+</style>
+<header><div class="brand"><img src="MARK" alt="">Wardrobe</div>
+<nav aria-label="View"><button data-page="3" aria-current="true">Studio</button><button data-page="0">Flat lay</button><button data-page="1">Detail</button><button data-page="2">Contact sheet</button></nav>
+<div class="tools"><button id="sound" data-do="sound" aria-label="Sound" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 8h3l5-4v12l-5-4H2zM13 7q3 3 0 6M15 4q6 6 0 12"/></svg><span class="label">Sound</span></button><button id="static" data-do="still" aria-label="Still view" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="m2 13 4-4 4 4 3-3 5 5"/><circle cx="13" cy="7" r="1"/></svg><span class="label">Still</span></button><button id="help" class="outline" aria-label="How to use this study">?</button></div></header>
+<main>
+<div class="copy"><div class="kicker" id="kicker">01 &nbsp; / &nbsp; Outerwear</div>
+<h1 id="title">Noro <br>Jacket</h1>
+<p class="designer" id="by">Kiko Kostadinov</p>
+<p class="desc" id="desc">A high collar, a pair of low welts and a pocket tucked around the back.</p>
+<div id="swatches"><span class="sample"></span><button id="info">Abyss blue</button></div>
+<div id="focus" hidden></div><div id="film" hidden></div></div>
+<div class="stage"><canvas id="object" tabindex="0" aria-label="Noro jacket in three dimensions" aria-describedby="hint"></canvas><img src="POSTER" alt="Navy jacket with a stand collar, dark shoulder panels, silver zipper and snap cuffs." id="still"></div>
+<div id="angles"><button id="spin" aria-pressed="false">Spin</button><button id="left" data-do="left" aria-label="Rotate left">↶</button><span id="angle">0°</span><button id="right" data-do="right" aria-label="Rotate right">↷</button><button id="zoom" data-do="zoom" aria-label="Change zoom">+</button></div>
+<div id="hint">Drag to rotate · Pull the zip · Cuffs on back</div>
+</main>
+<div id="rail"><div class="actions" id="moves">
+<label>Zip <input type="range" min="0" max="1000" value="810" id="zip"><output id="reading" for="zip">81%</output></label>
+<button id="snap" data-do="snap" aria-pressed="false">Left cuff</button>
+<button id="other" data-do="other" aria-pressed="false">Right cuff</button>
+<button id="turn" aria-label="Preview lining" data-do="turn" aria-pressed="false">Lining</button>
+<button id="pull" data-do="pull" aria-pressed="false">Pull fabric</button>
+<button id="reset" data-do="reset">Reset</button>
+</div></div>
+<footer class="line small"><span>01 / Noro &nbsp; · &nbsp; Reference study</span><a id="toLab" href="./Wardrobe-Lab.html">Fabric lab ↗</a></footer>
+<dialog id="guide"><h2>Handle the jacket</h2><p>Drag to rotate. Pull the silver zip vertically, tap either cuff or use the buttons. The studio turns once. Pause or drag to stop it. Choose Pull fabric, then drag and release. Choose it again to rotate.</p><p>With the jacket focused, use ← → to rotate, ↑ ↓ to zip, S and D for cuffs, I for lining, Z to zoom and R to reset. In Pull mode hold Space. Escape releases the cloth.</p><p>Still shows the original front pose. Sound is optional and synthesized. Lining shows a guided lining reveal. The interior and movement are estimates.</p><form method="dialog"><button>Close</button></form></dialog>
+<dialog id="spec"><div class="kicker">261985M180000</div><h2>Noro Jacket</h2><p>Kiko Kostadinov · Abyss blue<br>Made in Poland</p><p>Shell · 84% virgin wool, 14% polyamide, 2% elastane<br>Trim · 97% virgin wool, 3% elastane<br>Lining · 100% viscose satin</p><p>Modeled by hand from public references. The dimensions, lining color, label, folds and mechanical response are estimates.</p><a href="https://www.ssense.com/en-sg/men/product/kiko-kostadinov/navy-noro-jacket/19042601" target="_blank" rel="noreferrer">SSENSE product reference ↗</a><form method="dialog"><button>Close</button></form></dialog>
+<span role="status" id="status"></span><script>/*CODE*/</script></html>
