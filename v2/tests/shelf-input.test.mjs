@@ -3,13 +3,14 @@ import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const source=['items','guide','navigation','shelf'].map(file=>readFileSync('public/'+file+'.js','utf8')).join('\n');
+const itemSource=readFileSync('public/items.js','utf8')+'\nitems';
+const source=['gallery','guide','navigation','shelf'].map(file=>readFileSync('public/'+file+'.js','utf8')).join('\n');
 const motion=runInNewContext(['models','trinkets','motion'].map(file=>
   readFileSync('public/'+file+'.js','utf8')).join('\n')+'\nmotion',{atob});
 
 // Run the shipping handlers against a small, unrendered shelf. A browser can
 // emit both pointer and touch events for one finger, then a compatibility click.
-function shelf(t,{phone=false,reduce=false,runtime={},models=false,path='',clipboard,session,capacity=Infinity,ignoreOutOfRange=false}={}){
+function shelf(t,{phone=false,reduce=false,runtime={},models=false,path='',clipboard,session,capacity=Infinity,ignoreOutOfRange=false,albums={}}={}){
   if(!session)t.mock.timers.enable({apis:['setTimeout','Date'],now:0});
   const window=new EventTarget(),document=new EventTarget(),nodes=new Map(),buttons=[];
   function emit(target,type,props={}){
@@ -17,7 +18,7 @@ function shelf(t,{phone=false,reduce=false,runtime={},models=false,path='',clipb
     Object.defineProperty(event,'target',{value:target});
     for(let node=target;node;node=node.parentNode){
       node.dispatchEvent(event);
-      if(type==='focus'||type==='scroll')break;
+      if(event.cancelBubble||type==='focus'||type==='scroll')break;
     }
     return event
   }
@@ -67,7 +68,7 @@ function shelf(t,{phone=false,reduce=false,runtime={},models=false,path='',clipb
         siblings.splice(siblings.indexOf(this),1,child);child.parentNode=this.parentNode
       },
       select(){this.selected=true},
-      after(el){this.nextElementSibling=el},setPointerCapture(){},insertAdjacentHTML(){},scrollIntoView(){},
+      after(el){this.nextElementSibling=el},setPointerCapture(){},insertAdjacentHTML(){},scrollIntoView(){},animate(){},
       setAttribute:(k,v)=>attrs.set(k,v),getAttribute:k=>attrs.get(k),removeAttribute:k=>attrs.delete(k),
       getAnimations:()=>[],getBoundingClientRect:()=>({left:0,top:0,width:100,height:100}),
       scrollTo({top}){this.scrollTop=top},
@@ -87,6 +88,7 @@ function shelf(t,{phone=false,reduce=false,runtime={},models=false,path='',clipb
   document.body=element();document.documentElement=element();
   document.activeElement=element();
   document.querySelector=q;
+  document.getElementById=id=>q('#'+id);
   const films=[];
   document.createElement=tag=>{
     const el=element();
@@ -100,13 +102,18 @@ function shelf(t,{phone=false,reduce=false,runtime={},models=false,path='',clipb
   let opens=0;
   panel.showModal=()=>{panel.open=true;opens++};
   panel.close=()=>panel.open=false;
+  const photos=q('#photos'),images=[],items=runInNewContext(itemSource);
+  for(const [key,album] of Object.entries(albums))items[key].album=album;
+  photos.append(...['.photo-close','.photo-stage','.photo-next','.photo-prev','.photo-strip'].map(q));
+  photos.showModal=()=>{photos.open=true};
+  photos.close=()=>{photos.open=false;emit(photos,'close')};
   let frame=null;
   const scene={available:true,begin(){return this.available},draw(model,x,y,size,yaw){this.yaw=yaw;this.model=model}};
-  const items=runInNewContext(source+'\nitems',{
+  runInNewContext(source,{
     document,window,innerWidth:phone?390:1280,innerHeight:800,performance:{now:()=>Date.now()},setTimeout,clearTimeout,
     matchMedia:query=>Object.assign(new EventTarget(),{matches:query.includes('reduced-motion')?reduce:phone}),
     ResizeObserver:class{observe(){}},
-    gallery:{linkText(){},get visible(){return !!q('#photos').open}},motion,contributions:{refresh(){},start(){}},
+    items,Image:function(){const img=element();images.push(img);return img},motion,contributions:{refresh(){},start(){}},
     ...(models?{accessories:{},minis:{},portraits:{}}:{}),surface:()=>scene,location,navigator:{clipboard},
     requestAnimationFrame(fn){assert.equal(frame,null);frame=fn;return 1},
     cancelAnimationFrame(){frame=null},...runtime
@@ -133,7 +140,8 @@ function shelf(t,{phone=false,reduce=false,runtime={},models=false,path='',clipb
     selected:()=>buttons.findLast(b=>b.classList.contains('current')&&b.className===(q('#shelf').hidden?'list-line':'tile')).dataset.key,
     focus:()=>document.activeElement,opens:()=>opens,advance:ms=>t.mock.timers.tick(ms),
     action:name=>q('#actions').children.find(b=>b.textContent===name),
-    reload:()=>shelf(t,{phone,reduce,runtime,models,clipboard,capacity,ignoreOutOfRange,session:{entries,index}}),
+    reload:()=>shelf(t,{phone,reduce,runtime,models,clipboard,capacity,ignoreOutOfRange,albums,session:{entries,index}}),
+    photos,images,photoLink:()=>q('#details').children[0],
     finger,panel,area:q('#shelf'),emit,document,films,scene,window,q,history,location,items,
     tick(ms){t.mock.timers.tick(ms);const fn=frame;frame=null;fn(Date.now())}
   }
@@ -817,3 +825,134 @@ for(const missing of [undefined,{id:'motion'}]){
     assert.equal(s.focus(),s.tile('loCats'));
   });
 }
+
+test('the cat album loads on demand, swipes and keys change one slide without turning the model',t=>{
+  const s=shelf(t,{phone:true,reduce:true,models:true});
+  s.click(s.tile('loCats'));
+  const link=s.photoLink();
+  assert.equal(link.href,'#cats/photos/1');
+  assert.equal(s.emit(link,'click',{metaKey:true}).defaultPrevented,false);
+  assert.equal(s.images.length,0);
+  s.key('ArrowLeft');
+  const yaw=s.scene.yaw;
+  s.q('.glass').scrollTop=28;
+  s.click(link);
+  const stage=s.q('.photo-stage'),thumbs=s.q('.photo-strip').children;
+  assert.ok(s.photos.open&&s.focus()===s.q('.photo-close'));
+  assert.equal(s.q('#album-title').textContent,'Boh Boh & Yuzu');
+  assert.equal(thumbs.length,14);
+  assert.ok(thumbs.every(btn=>btn.children[0].loading==='lazy'));
+  assert.deepEqual(s.images.filter(img=>!img.src.includes('/thumb/')).map(img=>img.src),
+    ['photos/01.webp','photos/02.webp','photos/14.webp']);
+  s.finger(stage,'down',250);s.finger(stage,'move',140);s.finger(stage,'up',100);
+  assert.equal(s.location.hash,'#cats/photos/2');
+  assert.match(stage.children[0].alt,/Yuzu/);
+  assert.equal(stage.children[0].getAttribute('aria-describedby'),undefined);
+  assert.match(s.q('#photo-caption').textContent,/sunlight/);
+  s.click(thumbs[8]);
+  assert.equal(s.location.hash,'#cats/photos/9');
+  s.key('End');s.key('ArrowRight');
+  assert.ok(s.focus()===thumbs[0]);
+  assert.equal(s.location.hash,'#cats/photos/1');
+  s.click(s.q('.photo-prev'));
+  assert.equal(s.q('.photo-count').textContent,'14 / 14');
+  assert.equal(s.history.length,3);
+  s.history.go(-1);
+  assert.ok(!s.photos.open&&s.panel.open&&s.focus()===link);
+  assert.equal(s.location.hash,'#cats');
+  assert.equal(s.q('.glass').scrollTop,28);
+  assert.equal(s.scene.yaw,yaw);
+  s.history.go(1);
+  assert.equal(s.location.hash,'#cats/photos/14');
+  assert.equal(stage.children[0].src,'photos/14.webp');
+  s.key('Escape');
+  assert.ok(!s.photos.open&&s.focus()===link);
+  s.key('Escape');
+  assert.ok(!s.panel.open&&s.focus()===s.tile('loCats'));
+});
+
+test('a shared slide opens directly and closes to its detail, even without prior history',t=>{
+  const s=shelf(t,{path:'?from=share#cats/photos/7'});
+  assert.ok(s.photos.open&&s.focus()===s.q('.photo-close'));
+  assert.equal(s.q('.photo-stage').children[0].src,'photos/07.webp');
+  s.click(s.q('.photo-next'));
+  assert.equal(s.history.length,1);
+  s.click(s.q('.photo-close'));
+  assert.equal(s.location.href,'https://nikocruz.com/?from=share#cats');
+  assert.ok(!s.photos.open&&s.focus()===s.photoLink());
+  s.key('Escape');
+  assert.equal(s.location.href,'https://nikocruz.com/?from=share');
+  assert.ok(s.focus()===s.tile('loCats'));
+});
+
+test('Back, Forward and reload preserve the original list and the latest slide',t=>{
+  const s=shelf(t,{phone:true,path:'#projects'});
+  s.click(s.tile('loCats','list-line'));
+  s.click(s.photoLink());s.key('d');
+  const r=s.reload();
+  assert.equal(r.q('.photo-count').textContent,'2 / 14');
+  r.emit(r.photos,'cancel');
+  assert.ok(r.focus()===r.photoLink());
+  r.history.go(-1);
+  assert.equal(r.location.hash,'#projects');
+  assert.ok(r.focus()===r.tile('loCats','list-line'));
+  r.history.go(2);
+  assert.ok(r.photos.open&&r.focus()===r.q('.photo-close'));
+  r.emit(r.photos,'click');
+  assert.equal(r.location.hash,'#cats');
+  assert.ok(r.focus()===r.photoLink());
+});
+
+test('only approved slides resolve, and changing objects replaces the strip and clears optional captions',t=>{
+  const photo={file:'03.webp',caption:'',alt:'Boh Boh between two monitors.'};
+  const albums={
+    github:{slug:'test',approved:true,link:'Come see',photos:[photo]},
+    contact:{slug:'draft',link:'question',photos:[photo]}
+  };
+  const s=shelf(t,{path:'#draft/photos/1',albums});
+  assert.ok(!s.photos.open&&!s.panel.open);
+  s.click(s.tile('contact'));
+  assert.ok(!s.photoLink());
+  s.key('Escape');
+  assert.equal(s.images.length,0);
+  s.click(s.tile('loCats'));s.click(s.photoLink());
+  s.key('Escape');s.key('Escape');
+  s.click(s.tile('github'));s.click(s.photoLink());
+  assert.equal(s.location.hash,'#test/photos/1');
+  assert.equal(s.q('#album-title').textContent,'GitHub');
+  assert.equal(s.q('.photo-strip').children.length,1);
+  assert.equal(s.q('.photo-stage').children[0].alt,photo.alt);
+  assert.ok(s.q('#photo-caption').hidden);
+});
+
+test('Forward during the gallery exit keeps the restored slide and focus',async t=>{
+  const s=shelf(t,{path:'#cats'});
+  const animation=Promise.withResolvers();
+  s.photos.getAnimations=()=>[{animationName:'gallery-out',finished:animation.promise}];
+  s.click(s.photoLink());s.key('End');s.key('Escape');
+  assert.ok(s.photos.classList.contains('leaving'));
+  s.key('Escape');
+  assert.equal(s.location.hash,'#cats');
+  s.history.go(1);
+  animation.resolve();await animation.promise;
+  assert.ok(s.photos.open&&s.focus()===s.q('.photo-close'));
+  assert.equal(s.q('.photo-count').textContent,'14 / 14');
+});
+
+test('a second finger or cancellation discards a swipe on a direct slide',t=>{
+  const s=shelf(t,{phone:true,path:'#cats/photos/5'});
+  const stage=s.q('.photo-stage');
+  s.finger(stage,'down',300);
+  s.finger(stage,'move',140);
+  s.finger(s.q('.photo-strip'),'down',180,140,2);
+  s.finger(stage,'up',100);
+  s.finger(s.q('.photo-strip'),'up',180,140,2);
+  assert.equal(s.location.hash,'#cats/photos/5');
+  assert.equal(stage.children[0].style.transform,'');
+  s.finger(stage,'down',280);
+  s.finger(stage,'move',120);
+  s.finger(stage,'cancel',120);
+  assert.equal(stage.children[0].style.transform,'');
+  s.finger(stage,'down',280);s.finger(stage,'up',100);
+  assert.equal(s.location.hash,'#cats/photos/6');
+});

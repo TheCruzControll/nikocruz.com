@@ -13,7 +13,7 @@
 <link rel="preload" href="models.js?v=cat-greeting" as="script">
 <link rel="preload" href="Lora_400Regular.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="/toe-beans.css">
-<link rel="stylesheet" href="shelf.css?v=basic-view">
+<link rel="stylesheet" href="shelf.css?v=album-layout">
 </head><body>
 <div id="app" hidden>
 <header>
@@ -58,7 +58,7 @@
 </dialog>
 <dialog id="photos" aria-labelledby="album-title" aria-roledescription="photo gallery">
   <div class="album-head">
-    <h2 id="album-title">Boh Boh &amp; Yuzu</h2>
+    <h2 id="album-title"></h2>
     <span class="photo-count" aria-live="polite" aria-atomic="true"></span>
     <button type="button" class="photo-close" aria-label="Close photos" autofocus>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>
@@ -71,9 +71,10 @@
   <button type="button" class="photo-next" aria-label="Next photo">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
   </button>
+  <p id="photo-caption" aria-live="polite" hidden></p>
   <div class="photo-strip" role="group" aria-label="Choose a photo"></div>
 </dialog>
-<script src="motion.js?v=tile-buffers"></script><script src="stage.js"></script><script src="items.js"></script><script src="activity.js"></script><script src="gallery.js?v=project-links"></script><script src="guide.js?v=after-yawn"></script><script src="navigation.js"></script><script src="shelf.js?v=poster-details"></script><script defer src="models.js?v=cat-greeting"></script><script defer src="trinkets.js"></script>
+<script src="motion.js?v=tile-buffers"></script><script src="stage.js"></script><script src="items.js?v=albums"></script><script src="activity.js"></script><script src="gallery.js?v=albums"></script><script src="guide.js?v=after-yawn"></script><script src="navigation.js?v=albums"></script><script src="shelf.js?v=album-layout"></script><script defer src="models.js?v=cat-greeting"></script><script defer src="trinkets.js"></script>
 <main id="basic">
  <header><div class="identity"><h1><img class="mark" src="/mark.svg?v=toe-beans-2" width="46" height="46" alt="">Niko Cruz</h1><p>Software engineer</p></div></header>
  <p>I work on identity and access management at Postman. I previously worked on ad metrics at Meta and home insurance at Blend.</p>
